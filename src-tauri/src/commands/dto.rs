@@ -155,3 +155,269 @@ impl From<&LoadedSample> for SampleDto {
         }
     }
 }
+
+// ---- compare (DTO v1) ------------------------------------------------------
+
+use crate::compare::{
+    Comparison, Confidence, DifferenceKind, RowNote, RowStatus, SourceMatch, Verdict,
+};
+use crate::domain::event::Event;
+
+#[derive(Debug, Serialize)]
+pub struct CompareDto {
+    pub dto_version: u32,
+    pub sample_id: String,
+    pub baseline: CompareRunDto,
+    pub candidate: CompareRunDto,
+    pub volatile_fields: Vec<String>,
+    /// `no_difference` | `no_business_difference` | `difference`
+    pub verdict: &'static str,
+    pub first_difference: Option<FirstDifferenceDto>,
+    pub per_source_first: Vec<SourceFirstDto>,
+    pub sources: Vec<SourcePairDto>,
+    pub operations: Vec<OperationPairDto>,
+    pub rows: Vec<RowDto>,
+    pub stats: CompareStatsDto,
+    /// Human-readable caveats about the inputs (parse errors, truncation).
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CompareRunDto {
+    pub run_id: String,
+    pub label: String,
+    pub event_count: usize,
+    pub parse_error_count: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FirstDifferenceDto {
+    /// `observed` | `bounded` | `unknown`
+    pub kind: &'static str,
+    pub row: Option<usize>,
+    pub last_equal_row: Option<usize>,
+    pub incomplete_rows: Vec<usize>,
+    pub earlier_incomplete_rows: Vec<usize>,
+    pub confidence: &'static str,
+    pub alternatives: Vec<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SourceFirstDto {
+    pub source: usize,
+    pub row: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SourcePairDto {
+    pub label: String,
+    pub kind: &'static str,
+    pub baseline_id: Option<String>,
+    pub candidate_id: Option<String>,
+    /// `id` | `kind` | `unpaired`
+    pub matched_by: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OperationPairDto {
+    pub name: String,
+    pub baseline_op_id: Option<String>,
+    pub candidate_op_id: Option<String>,
+    pub confidence: &'static str,
+    pub alternatives: Vec<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RowDto {
+    pub index: usize,
+    /// `same` | `changed` | `added` | `missing`
+    pub status: &'static str,
+    /// `unique` | `inferred` | `ambiguous`
+    pub confidence: &'static str,
+    pub significant: bool,
+    /// `extra_attempt` | `capture_gap` | `unmatched_operation` | `unpaired_source`
+    pub note: Option<&'static str>,
+    pub operation: String,
+    pub step: String,
+    pub source: usize,
+    pub operation_pair: usize,
+    pub baseline: Option<EventDto>,
+    pub candidate: Option<EventDto>,
+    pub field_diffs: Vec<FieldDiffDto>,
+    pub field_diffs_truncated: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EventDto {
+    /// Index in the run's accepted events (file order).
+    pub index: usize,
+    pub source_id: String,
+    pub seq: u64,
+    pub source_time: Option<String>,
+    pub ingest_time: String,
+    pub correlation: crate::domain::event::Correlation,
+    pub payload: serde_json::Map<String, serde_json::Value>,
+    pub quality: crate::domain::event::Quality,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FieldDiffDto {
+    pub path: String,
+    pub baseline: Option<serde_json::Value>,
+    pub candidate: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CompareStatsDto {
+    pub baseline_events: usize,
+    pub candidate_events: usize,
+    pub same: usize,
+    pub changed: usize,
+    pub added: usize,
+    pub missing: usize,
+    pub ambiguous: usize,
+}
+
+fn confidence_str(c: Confidence) -> &'static str {
+    match c {
+        Confidence::Unique => "unique",
+        Confidence::Inferred => "inferred",
+        Confidence::Ambiguous => "ambiguous",
+    }
+}
+
+fn event_dto(events: &[Event], i: usize) -> EventDto {
+    let e = &events[i];
+    EventDto {
+        index: i,
+        source_id: e.source.id.clone(),
+        seq: e.seq,
+        source_time: e.source_time.clone(),
+        ingest_time: e.ingest_time.clone(),
+        correlation: e.correlation.clone(),
+        payload: e.payload.clone(),
+        quality: e.quality.clone(),
+    }
+}
+
+pub struct CompareInputs<'a> {
+    pub sample_id: &'a str,
+    pub baseline: CompareRunDto,
+    pub candidate: CompareRunDto,
+    pub baseline_events: &'a [Event],
+    pub candidate_events: &'a [Event],
+    pub volatile_fields: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+pub fn compare_dto(inputs: CompareInputs<'_>, c: &Comparison) -> CompareDto {
+    let (be, ce) = (inputs.baseline_events, inputs.candidate_events);
+    CompareDto {
+        dto_version: DTO_VERSION,
+        sample_id: inputs.sample_id.to_owned(),
+        baseline: inputs.baseline,
+        candidate: inputs.candidate,
+        volatile_fields: inputs.volatile_fields,
+        verdict: match c.verdict {
+            Verdict::NoDifference => "no_difference",
+            Verdict::NoBusinessDifference => "no_business_difference",
+            Verdict::Difference => "difference",
+        },
+        first_difference: c.first_difference.as_ref().map(|f| FirstDifferenceDto {
+            kind: match f.kind {
+                DifferenceKind::Observed => "observed",
+                DifferenceKind::Bounded => "bounded",
+                DifferenceKind::Unknown => "unknown",
+            },
+            row: f.row,
+            last_equal_row: f.last_equal_row,
+            incomplete_rows: f.incomplete_rows.clone(),
+            earlier_incomplete_rows: f.earlier_incomplete_rows.clone(),
+            confidence: confidence_str(f.confidence),
+            alternatives: f.alternatives.clone(),
+            reason: f.reason.clone(),
+        }),
+        per_source_first: c
+            .per_source_first
+            .iter()
+            .map(|&(source, row)| SourceFirstDto { source, row })
+            .collect(),
+        sources: c
+            .sources
+            .iter()
+            .map(|s| SourcePairDto {
+                label: s.label.clone(),
+                kind: s.kind.as_str(),
+                baseline_id: s.baseline_id.clone(),
+                candidate_id: s.candidate_id.clone(),
+                matched_by: match s.matched_by {
+                    SourceMatch::Id => "id",
+                    SourceMatch::Kind => "kind",
+                    SourceMatch::Unpaired => "unpaired",
+                },
+            })
+            .collect(),
+        operations: c
+            .operations
+            .iter()
+            .map(|o| OperationPairDto {
+                name: o.name.clone(),
+                baseline_op_id: o.baseline_op_id.clone(),
+                candidate_op_id: o.candidate_op_id.clone(),
+                confidence: confidence_str(o.confidence),
+                alternatives: o.alternatives.clone(),
+                reason: o.reason.clone(),
+            })
+            .collect(),
+        rows: c
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(index, r)| RowDto {
+                index,
+                status: match r.status {
+                    RowStatus::Same => "same",
+                    RowStatus::Changed => "changed",
+                    RowStatus::Added => "added",
+                    RowStatus::Missing => "missing",
+                },
+                confidence: confidence_str(r.confidence),
+                significant: r.significant,
+                note: r.note.map(|n| match n {
+                    RowNote::ExtraAttempt => "extra_attempt",
+                    RowNote::CaptureGap => "capture_gap",
+                    RowNote::UnmatchedOperation => "unmatched_operation",
+                    RowNote::UnpairedSource => "unpaired_source",
+                }),
+                operation: r.operation.clone(),
+                step: r.step.clone(),
+                source: r.source,
+                operation_pair: r.operation_pair,
+                baseline: r.baseline.map(|i| event_dto(be, i)),
+                candidate: r.candidate.map(|i| event_dto(ce, i)),
+                field_diffs: r
+                    .field_diffs
+                    .iter()
+                    .map(|d| FieldDiffDto {
+                        path: d.path.clone(),
+                        baseline: d.baseline.clone(),
+                        candidate: d.candidate.clone(),
+                    })
+                    .collect(),
+                field_diffs_truncated: r.field_diffs_truncated,
+            })
+            .collect(),
+        stats: CompareStatsDto {
+            baseline_events: c.stats.baseline_events,
+            candidate_events: c.stats.candidate_events,
+            same: c.stats.same,
+            changed: c.stats.changed,
+            added: c.stats.added,
+            missing: c.stats.missing,
+            ambiguous: c.stats.ambiguous,
+        },
+        warnings: inputs.warnings,
+    }
+}

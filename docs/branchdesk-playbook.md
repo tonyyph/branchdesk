@@ -13,7 +13,7 @@
 ## Lịch làm việc
 
 | Chặng | Prompt | Sản phẩm có thể mở và thử | Cửa nghiệm thu |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Ngày 1 | 01–02 | App native và hai run mẫu có đáp án | Mở từ Terminal; hiểu fixture trước khi nối thiết bị |
 | Tuần 1 | 03–04 | Compare bằng Rust và màn compare tương tác | Chọn đúng mốc merge; thiếu snapshot cho kết quả có giới hạn |
 | Tuần 2 | 05–06 | Investigation, note và Git snapshot | Đóng/mở, đổi branch, bằng chứng cũ vẫn đọc được |

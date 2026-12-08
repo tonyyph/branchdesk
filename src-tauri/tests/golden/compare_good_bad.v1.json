@@ -1,0 +1,1193 @@
+{
+  "baseline": {
+    "event_count": 16,
+    "label": "Good",
+    "parse_error_count": 0,
+    "run_id": "good"
+  },
+  "candidate": {
+    "event_count": 16,
+    "label": "Bad",
+    "parse_error_count": 0,
+    "run_id": "bad"
+  },
+  "dto_version": 1,
+  "first_difference": {
+    "alternatives": [],
+    "confidence": "unique",
+    "earlier_incomplete_rows": [],
+    "incomplete_rows": [],
+    "kind": "observed",
+    "last_equal_row": 13,
+    "reason": "`cache.merge` on mobile.android differs in 9 field(s), e.g. payload.after_count: 2 → 3",
+    "row": 14
+  },
+  "operations": [
+    {
+      "alternatives": [],
+      "baseline_op_id": "op_5d2a91c4",
+      "candidate_op_id": "op_e03b7d55",
+      "confidence": "unique",
+      "name": "create_payment",
+      "reason": "only `create_payment` operation in each run"
+    },
+    {
+      "alternatives": [],
+      "baseline_op_id": null,
+      "candidate_op_id": null,
+      "confidence": "unique",
+      "name": "app_lifecycle",
+      "reason": "only `app_lifecycle` operation in each run"
+    },
+    {
+      "alternatives": [],
+      "baseline_op_id": "op_8c1e3f07",
+      "candidate_op_id": "op_19fd6a2e",
+      "confidence": "unique",
+      "name": "refresh_transactions",
+      "reason": "only `refresh_transactions` operation in each run"
+    }
+  ],
+  "per_source_first": [
+    {
+      "row": 14,
+      "source": 0
+    }
+  ],
+  "rows": [
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4"
+        },
+        "index": 0,
+        "ingest_time": "2026-12-08T09:12:03.100Z",
+        "payload": {
+          "amount_minor": 125000,
+          "client_ref": "cr_55",
+          "currency": "VND",
+          "merchant": "Demo Coffee"
+        },
+        "quality": {},
+        "seq": 1,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:03.096Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55"
+        },
+        "index": 0,
+        "ingest_time": "2026-12-08T09:20:41.730Z",
+        "payload": {
+          "amount_minor": 125000,
+          "client_ref": "cr_55",
+          "currency": "VND",
+          "merchant": "Demo Coffee"
+        },
+        "quality": {},
+        "seq": 1,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:41.726Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 0,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "payment.submit"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4"
+        },
+        "index": 1,
+        "ingest_time": "2026-12-08T09:12:03.112Z",
+        "payload": {
+          "after": {
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "local_7f3a",
+                "merchant": "Demo Coffee",
+                "status": "pending"
+              },
+              {
+                "amount_minor": 45000,
+                "client_ref": "cr_41",
+                "currency": "VND",
+                "id": "tx_0999",
+                "merchant": "Demo Bakery",
+                "status": "posted"
+              }
+            ]
+          },
+          "after_count": 2,
+          "inserted": {
+            "amount_minor": 125000,
+            "client_ref": "cr_55",
+            "currency": "VND",
+            "id": "local_7f3a",
+            "merchant": "Demo Coffee",
+            "status": "pending"
+          }
+        },
+        "quality": {},
+        "seq": 2,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:03.108Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55"
+        },
+        "index": 1,
+        "ingest_time": "2026-12-08T09:20:41.742Z",
+        "payload": {
+          "after": {
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "local_7f3a",
+                "merchant": "Demo Coffee",
+                "status": "pending"
+              },
+              {
+                "amount_minor": 45000,
+                "client_ref": "cr_41",
+                "currency": "VND",
+                "id": "tx_0999",
+                "merchant": "Demo Bakery",
+                "status": "posted"
+              }
+            ]
+          },
+          "after_count": 2,
+          "inserted": {
+            "amount_minor": 125000,
+            "client_ref": "cr_55",
+            "currency": "VND",
+            "id": "local_7f3a",
+            "merchant": "Demo Coffee",
+            "status": "pending"
+          }
+        },
+        "quality": {},
+        "seq": 2,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:41.738Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 1,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "cache.insert_optimistic"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4",
+          "request_id": "req_0b7e4f12",
+          "trace_id": "tr_7c19a0"
+        },
+        "index": 2,
+        "ingest_time": "2026-12-08T09:12:03.120Z",
+        "payload": {
+          "attempt": 1,
+          "body": {
+            "amount_minor": 125000,
+            "client_ref": "cr_55",
+            "currency": "VND"
+          },
+          "headers": {
+            "authorization": "[REDACTED]"
+          },
+          "method": "POST",
+          "route": "/v1/payments"
+        },
+        "quality": {},
+        "seq": 3,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:03.116Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55",
+          "request_id": "req_6c2d1a88",
+          "trace_id": "tr_d40b13"
+        },
+        "index": 2,
+        "ingest_time": "2026-12-08T09:20:41.750Z",
+        "payload": {
+          "attempt": 1,
+          "body": {
+            "amount_minor": 125000,
+            "client_ref": "cr_55",
+            "currency": "VND"
+          },
+          "headers": {
+            "authorization": "[REDACTED]"
+          },
+          "method": "POST",
+          "route": "/v1/payments"
+        },
+        "quality": {},
+        "seq": 3,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:41.746Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 2,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "http.request"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4",
+          "request_id": "req_0b7e4f12",
+          "trace_id": "tr_7c19a0"
+        },
+        "index": 3,
+        "ingest_time": "2026-12-08T09:12:03.161Z",
+        "payload": {
+          "method": "POST",
+          "route": "/v1/payments"
+        },
+        "quality": {},
+        "seq": 1,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:12:03.507Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55",
+          "request_id": "req_6c2d1a88",
+          "trace_id": "tr_d40b13"
+        },
+        "index": 3,
+        "ingest_time": "2026-12-08T09:20:41.791Z",
+        "payload": {
+          "method": "POST",
+          "route": "/v1/payments"
+        },
+        "quality": {},
+        "seq": 1,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:20:39.987Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 3,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 1,
+      "status": "same",
+      "step": "http.received"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4",
+          "request_id": "req_0b7e4f12",
+          "trace_id": "tr_7c19a0"
+        },
+        "index": 4,
+        "ingest_time": "2026-12-08T09:12:03.175Z",
+        "payload": {
+          "row": {
+            "client_ref": "cr_55",
+            "id": "tx_1001",
+            "status": "processing"
+          },
+          "table": "transactions"
+        },
+        "quality": {},
+        "seq": 2,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:12:03.521Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55",
+          "request_id": "req_6c2d1a88",
+          "trace_id": "tr_d40b13"
+        },
+        "index": 4,
+        "ingest_time": "2026-12-08T09:20:41.805Z",
+        "payload": {
+          "row": {
+            "client_ref": "cr_55",
+            "id": "tx_1001",
+            "status": "processing"
+          },
+          "table": "transactions"
+        },
+        "quality": {},
+        "seq": 2,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:20:40.001Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 4,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 1,
+      "status": "same",
+      "step": "db.insert"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4",
+          "request_id": "req_0b7e4f12",
+          "trace_id": "tr_7c19a0"
+        },
+        "index": 5,
+        "ingest_time": "2026-12-08T09:12:03.183Z",
+        "payload": {
+          "body": {
+            "client_ref": "cr_55",
+            "status": "processing"
+          },
+          "status": 202
+        },
+        "quality": {},
+        "seq": 3,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:12:03.529Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55",
+          "request_id": "req_6c2d1a88",
+          "trace_id": "tr_d40b13"
+        },
+        "index": 5,
+        "ingest_time": "2026-12-08T09:20:41.813Z",
+        "payload": {
+          "body": {
+            "client_ref": "cr_55",
+            "status": "processing"
+          },
+          "status": 202
+        },
+        "quality": {},
+        "seq": 3,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:20:40.009Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 5,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 1,
+      "status": "same",
+      "step": "http.response"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_5d2a91c4",
+          "request_id": "req_0b7e4f12",
+          "trace_id": "tr_7c19a0"
+        },
+        "index": 6,
+        "ingest_time": "2026-12-08T09:12:03.240Z",
+        "payload": {
+          "body": {
+            "client_ref": "cr_55",
+            "status": "processing"
+          },
+          "duration_ms": 121,
+          "status": 202
+        },
+        "quality": {},
+        "seq": 4,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:03.236Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_e03b7d55",
+          "request_id": "req_6c2d1a88",
+          "trace_id": "tr_d40b13"
+        },
+        "index": 6,
+        "ingest_time": "2026-12-08T09:20:41.870Z",
+        "payload": {
+          "body": {
+            "client_ref": "cr_55",
+            "status": "processing"
+          },
+          "duration_ms": 146,
+          "status": 202
+        },
+        "quality": {},
+        "seq": 4,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:41.866Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 6,
+      "note": null,
+      "operation": "create_payment",
+      "operation_pair": 0,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "http.response"
+    },
+    {
+      "baseline": {
+        "correlation": {},
+        "index": 7,
+        "ingest_time": "2026-12-08T09:12:03.500Z",
+        "payload": {
+          "app_state": "background"
+        },
+        "quality": {},
+        "seq": 5,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:03.496Z"
+      },
+      "candidate": {
+        "correlation": {},
+        "index": 7,
+        "ingest_time": "2026-12-08T09:20:42.130Z",
+        "payload": {
+          "app_state": "background"
+        },
+        "quality": {},
+        "seq": 5,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:42.126Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 7,
+      "note": null,
+      "operation": "app_lifecycle",
+      "operation_pair": 1,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "app.background"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07"
+        },
+        "index": 8,
+        "ingest_time": "2026-12-08T09:12:06.300Z",
+        "payload": {
+          "app_state": "active",
+          "previous": "background"
+        },
+        "quality": {},
+        "seq": 6,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:06.296Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e"
+        },
+        "index": 8,
+        "ingest_time": "2026-12-08T09:20:45.830Z",
+        "payload": {
+          "app_state": "active",
+          "previous": "background"
+        },
+        "quality": {},
+        "seq": 6,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:45.826Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 8,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "app.foreground"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07",
+          "request_id": "req_a41f9b20",
+          "span_id": "s_91aa",
+          "trace_id": "tr_2f8e61"
+        },
+        "index": 9,
+        "ingest_time": "2026-12-08T09:12:06.315Z",
+        "payload": {
+          "attempt": 1,
+          "headers": {
+            "authorization": "[REDACTED]"
+          },
+          "method": "GET",
+          "query": {
+            "since": "cursor_42"
+          },
+          "route": "/v1/transactions"
+        },
+        "quality": {},
+        "seq": 7,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:06.311Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e",
+          "request_id": "req_3e8c0d71",
+          "span_id": "s_4c07",
+          "trace_id": "tr_b7a5c2"
+        },
+        "index": 9,
+        "ingest_time": "2026-12-08T09:20:45.845Z",
+        "payload": {
+          "attempt": 1,
+          "headers": {
+            "authorization": "[REDACTED]"
+          },
+          "method": "GET",
+          "query": {
+            "since": "cursor_42"
+          },
+          "route": "/v1/transactions"
+        },
+        "quality": {},
+        "seq": 7,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:45.841Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 9,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "http.request"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07",
+          "parent_span_id": "s_91aa",
+          "request_id": "req_a41f9b20",
+          "span_id": "b_91aa",
+          "trace_id": "tr_2f8e61"
+        },
+        "index": 10,
+        "ingest_time": "2026-12-08T09:12:06.353Z",
+        "payload": {
+          "method": "GET",
+          "query": {
+            "since": "cursor_42"
+          },
+          "route": "/v1/transactions"
+        },
+        "quality": {},
+        "seq": 4,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:12:06.699Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e",
+          "parent_span_id": "s_4c07",
+          "request_id": "req_3e8c0d71",
+          "span_id": "b_4c07",
+          "trace_id": "tr_b7a5c2"
+        },
+        "index": 10,
+        "ingest_time": "2026-12-08T09:20:45.883Z",
+        "payload": {
+          "method": "GET",
+          "query": {
+            "since": "cursor_42"
+          },
+          "route": "/v1/transactions"
+        },
+        "quality": {},
+        "seq": 4,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:20:44.079Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 10,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": false,
+      "source": 1,
+      "status": "same",
+      "step": "http.received"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07",
+          "parent_span_id": "s_91aa",
+          "request_id": "req_a41f9b20",
+          "span_id": "b_91aa",
+          "trace_id": "tr_2f8e61"
+        },
+        "index": 11,
+        "ingest_time": "2026-12-08T09:12:06.362Z",
+        "payload": {
+          "duration_ms": 6,
+          "params": {
+            "cursor": "cursor_42"
+          },
+          "query": "transactions.since_cursor",
+          "row_count": 1
+        },
+        "quality": {},
+        "seq": 5,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:12:06.708Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e",
+          "parent_span_id": "s_4c07",
+          "request_id": "req_3e8c0d71",
+          "span_id": "b_4c07",
+          "trace_id": "tr_b7a5c2"
+        },
+        "index": 11,
+        "ingest_time": "2026-12-08T09:20:45.892Z",
+        "payload": {
+          "duration_ms": 6,
+          "params": {
+            "cursor": "cursor_42"
+          },
+          "query": "transactions.since_cursor",
+          "row_count": 1
+        },
+        "quality": {},
+        "seq": 5,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:20:44.088Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 11,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": false,
+      "source": 1,
+      "status": "same",
+      "step": "db.query"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07",
+          "parent_span_id": "s_91aa",
+          "request_id": "req_a41f9b20",
+          "span_id": "b_91aa",
+          "trace_id": "tr_2f8e61"
+        },
+        "index": 12,
+        "ingest_time": "2026-12-08T09:12:06.370Z",
+        "payload": {
+          "body": {
+            "next_cursor": "cursor_43",
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "tx_1001",
+                "merchant": "Demo Coffee",
+                "status": "posted"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "quality": {},
+        "seq": 6,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:12:06.716Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e",
+          "parent_span_id": "s_4c07",
+          "request_id": "req_3e8c0d71",
+          "span_id": "b_4c07",
+          "trace_id": "tr_b7a5c2"
+        },
+        "index": 12,
+        "ingest_time": "2026-12-08T09:20:45.900Z",
+        "payload": {
+          "body": {
+            "next_cursor": "cursor_43",
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "tx_1001",
+                "merchant": "Demo Coffee",
+                "status": "posted"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "quality": {},
+        "seq": 6,
+        "source_id": "backend.api",
+        "source_time": "2026-12-08T09:20:44.096Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 12,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": false,
+      "source": 1,
+      "status": "same",
+      "step": "http.response"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07",
+          "request_id": "req_a41f9b20",
+          "span_id": "s_91aa",
+          "trace_id": "tr_2f8e61"
+        },
+        "index": 13,
+        "ingest_time": "2026-12-08T09:12:06.448Z",
+        "payload": {
+          "body": {
+            "next_cursor": "cursor_43",
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "tx_1001",
+                "merchant": "Demo Coffee",
+                "status": "posted"
+              }
+            ]
+          },
+          "duration_ms": 118,
+          "status": 200,
+          "transaction_count": 1
+        },
+        "quality": {},
+        "seq": 8,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:06.444Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e",
+          "request_id": "req_3e8c0d71",
+          "span_id": "s_4c07",
+          "trace_id": "tr_b7a5c2"
+        },
+        "index": 13,
+        "ingest_time": "2026-12-08T09:20:46.022Z",
+        "payload": {
+          "body": {
+            "next_cursor": "cursor_43",
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "tx_1001",
+                "merchant": "Demo Coffee",
+                "status": "posted"
+              }
+            ]
+          },
+          "duration_ms": 162,
+          "status": 200,
+          "transaction_count": 1
+        },
+        "quality": {},
+        "seq": 8,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:46.018Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [],
+      "field_diffs_truncated": false,
+      "index": 13,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": false,
+      "source": 0,
+      "status": "same",
+      "step": "http.response"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07"
+        },
+        "index": 14,
+        "ingest_time": "2026-12-08T09:12:06.457Z",
+        "payload": {
+          "after": {
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "tx_1001",
+                "merchant": "Demo Coffee",
+                "status": "posted"
+              },
+              {
+                "amount_minor": 45000,
+                "client_ref": "cr_41",
+                "currency": "VND",
+                "id": "tx_0999",
+                "merchant": "Demo Bakery",
+                "status": "posted"
+              }
+            ]
+          },
+          "after_count": 2,
+          "before_count": 2,
+          "incoming_count": 1
+        },
+        "quality": {},
+        "seq": 9,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:12:06.453Z"
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e"
+        },
+        "index": 14,
+        "ingest_time": "2026-12-08T09:20:46.031Z",
+        "payload": {
+          "after": {
+            "transactions": [
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "local_7f3a",
+                "merchant": "Demo Coffee",
+                "status": "pending"
+              },
+              {
+                "amount_minor": 125000,
+                "client_ref": "cr_55",
+                "currency": "VND",
+                "id": "tx_1001",
+                "merchant": "Demo Coffee",
+                "status": "posted"
+              },
+              {
+                "amount_minor": 45000,
+                "client_ref": "cr_41",
+                "currency": "VND",
+                "id": "tx_0999",
+                "merchant": "Demo Bakery",
+                "status": "posted"
+              }
+            ]
+          },
+          "after_count": 3,
+          "before_count": 2,
+          "incoming_count": 1
+        },
+        "quality": {},
+        "seq": 9,
+        "source_id": "mobile.android",
+        "source_time": "2026-12-08T09:20:46.027Z"
+      },
+      "confidence": "unique",
+      "field_diffs": [
+        {
+          "baseline": 2,
+          "candidate": 3,
+          "path": "payload.after.transactions[len]"
+        },
+        {
+          "baseline": "tx_1001",
+          "candidate": "local_7f3a",
+          "path": "payload.after.transactions[0].id"
+        },
+        {
+          "baseline": "posted",
+          "candidate": "pending",
+          "path": "payload.after.transactions[0].status"
+        },
+        {
+          "baseline": 45000,
+          "candidate": 125000,
+          "path": "payload.after.transactions[1].amount_minor"
+        },
+        {
+          "baseline": "cr_41",
+          "candidate": "cr_55",
+          "path": "payload.after.transactions[1].client_ref"
+        },
+        {
+          "baseline": "tx_0999",
+          "candidate": "tx_1001",
+          "path": "payload.after.transactions[1].id"
+        },
+        {
+          "baseline": "Demo Bakery",
+          "candidate": "Demo Coffee",
+          "path": "payload.after.transactions[1].merchant"
+        },
+        {
+          "baseline": null,
+          "candidate": {
+            "amount_minor": 45000,
+            "client_ref": "cr_41",
+            "currency": "VND",
+            "id": "tx_0999",
+            "merchant": "Demo Bakery",
+            "status": "posted"
+          },
+          "path": "payload.after.transactions[2]"
+        },
+        {
+          "baseline": 2,
+          "candidate": 3,
+          "path": "payload.after_count"
+        }
+      ],
+      "field_diffs_truncated": false,
+      "index": 14,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": true,
+      "source": 0,
+      "status": "changed",
+      "step": "cache.merge"
+    },
+    {
+      "baseline": {
+        "correlation": {
+          "operation_id": "op_8c1e3f07"
+        },
+        "index": 15,
+        "ingest_time": "2026-12-08T09:12:06.479Z",
+        "payload": {
+          "render_ms": 14,
+          "row_count": 2,
+          "rows": [
+            {
+              "amount": "125.000 ₫",
+              "key": "tx_1001",
+              "label": "Demo Coffee",
+              "status": "posted"
+            },
+            {
+              "amount": "45.000 ₫",
+              "key": "tx_0999",
+              "label": "Demo Bakery",
+              "status": "posted"
+            }
+          ],
+          "screen": "Transactions"
+        },
+        "quality": {},
+        "seq": 10,
+        "source_id": "mobile.android",
+        "source_time": null
+      },
+      "candidate": {
+        "correlation": {
+          "operation_id": "op_19fd6a2e"
+        },
+        "index": 15,
+        "ingest_time": "2026-12-08T09:20:46.053Z",
+        "payload": {
+          "render_ms": 19,
+          "row_count": 3,
+          "rows": [
+            {
+              "amount": "125.000 ₫",
+              "key": "local_7f3a",
+              "label": "Demo Coffee",
+              "status": "pending"
+            },
+            {
+              "amount": "125.000 ₫",
+              "key": "tx_1001",
+              "label": "Demo Coffee",
+              "status": "posted"
+            },
+            {
+              "amount": "45.000 ₫",
+              "key": "tx_0999",
+              "label": "Demo Bakery",
+              "status": "posted"
+            }
+          ],
+          "screen": "Transactions"
+        },
+        "quality": {},
+        "seq": 10,
+        "source_id": "mobile.android",
+        "source_time": null
+      },
+      "confidence": "unique",
+      "field_diffs": [
+        {
+          "baseline": 2,
+          "candidate": 3,
+          "path": "payload.row_count"
+        },
+        {
+          "baseline": 2,
+          "candidate": 3,
+          "path": "payload.rows[len]"
+        },
+        {
+          "baseline": "tx_1001",
+          "candidate": "local_7f3a",
+          "path": "payload.rows[0].key"
+        },
+        {
+          "baseline": "posted",
+          "candidate": "pending",
+          "path": "payload.rows[0].status"
+        },
+        {
+          "baseline": "45.000 ₫",
+          "candidate": "125.000 ₫",
+          "path": "payload.rows[1].amount"
+        },
+        {
+          "baseline": "tx_0999",
+          "candidate": "tx_1001",
+          "path": "payload.rows[1].key"
+        },
+        {
+          "baseline": "Demo Bakery",
+          "candidate": "Demo Coffee",
+          "path": "payload.rows[1].label"
+        },
+        {
+          "baseline": null,
+          "candidate": {
+            "amount": "45.000 ₫",
+            "key": "tx_0999",
+            "label": "Demo Bakery",
+            "status": "posted"
+          },
+          "path": "payload.rows[2]"
+        }
+      ],
+      "field_diffs_truncated": false,
+      "index": 15,
+      "note": null,
+      "operation": "refresh_transactions",
+      "operation_pair": 2,
+      "significant": true,
+      "source": 0,
+      "status": "changed",
+      "step": "render.list"
+    }
+  ],
+  "sample_id": "foreground-duplicate-tx",
+  "sources": [
+    {
+      "baseline_id": "mobile.android",
+      "candidate_id": "mobile.android",
+      "kind": "mobile",
+      "label": "mobile.android",
+      "matched_by": "id"
+    },
+    {
+      "baseline_id": "backend.api",
+      "candidate_id": "backend.api",
+      "kind": "backend",
+      "label": "backend.api",
+      "matched_by": "id"
+    }
+  ],
+  "stats": {
+    "added": 0,
+    "ambiguous": 0,
+    "baseline_events": 16,
+    "candidate_events": 16,
+    "changed": 2,
+    "missing": 0,
+    "same": 14
+  },
+  "verdict": "difference",
+  "volatile_fields": [
+    "payload.**.duration_ms",
+    "payload.**.render_ms",
+    "payload.**.attempt"
+  ],
+  "warnings": []
+}

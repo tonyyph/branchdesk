@@ -38,6 +38,106 @@ pub fn open_sample_dto(sample_id: &str) -> Result<SampleDto, CommandError> {
     Ok(SampleDto::from(&sample))
 }
 
+pub fn compare_sample_dto(
+    sample_id: &str,
+    baseline_run_id: &str,
+    candidate_run_id: &str,
+    volatile_fields: Option<Vec<String>>,
+) -> Result<dto::CompareDto, CommandError> {
+    use crate::compare::{CompareOptions, VolatilePath, compare};
+
+    let sample = load_sample(sample_id).map_err(|e| CommandError {
+        code: match e {
+            SampleError::UnknownSample(_) => "unknown_sample",
+            _ => "sample_broken",
+        },
+        message: e.to_string(),
+    })?;
+    let find = |id: &str| {
+        sample
+            .runs
+            .iter()
+            .find(|r| r.manifest.run_id == id)
+            .ok_or_else(|| CommandError {
+                code: "unknown_run",
+                message: format!("run {id:?} is not part of sample {sample_id:?}"),
+            })
+    };
+    let (b, c) = (find(baseline_run_id)?, find(candidate_run_id)?);
+
+    let mut opts = CompareOptions::default();
+    if let Some(paths) = volatile_fields {
+        opts.volatile = paths
+            .iter()
+            .map(|p| VolatilePath::parse(p))
+            .collect::<Result<_, _>>()
+            .map_err(|message| CommandError {
+                code: "invalid_volatile_path",
+                message,
+            })?;
+    }
+
+    let mut warnings = Vec::new();
+    for (role, r) in [("baseline", b), ("candidate", c)] {
+        let n = r.parsed.errors.len() + r.parsed.errors_omitted;
+        if n > 0 {
+            let first = &r.parsed.errors[0];
+            warnings.push(format!(
+                "{role} {:?}: {n} line(s) did not parse (first: line {}, {}); their events cannot be compared",
+                r.manifest.run_id,
+                first.line,
+                first.kind.as_str()
+            ));
+        }
+        if r.parsed.truncated {
+            warnings.push(format!(
+                "{role} {:?} was truncated at the event limit",
+                r.manifest.run_id
+            ));
+        }
+    }
+
+    let result = compare(&b.parsed.events, &c.parsed.events, &opts);
+    let run_dto = |r: &crate::sources::sample::LoadedRun| dto::CompareRunDto {
+        run_id: r.manifest.run_id.clone(),
+        label: r.manifest.label.clone(),
+        event_count: r.parsed.events.len(),
+        parse_error_count: r.parsed.errors.len() + r.parsed.errors_omitted,
+    };
+    Ok(dto::compare_dto(
+        dto::CompareInputs {
+            sample_id,
+            baseline: run_dto(b),
+            candidate: run_dto(c),
+            baseline_events: &b.parsed.events,
+            candidate_events: &c.parsed.events,
+            volatile_fields: opts
+                .volatile
+                .iter()
+                .map(|v| v.as_str().to_owned())
+                .collect(),
+            warnings,
+        },
+        &result,
+    ))
+}
+
+/// Compares two runs of a built-in sample with the Rust engine.
+#[tauri::command]
+pub async fn compare_sample_runs(
+    sample_id: String,
+    baseline_run_id: String,
+    candidate_run_id: String,
+    volatile_fields: Option<Vec<String>>,
+) -> Result<dto::CompareDto, CommandError> {
+    compare_sample_dto(
+        &sample_id,
+        &baseline_run_id,
+        &candidate_run_id,
+        volatile_fields,
+    )
+}
+
 /// Parses the built-in sample with the Rust parser and returns run metadata.
 #[tauri::command]
 pub async fn open_sample(sample_id: String) -> Result<SampleDto, CommandError> {
@@ -69,6 +169,85 @@ pub struct SmokeCheck {
     pub detail: String,
 }
 
+/// Smoke only: resize the window (logical px) and set WebView zoom.
+#[tauri::command]
+pub fn smoke_layout<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    width: f64,
+    height: f64,
+    zoom: f64,
+) -> Result<(), String> {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return Err("smoke mode is off".into());
+    }
+    window
+        .set_size(tauri::LogicalSize::new(width, height))
+        .map_err(|e| e.to_string())?;
+    window.set_zoom(zoom).map_err(|e| e.to_string())
+}
+
+/// Smoke only: capture the window region to `$BRANCHDESK_SHOTS_DIR/<name>.png`
+/// with macOS `screencapture`. Returns `None` when no directory is configured.
+#[tauri::command]
+pub async fn smoke_capture<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    name: String,
+) -> Result<Option<String>, String> {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return Err("smoke mode is off".into());
+    }
+    let Some(dir) = std::env::var_os("BRANCHDESK_SHOTS_DIR") else {
+        return Ok(None);
+    };
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(format!("invalid shot name {name:?}"));
+    }
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let pos = window
+        .outer_position()
+        .map_err(|e| e.to_string())?
+        .to_logical::<f64>(scale);
+    let size = window
+        .outer_size()
+        .map_err(|e| e.to_string())?
+        .to_logical::<f64>(scale);
+    let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+    let region = format!(
+        "{},{},{},{}",
+        pos.x.round(),
+        pos.y.round(),
+        size.width.round(),
+        size.height.round()
+    );
+    let mut child = std::process::Command::new("/usr/sbin/screencapture")
+        .arg("-x")
+        .arg(format!("-R{region}"))
+        .arg(&path)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // A pending Screen Recording prompt would block forever; bound it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let status = loop {
+        if let Some(st) = child.try_wait().map_err(|e| e.to_string())? {
+            break st;
+        }
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("screencapture timed out after 15 s (Screen Recording permission prompt for Branchdesk?)".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    if !status.success() {
+        return Err(format!("screencapture exited with {status}"));
+    }
+    Ok(Some(path.display().to_string()))
+}
+
 #[tauri::command]
 pub fn smoke_finish<R: Runtime>(app: AppHandle<R>, report: SmokeReport) {
     if !SMOKE.load(Ordering::Relaxed) {
@@ -86,7 +265,12 @@ pub fn smoke_finish<R: Runtime>(app: AppHandle<R>, report: SmokeReport) {
         "BRANCHDESK_SMOKE RESULT {}",
         if report.ok { "PASS" } else { "FAIL" }
     );
-    app.exit(if report.ok { 0 } else { 1 });
+    // `AppHandle::exit(code)` does not propagate the code on macOS (observed:
+    // a failing run exited 0), so flush and exit the process directly.
+    let _ = app;
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    std::process::exit(if report.ok { 0 } else { 1 });
 }
 
 #[cfg(test)]
@@ -97,6 +281,46 @@ mod tests {
     fn unknown_sample_maps_to_code() {
         let err = open_sample_dto("missing").unwrap_err();
         assert_eq!(err.code, "unknown_sample");
+    }
+
+    #[test]
+    fn compare_command_validates_inputs() {
+        let e = compare_sample_dto("foreground-duplicate-tx", "good", "nope", None).unwrap_err();
+        assert_eq!(e.code, "unknown_run");
+        let e = compare_sample_dto(
+            "foreground-duplicate-tx",
+            "good",
+            "bad",
+            Some(vec!["a..b".into()]),
+        )
+        .unwrap_err();
+        assert_eq!(e.code, "invalid_volatile_path");
+        let e = compare_sample_dto("x", "good", "bad", None).unwrap_err();
+        assert_eq!(e.code, "unknown_sample");
+    }
+
+    #[test]
+    fn compare_command_warns_about_unparsed_lines() {
+        let d = compare_sample_dto(
+            "foreground-duplicate-tx",
+            "good",
+            "bad-malformed-line",
+            None,
+        )
+        .unwrap();
+        assert_eq!(d.warnings.len(), 1);
+        assert!(d.warnings[0].contains("line 7"), "{}", d.warnings[0]);
+        let d = compare_sample_dto("foreground-duplicate-tx", "good", "bad", None).unwrap();
+        assert!(d.warnings.is_empty());
+        assert_eq!(d.verdict, "difference");
+        assert_eq!(
+            d.volatile_fields,
+            [
+                "payload.**.duration_ms",
+                "payload.**.render_ms",
+                "payload.**.attempt"
+            ]
+        );
     }
 
     #[test]

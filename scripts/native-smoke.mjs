@@ -8,7 +8,7 @@
 //   pnpm smoke --skip-build     # reuse the existing bundle
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,6 +34,7 @@ if (!existsSync(bin)) {
   process.exit(1);
 }
 
+if (process.env.BRANCHDESK_SHOTS_DIR) mkdirSync(process.env.BRANCHDESK_SHOTS_DIR, { recursive: true });
 console.log(`$ BRANCHDESK_SMOKE=1 ${bin}`);
 const started = Date.now();
 const child = spawn(bin, [], { env: { ...process.env, BRANCHDESK_SMOKE: "1" }, stdio: ["ignore", "pipe", "pipe"] });
@@ -44,9 +45,9 @@ child.stdout.on("data", (d) => {
 });
 child.stderr.on("data", (d) => process.stderr.write(d));
 const killer = setTimeout(() => {
-  console.error("smoke: no result after 90 s, killing app");
+  console.error("smoke: no result after 180 s, killing app");
   child.kill("SIGKILL");
-}, 90_000);
+}, 180_000);
 
 child.on("exit", (code, signal) => {
   clearTimeout(killer);

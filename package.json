@@ -20,6 +20,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "test": "pnpm test:ui && pnpm test:rust",
     "smoke": "node scripts/native-smoke.mjs",
+    "smoke:shots": "BRANCHDESK_SHOTS_DIR=\"$PWD/docs/screenshots/04\" node scripts/native-smoke.mjs",
     "bundle": "tauri build --bundles app",
     "tauri": "tauri"
   },

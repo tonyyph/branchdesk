@@ -51,3 +51,13 @@ fn app_version_v1_shape() {
         ]
     );
 }
+
+#[test]
+fn compare_good_bad_v1_matches_golden() {
+    let dto = branchdesk_lib::commands::compare_sample_dto(SAMPLE_ID, "good", "bad", None).unwrap();
+    assert_eq!(dto.dto_version, 1);
+    check_golden(
+        "compare_good_bad.v1.json",
+        serde_json::to_value(&dto).unwrap(),
+    );
+}

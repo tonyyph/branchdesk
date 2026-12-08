@@ -1,0 +1,418 @@
+/* Compare screen. Row status is always glyph + word; color only reinforces it. */
+.compare {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+
+.compare-toolbar {
+  gap: var(--space-3);
+}
+.pair {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pick > span {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.pick select {
+  max-width: 172px;
+  min-width: 96px;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.verdict {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the finding: the one sentence the whole screen exists for */
+.finding {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  border-left: 3px solid var(--rail);
+}
+.finding-difference {
+  border-left-color: var(--changed);
+}
+.finding-kind {
+  font-weight: 600;
+}
+.flag-text {
+  color: var(--warning);
+  font-weight: 500;
+}
+.finding-reason {
+  max-width: 96ch;
+  overflow-wrap: anywhere;
+}
+.finding .btn-link {
+  justify-self: start;
+}
+.finding-warning {
+  color: var(--warning);
+  font-size: var(--text-sm);
+}
+
+.compare-state {
+  padding: var(--space-6) var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  max-width: 72ch;
+}
+
+.compare-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.compare-body.has-inspector {
+  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+}
+
+/* ---- timeline ---- */
+.timeline {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.timeline-head,
+.row {
+  display: grid;
+  grid-template-columns: 104px 24px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+.timeline-head {
+  height: 28px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+.timeline-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+}
+.timeline-list {
+  position: relative;
+  outline-offset: -2px;
+}
+/* with a selected row, the row carries the focus ring */
+.timeline-list[aria-activedescendant]:focus-visible {
+  outline: none;
+}
+.row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 32px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  cursor: default;
+}
+.row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row:hover {
+  background: var(--surface-sunken);
+}
+.row.is-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.timeline-list:focus-visible .row.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.row-explained {
+  color: var(--text-muted);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.status .glyph {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+.status-same {
+  color: var(--text-muted);
+}
+.status-changed {
+  color: var(--changed);
+}
+.status-added {
+  color: var(--added);
+}
+.status-missing {
+  color: var(--missing);
+}
+.row-explained .status {
+  color: var(--text-muted);
+}
+.flag-ambiguous {
+  margin-left: var(--space-1);
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.opstep {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+.opstep .op {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+.opstep .step {
+  color: var(--text);
+  flex: none;
+}
+.src,
+.change {
+  color: var(--text-muted);
+}
+.row-changed .change {
+  color: var(--changed);
+}
+
+/* ---- branch rail: one line while runs agree, two after they part ---- */
+.rail {
+  position: relative;
+  align-self: stretch;
+  width: 24px;
+}
+.rail::before,
+.rail::after {
+  content: "";
+  position: absolute;
+}
+.rail-joined::before {
+  top: 0;
+  bottom: 0;
+  left: 11px;
+  border-left: 2px solid var(--rail);
+}
+.rail-uncertain::before {
+  top: 0;
+  bottom: 0;
+  left: 11px;
+  border-left: 2px dashed var(--warning);
+}
+.rail-fork::before {
+  top: 0;
+  height: 50%;
+  left: 11px;
+  border-left: 2px solid var(--rail);
+}
+.rail-fork::after {
+  top: 50%;
+  bottom: -1px;
+  left: 4px;
+  right: 4px;
+  border: 2px solid var(--rail);
+  border-right-color: var(--changed);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+.rail-split::before {
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  border-left: 2px solid var(--rail);
+}
+.rail-split::after {
+  top: 0;
+  bottom: 0;
+  right: 4px;
+  border-right: 2px solid var(--changed);
+}
+
+/* ---- inspector ---- */
+.inspector {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4) var(--space-6);
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+.inspector h3 {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+.inspector-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.inspector-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.first-tag {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-s);
+  background: var(--changed-bg);
+  color: var(--changed);
+}
+.explain {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-sunken);
+  font-size: var(--text-sm);
+}
+.explain-warning {
+  background: var(--warning-bg);
+}
+.diffs {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+}
+.diffs th,
+.diffs td {
+  text-align: left;
+  padding: 3px var(--space-1);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.diffs thead th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.diffs tbody th {
+  font-weight: 400;
+  width: 40%;
+}
+.diffs td:last-child {
+  color: var(--changed);
+}
+.event-line {
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+.event-details {
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-2);
+}
+.event-details summary {
+  color: var(--text-muted);
+  cursor: default;
+}
+.event-meta {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+.event-meta div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.event-meta dt {
+  color: var(--text-muted);
+}
+.event-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.large-note {
+  font-size: var(--text-sm);
+  color: var(--warning);
+  margin-bottom: var(--space-2);
+}
+.json {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* both snapshots should start on screen after "Jump to first difference" */
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+@media (min-width: 1400px) {
+  .compare {
+    --inspector-width: 380px;
+  }
+}
+
+/* below 1080 px the inspector becomes a drawer over the timeline */
+@media (max-width: 1079px) {
+  .compare-body.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inspector {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(360px, 92%);
+    box-shadow: var(--shadow);
+    z-index: 2;
+  }
+  .row {
+    grid-template-columns: 96px 24px minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}

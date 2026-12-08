@@ -88,6 +88,103 @@ export async function openSample(sampleId: string = SAMPLE_ID): Promise<Sample> 
   return assertVersion(await invoke<Sample>("open_sample", { sampleId }));
 }
 
+// ---- compare (DTO v1, mirrors CompareDto in dto.rs) -------------------------
+
+export type Confidence = "unique" | "inferred" | "ambiguous";
+export type RowStatus = "same" | "changed" | "added" | "missing";
+export type RowNote = "extra_attempt" | "capture_gap" | "unmatched_operation" | "unpaired_source";
+
+export interface CompareEvent {
+  index: number;
+  source_id: string;
+  seq: number;
+  source_time: string | null;
+  ingest_time: string;
+  correlation: Partial<Record<"operation_id" | "request_id" | "trace_id" | "span_id" | "parent_span_id", string>>;
+  payload: Record<string, unknown>;
+  quality: { gap?: { reason: string; dropped_events?: number }; truncated_fields?: string[] };
+}
+
+export interface CompareRow {
+  index: number;
+  status: RowStatus;
+  confidence: Confidence;
+  significant: boolean;
+  note: RowNote | null;
+  operation: string;
+  step: string;
+  source: number;
+  operation_pair: number;
+  baseline: CompareEvent | null;
+  candidate: CompareEvent | null;
+  field_diffs: { path: string; baseline?: unknown; candidate?: unknown }[];
+  field_diffs_truncated: boolean;
+}
+
+export interface FirstDifference {
+  kind: "observed" | "bounded" | "unknown";
+  row: number | null;
+  last_equal_row: number | null;
+  incomplete_rows: number[];
+  earlier_incomplete_rows: number[];
+  confidence: Confidence;
+  alternatives: string[];
+  reason: string;
+}
+
+export interface CompareResult {
+  dto_version: number;
+  sample_id: string;
+  baseline: { run_id: string; label: string; event_count: number; parse_error_count: number };
+  candidate: { run_id: string; label: string; event_count: number; parse_error_count: number };
+  volatile_fields: string[];
+  verdict: "no_difference" | "no_business_difference" | "difference";
+  first_difference: FirstDifference | null;
+  per_source_first: { source: number; row: number }[];
+  sources: {
+    label: string;
+    kind: string;
+    baseline_id: string | null;
+    candidate_id: string | null;
+    matched_by: "id" | "kind" | "unpaired";
+  }[];
+  operations: {
+    name: string;
+    baseline_op_id: string | null;
+    candidate_op_id: string | null;
+    confidence: Confidence;
+    alternatives: string[];
+    reason: string;
+  }[];
+  rows: CompareRow[];
+  stats: {
+    baseline_events: number;
+    candidate_events: number;
+    same: number;
+    changed: number;
+    added: number;
+    missing: number;
+    ambiguous: number;
+  };
+  warnings: string[];
+}
+
+export async function compareSampleRuns(
+  baselineRunId: string,
+  candidateRunId: string,
+  volatileFields?: string[],
+  sampleId: string = SAMPLE_ID,
+): Promise<CompareResult> {
+  return assertVersion(
+    await invoke<CompareResult>("compare_sample_runs", {
+      sampleId,
+      baselineRunId,
+      candidateRunId,
+      volatileFields: volatileFields ?? null,
+    }),
+  );
+}
+
 export interface SmokeCheck {
   name: string;
   ok: boolean;
@@ -96,6 +193,14 @@ export interface SmokeCheck {
 
 export function smokeMode(): Promise<boolean> {
   return invoke<boolean>("smoke_mode");
+}
+
+export function smokeLayout(width: number, height: number, zoom: number): Promise<void> {
+  return invoke("smoke_layout", { width, height, zoom });
+}
+
+export function smokeCapture(name: string): Promise<string | null> {
+  return invoke<string | null>("smoke_capture", { name });
 }
 
 export function smokeFinish(report: { ok: boolean; checks: SmokeCheck[] }): Promise<void> {
