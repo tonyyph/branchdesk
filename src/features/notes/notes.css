@@ -1,0 +1,201 @@
+/* Notes, pins and the save state. The save state is always text, colour only
+   reinforces it (Saved is quiet, Failed / Not saved are warnings). */
+
+.note-editor {
+  display: grid;
+  gap: var(--space-1);
+}
+.note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.note-head label {
+  font-weight: 600;
+}
+.save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.note-failed .save-status,
+.note-conflict .save-status {
+  color: var(--warning);
+  font-weight: 600;
+}
+.spinner {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+.note-text {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+}
+.note-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.note-msg {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.note-msg-error {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--warning-bg);
+  color: var(--text);
+}
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.note-quote {
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* pin panel at the top of the inspector */
+.pin-panel {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: stretch;
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.pin-panel > button {
+  justify-self: start;
+}
+.pin-bar {
+  margin-bottom: var(--space-3);
+}
+.pinned-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  color: var(--text-muted);
+}
+.pin-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
+/* Notes view */
+.notes-page .toolbar .search {
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  margin-left: auto;
+}
+.search {
+  padding: 5px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.notes-content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+.note-list,
+.hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  max-width: 760px;
+}
+.note-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.note-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.note-card-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.snapshot-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+.search-results {
+  max-width: 760px;
+}
+.hits {
+  gap: var(--space-1);
+}
+.hit {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+}
+.hit:hover {
+  border-color: var(--border-strong);
+}
+.hit-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.hit-snippet {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}

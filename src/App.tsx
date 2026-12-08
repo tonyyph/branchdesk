@@ -1,8 +1,36 @@
-import { useEffect, useState } from "react";
-import { appVersion, isCommandError, openSample } from "./ipc/contract";
-import type { AppVersion, Sample } from "./ipc/contract";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  appVersion,
+  investigationCreate,
+  investigationOpen,
+  investigationRename,
+  isCommandError,
+  onCloseRequested,
+  openSample,
+  sampleInvestigationOpen,
+  sessionSave,
+  windowCloseReady,
+  workspaceOpen,
+} from "./ipc/contract";
+import type {
+  AppVersion,
+  Investigation,
+  InvestigationDto,
+  Note,
+  PinDto,
+  RowAnchor,
+  Sample,
+  SearchHit,
+  Workspace,
+} from "./ipc/contract";
 import { SampleView } from "./features/investigations/SampleView";
+import { InvestigationNav } from "./features/investigations/InvestigationNav";
 import { CompareView } from "./features/compare/CompareView";
+import { NotesView } from "./features/notes/NotesView";
+import { PinPanel } from "./features/notes/PinPanel";
+import { flushAllNotes } from "./features/notes/autosave";
+import { parseSession } from "./features/session/session";
+import type { SessionState, View } from "./features/session/session";
 import { useTheme } from "./features/settings/theme";
 import type { ThemeSetting } from "./features/settings/theme";
 
@@ -12,7 +40,10 @@ type SampleState =
   | { status: "ready"; sample: Sample }
   | { status: "error"; message: string };
 
-type View = "compare" | "runs";
+type StoreState =
+  | { status: "loading" }
+  | { status: "ready"; workspace: Workspace; investigations: Investigation[] }
+  | { status: "unavailable"; message: string };
 
 function errorMessage(e: unknown): string {
   if (isCommandError(e)) return `${e.message} (${e.code})`;
@@ -25,45 +56,398 @@ const THEMES: { value: ThemeSetting; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+const SESSION_SAVE_DELAY_MS = 300;
+
+function defaultPair(s: Sample) {
+  const base = s.runs.find((r) => r.role === "baseline")?.run_id ?? s.runs[0]?.run_id ?? "";
+  const cand = s.runs.find((r) => r.role === "candidate")?.run_id ?? base;
+  return { baseline: base, candidate: cand };
+}
+
+function sampleIdOf(inv: Investigation): string | null {
+  return inv.origin?.startsWith("sample:") ? inv.origin.slice("sample:".length) : null;
+}
+
+function upsert(list: Investigation[], inv: Investigation): Investigation[] {
+  return [inv, ...list.filter((i) => i.id !== inv.id)].sort((a, b) => b.opened_at - a.opened_at);
+}
+
 export default function App() {
   const [version, setVersion] = useState<AppVersion | null>(null);
   const [versionError, setVersionError] = useState<string | null>(null);
+  const [store, setStore] = useState<StoreState>({ status: "loading" });
+  const [restoring, setRestoring] = useState(true);
+  const [inv, setInv] = useState<InvestigationDto | null>(null);
+  const [invError, setInvError] = useState<string | null>(null);
   const [sample, setSample] = useState<SampleState>({ status: "idle" });
   const [view, setView] = useState<View>("compare");
   const [pair, setPair] = useState({ baseline: "good", candidate: "bad" });
+  const [selection, setSelection] = useState<{ anchor: RowAnchor | null; open: boolean }>({
+    anchor: null,
+    open: false,
+  });
+  // `key` remounts Compare so it applies `anchor` (restore, "Show row in Compare")
+  const [nav, setNav] = useState<{ key: number; anchor: RowAnchor | null; open: boolean }>({
+    key: 0,
+    anchor: null,
+    open: false,
+  });
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [theme, setTheme] = useTheme();
+
+  const workspaceId = store.status === "ready" ? store.workspace.id : null;
 
   useEffect(() => {
     appVersion().then(setVersion, (e: unknown) => setVersionError(errorMessage(e)));
   }, []);
 
-  async function onOpenSample() {
+  /** Shows an opened investigation; `restore` reapplies a saved session. */
+  const show = useCallback(async (dto: InvestigationDto, restore?: SessionState) => {
+    setInv(dto);
+    setInvError(null);
+    const sampleId = sampleIdOf(dto.investigation);
+    const anchor = restore?.anchor ?? null;
+    const open = restore?.inspector_open ?? false;
+    setView(restore?.view ?? (sampleId ? "compare" : "notes"));
+    setSelection({ anchor, open });
+    if (!sampleId) {
+      setSample({ status: "idle" });
+      setNav((n) => ({ key: n.key + 1, anchor: null, open: false }));
+      return;
+    }
     setSample({ status: "loading" });
     try {
-      const s = await openSample();
-      const base = s.runs.find((r) => r.role === "baseline")?.run_id ?? s.runs[0]?.run_id ?? "";
-      const cand = s.runs.find((r) => r.role === "candidate")?.run_id ?? base;
-      setPair({ baseline: base, candidate: cand });
-      setView("compare");
+      const s = await openSample(sampleId);
+      const ids = new Set(s.runs.map((r) => r.run_id));
+      const saved = restore?.pair;
+      setPair(saved && ids.has(saved.baseline) && ids.has(saved.candidate) ? saved : defaultPair(s));
+      setNav((n) => ({ key: n.key + 1, anchor, open }));
       setSample({ status: "ready", sample: s });
+    } catch (e) {
+      setSample({ status: "error", message: errorMessage(e) });
+    }
+  }, []);
+
+  // open the workspace and restore the last session
+  useEffect(() => {
+    let live = true;
+    workspaceOpen().then(
+      async (ws) => {
+        if (!live) return;
+        setStore({ status: "ready", workspace: ws.workspace, investigations: ws.investigations });
+        const s = parseSession(ws.session);
+        if (s.investigation_id) {
+          try {
+            const dto = await investigationOpen(s.investigation_id);
+            if (live) await show(dto, s);
+          } catch {
+            /* deleted or unreadable: start from the welcome screen */
+          }
+        }
+        if (live) setRestoring(false);
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setStore({ status: "unavailable", message: isCommandError(e) ? e.message : String(e) });
+        setRestoring(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [show]);
+
+  // ---- session: saved shortly after every change, and on close ----------------
+  const session = useMemo<SessionState>(
+    () => ({
+      v: 1,
+      investigation_id: inv?.investigation.id ?? null,
+      view,
+      pair: inv && sampleIdOf(inv.investigation) ? pair : null,
+      anchor: selection.anchor,
+      inspector_open: selection.open,
+    }),
+    [inv, view, pair, selection],
+  );
+  const latest = useRef({ workspaceId, session });
+  useEffect(() => {
+    latest.current = { workspaceId, session };
+  }, [workspaceId, session]);
+
+  useEffect(() => {
+    if (!workspaceId || restoring) return;
+    const t = setTimeout(() => {
+      sessionSave(workspaceId, session).catch(() => {
+        /* best effort: the next change saves again */
+      });
+    }, SESSION_SAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [workspaceId, session, restoring]);
+
+  // window close / quit: flush note saves and the session, then let it close
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    onCloseRequested(() => {
+      void (async () => {
+        await flushAllNotes();
+        const { workspaceId: ws, session: s } = latest.current;
+        if (ws) await sessionSave(ws, s).catch(() => undefined);
+        await windowCloseReady().catch(() => undefined);
+      })();
+    }).then(
+      (u) => {
+        if (disposed) u();
+        else unlisten = u;
+      },
+      () => {
+        /* no event bridge (web preview): nothing to hand shake with */
+      },
+    );
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  // ---- actions ------------------------------------------------------------------
+  function remember(i: Investigation) {
+    setStore((s) => (s.status === "ready" ? { ...s, investigations: upsert(s.investigations, i) } : s));
+  }
+
+  async function onOpenSample() {
+    if (store.status !== "ready") {
+      // store unavailable: the sample still works, without pins or notes
+      setSample({ status: "loading" });
+      try {
+        const s = await openSample();
+        setPair(defaultPair(s));
+        setView("compare");
+        setNav((n) => ({ key: n.key + 1, anchor: null, open: false }));
+        setSample({ status: "ready", sample: s });
+      } catch (e) {
+        setSample({ status: "error", message: errorMessage(e) });
+      }
+      return;
+    }
+    setSample({ status: "loading" });
+    try {
+      const dto = await sampleInvestigationOpen(store.workspace.id);
+      remember(dto.investigation);
+      await show(dto);
     } catch (e) {
       setSample({ status: "error", message: errorMessage(e) });
     }
   }
 
+  async function onOpenInvestigation(id: string): Promise<InvestigationDto | null> {
+    try {
+      const dto = await investigationOpen(id);
+      remember(dto.investigation);
+      await show(dto);
+      return dto;
+    } catch (e) {
+      setInvError(errorMessage(e));
+      return null;
+    }
+  }
+
+  async function onCreate() {
+    if (store.status !== "ready") return;
+    try {
+      const dto = await investigationCreate(store.workspace.id, "Untitled investigation");
+      remember(dto.investigation);
+      await show(dto);
+      setRenamingId(dto.investigation.id);
+    } catch (e) {
+      setInvError(errorMessage(e));
+    }
+  }
+
+  async function onRename(id: string, title: string): Promise<string | null> {
+    try {
+      const i = await investigationRename(id, title);
+      remember(i);
+      setInv((cur) => (cur && cur.investigation.id === i.id ? { ...cur, investigation: i } : cur));
+      return null;
+    } catch (e) {
+      return isCommandError(e) ? e.message : String(e);
+    }
+  }
+
+  function onPinned(p: PinDto) {
+    setInv((cur) =>
+      cur && cur.investigation.id === p.evidence.investigation_id
+        ? { ...cur, evidence: [...cur.evidence, p.evidence], notes: p.note ? [...cur.notes, p.note] : cur.notes }
+        : cur,
+    );
+  }
+
+  const onNoteSaved = useCallback((n: Note) => {
+    setInv((cur) =>
+      cur && cur.investigation.id === n.investigation_id
+        ? { ...cur, notes: cur.notes.map((x) => (x.id === n.id ? n : x)) }
+        : cur,
+    );
+  }, []);
+
+  function onNoteCreated(n: Note) {
+    setInv((cur) => (cur && cur.investigation.id === n.investigation_id ? { ...cur, notes: [...cur.notes, n] } : cur));
+  }
+
+  function openRow(anchor: RowAnchor) {
+    setPair({ baseline: anchor.baseline_run_id, candidate: anchor.candidate_run_id });
+    setSelection({ anchor, open: true });
+    setNav((n) => ({ key: n.key + 1, anchor, open: true }));
+    setView("compare");
+  }
+
+  async function onOpenHit(hit: SearchHit) {
+    const dto = inv?.investigation.id === hit.investigation_id ? inv : await onOpenInvestigation(hit.investigation_id);
+    if (!dto) return;
+    const anchor = dto.evidence.find((e) => e.id === hit.evidence_id)?.provenance.anchor;
+    if (anchor) openRow(anchor);
+    else setView("notes");
+  }
+
+  // ---- render --------------------------------------------------------------------
   const ready = sample.status === "ready" ? sample.sample : null;
+  const storeMessage = store.status === "unavailable" ? store.message : null;
+
+  let main;
+  if (view === "notes" && inv && workspaceId) {
+    main = (
+      <NotesView
+        key={inv.investigation.id}
+        workspaceId={workspaceId}
+        investigation={inv}
+        onOpenRow={openRow}
+        onOpenHit={(h) => void onOpenHit(h)}
+        onNoteCreated={onNoteCreated}
+        onNoteSaved={onNoteSaved}
+      />
+    );
+  } else if (ready && view === "compare") {
+    main = (
+      <CompareView
+        key={nav.key}
+        runs={ready.runs}
+        baseline={pair.baseline}
+        candidate={pair.candidate}
+        onPairChange={(baseline, candidate) => {
+          setPair({ baseline, candidate });
+          setSelection({ anchor: null, open: false });
+        }}
+        initialAnchor={nav.anchor}
+        initialOpen={nav.open}
+        onSelectionChange={(anchor, open) => setSelection({ anchor, open })}
+        renderPin={(result, row) => (
+          <PinPanel
+            key={`${row.baseline?.index ?? "-"}:${row.candidate?.index ?? "-"}`}
+            investigation={inv}
+            unavailable={storeMessage ? `Notes are unavailable: ${storeMessage}` : null}
+            result={result}
+            row={row}
+            onPinned={onPinned}
+            onNoteCreated={onNoteCreated}
+            onNoteSaved={onNoteSaved}
+          />
+        )}
+      />
+    );
+  } else {
+    const title = ready ? "Runs in this sample" : inv ? inv.investigation.title : "Welcome";
+    main = (
+      <div className="page">
+        <header className="toolbar">
+          <h1 className="toolbar-title">{title}</h1>
+          {!ready && !inv && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => void onOpenSample()}
+              disabled={sample.status === "loading" || store.status === "loading"}
+            >
+              Open sample
+            </button>
+          )}
+        </header>
+        <section className="content" aria-live="polite">
+          {restoring && sample.status === "idle" && <p className="muted">Opening your last investigation…</p>}
+          {!restoring && !inv && sample.status === "idle" && (
+            <div className="empty">
+              <h2>Find where a good run and a bad run part ways</h2>
+              <p className="muted">
+                The sample holds two recordings of a duplicate-transaction bug, plus edge cases. It runs offline, no
+                device or database needed.
+              </p>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void onOpenSample()}
+                disabled={store.status === "loading"}
+              >
+                Open sample
+              </button>
+            </div>
+          )}
+          {inv && !sampleIdOf(inv.investigation) && (
+            <div className="empty">
+              <h2>No runs in this investigation yet</h2>
+              <p className="muted">
+                Recording runs from a device arrives with live capture. Notes already work here; to try Compare, open
+                the sample investigation.
+              </p>
+              <div className="empty-actions">
+                <button type="button" className="btn-secondary" onClick={() => setView("notes")}>
+                  Go to notes
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => void onOpenSample()}>
+                  Open sample
+                </button>
+              </div>
+            </div>
+          )}
+          {sample.status === "loading" && <p className="muted">Reading sample runs…</p>}
+          {sample.status === "error" && (
+            <div className="error" role="alert">
+              <strong>The sample could not be opened.</strong> {sample.message}
+            </div>
+          )}
+          {ready && <SampleView sample={ready} />}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
       <aside className="sidebar" aria-label="Workspace">
         <div className="wordmark">Branchdesk</div>
         <nav className="nav" aria-label="Investigation">
-          <h2 className="nav-title">Repository</h2>
-          <p className="nav-empty">None open yet</p>
-          <h2 className="nav-title">Sample investigation</h2>
-          {ready ? (
-            <>
-              <p className="nav-context">{ready.title}</p>
+          <h2 className="nav-title">Workspace</h2>
+          {store.status === "ready" && <p className="nav-context">{store.workspace.name}</p>}
+          {store.status === "loading" && <p className="nav-empty">Opening…</p>}
+          {store.status === "unavailable" && (
+            <p className="nav-warning" role="alert">
+              <span aria-hidden="true">⚠ </span>Notes and investigations are unavailable. {store.message}
+            </p>
+          )}
+          {store.status === "ready" && (
+            <InvestigationNav
+              investigations={store.investigations}
+              currentId={inv?.investigation.id ?? null}
+              view={view}
+              renamingId={renamingId}
+              onRenamingChange={setRenamingId}
+              onOpen={(id) => void onOpenInvestigation(id)}
+              onCreate={() => void onCreate()}
+              onRename={onRename}
+              onView={setView}
+            />
+          )}
+          {store.status === "unavailable" && ready && (
+            <div className="view-nav" role="group" aria-label="Views">
               {(["compare", "runs"] as const).map((v) => (
                 <button
                   key={v}
@@ -75,11 +459,12 @@ export default function App() {
                   {v === "compare" ? "Compare" : "Runs"}
                 </button>
               ))}
-            </>
-          ) : (
-            <button type="button" className="nav-item" onClick={onOpenSample}>
-              Duplicate transaction after foreground
-            </button>
+            </div>
+          )}
+          {invError && (
+            <p className="nav-warning" role="alert">
+              {invError}
+            </p>
           )}
         </nav>
         <fieldset className="theme-pick">
@@ -102,51 +487,7 @@ export default function App() {
       </aside>
 
       <main className="main">
-        {ready && view === "compare" ? (
-          <CompareView
-            runs={ready.runs}
-            baseline={pair.baseline}
-            candidate={pair.candidate}
-            onPairChange={(baseline, candidate) => setPair({ baseline, candidate })}
-          />
-        ) : (
-          <div className="page">
-            <header className="toolbar">
-              <h1 className="toolbar-title">{ready ? "Runs in this sample" : "Welcome"}</h1>
-              {!ready && (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={onOpenSample}
-                  disabled={sample.status === "loading"}
-                >
-                  Open sample
-                </button>
-              )}
-            </header>
-            <section className="content" aria-live="polite">
-              {sample.status === "idle" && (
-                <div className="empty">
-                  <h2>Find where a good run and a bad run part ways</h2>
-                  <p className="muted">
-                    The sample holds two recordings of a duplicate-transaction bug, plus edge cases. It runs offline,
-                    no device or database needed.
-                  </p>
-                  <button type="button" className="btn-primary" onClick={onOpenSample}>
-                    Open sample
-                  </button>
-                </div>
-              )}
-              {sample.status === "loading" && <p className="muted">Reading sample runs…</p>}
-              {sample.status === "error" && (
-                <div className="error" role="alert">
-                  <strong>The sample could not be opened.</strong> {sample.message}
-                </div>
-              )}
-              {ready && <SampleView sample={ready} />}
-            </section>
-          </div>
-        )}
+        {main}
 
         <footer className="statusbar">
           {version ? (

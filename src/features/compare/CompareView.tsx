@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { compareSampleRuns, isCommandError } from "../../ipc/contract";
-import type { CompareResult, RunMeta } from "../../ipc/contract";
+import type { CompareResult, CompareRow, RowAnchor, RunMeta } from "../../ipc/contract";
+import { anchorOf, findAnchoredRow } from "./anchor";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 import type { TimelineHandle } from "./Timeline";
@@ -18,6 +19,13 @@ interface Props {
   baseline: string;
   candidate: string;
   onPairChange(baseline: string, candidate: string): void;
+  /** Row to select when the comparison loads (restored session, opened note). */
+  initialAnchor?: RowAnchor | null;
+  initialOpen?: boolean;
+  /** Called on every selection change; used to save the session. */
+  onSelectionChange?(anchor: RowAnchor | null, open: boolean): void;
+  /** Pin / notes area shown at the top of the inspector. */
+  renderPin?(result: CompareResult, row: CompareRow): ReactNode;
 }
 
 const KIND_LABEL = {
@@ -79,15 +87,25 @@ function Finding({ result, onJump }: { result: CompareResult; onJump(): void }) 
   );
 }
 
-export function CompareView({ runs, baseline, candidate, onPairChange }: Props) {
+export function CompareView({
+  runs,
+  baseline,
+  candidate,
+  onPairChange,
+  initialAnchor = null,
+  initialOpen = false,
+  onSelectionChange,
+  renderPin,
+}: Props) {
   const [attempt, setAttempt] = useState(0);
   const pairKey = `${baseline}\u0000${candidate}`;
   const loadKey = `${pairKey}\u0000${attempt}`;
   // results and selection are tagged with the pair they belong to, so a new
   // pair reads as "loading / nothing selected" without resetting state in an effect
   const [loaded, setLoaded] = useState<{ key: string; state: State } | null>(null);
+  // key "" = the user has not selected anything yet (the initial anchor applies)
   const [selection, setSelection] = useState<{ key: string; row: number | null; open: boolean }>({
-    key: pairKey,
+    key: "",
     row: null,
     open: false,
   });
@@ -109,18 +127,39 @@ export function CompareView({ runs, baseline, candidate, onPairChange }: Props) 
   }, [baseline, candidate, loadKey]);
 
   const state: State = loaded?.key === loadKey ? loaded.state : { status: "loading" };
-  const current = selection.key === pairKey ? selection : { key: pairKey, row: null, open: false };
+  const result = state.status === "ready" ? state.result : null;
+  // until the user selects something, the initial anchor decides the selection
+  const anchoredRow = useMemo(
+    () => (result && initialAnchor ? findAnchoredRow(result, initialAnchor) : null),
+    [result, initialAnchor],
+  );
+  const anchorMissing =
+    result !== null &&
+    initialAnchor !== null &&
+    initialAnchor.baseline_run_id === baseline &&
+    initialAnchor.candidate_run_id === candidate &&
+    anchoredRow === null &&
+    selection.key !== pairKey;
+  const current =
+    selection.key === pairKey
+      ? selection
+      : { key: pairKey, row: anchoredRow, open: anchoredRow !== null && initialOpen };
   const selected = current.row;
   const inspectorOpen = current.open;
-  const setSelected = (row: number) => setSelection({ key: pairKey, row, open: current.open });
-  const setInspectorOpen = (open: boolean) => setSelection({ key: pairKey, row: current.row, open });
 
-  const result = state.status === "ready" ? state.result : null;
+  function select(row: number | null, open: boolean) {
+    setSelection({ key: pairKey, row, open });
+    const r = result && row !== null ? result.rows[row] : undefined;
+    onSelectionChange?.(result && r ? anchorOf(result, r) : null, open && r !== undefined);
+  }
+  const setSelected = (row: number) => select(row, current.open);
+  const setInspectorOpen = (open: boolean) => select(current.row, open);
+
   const firstRow = result?.first_difference?.row ?? null;
 
   function jump() {
     if (firstRow === null) return;
-    setSelection({ key: pairKey, row: firstRow, open: true });
+    select(firstRow, true);
     timeline.current?.focus();
   }
 
@@ -203,15 +242,23 @@ export function CompareView({ runs, baseline, candidate, onPairChange }: Props) 
       {result && result.rows.length > 0 && (
         <>
           <Finding result={result} onJump={jump} />
+          {anchorMissing && (
+            <p className="finding-warning compare-notice" role="note">
+              <span aria-hidden="true">⚠ </span>
+              The pinned row is not part of this comparison any more. Its snapshot is kept in Notes.
+            </p>
+          )}
           <div className={`compare-body${inspectorOpen && row ? " has-inspector" : ""}`}>
             <Timeline
               ref={timeline}
               result={result}
               selected={selected}
               onSelect={setSelected}
-              onOpen={(i) => setSelection({ key: pairKey, row: i, open: true })}
+              onOpen={(i) => select(i, true)}
             />
-            {inspectorOpen && row && <Inspector result={result} row={row} onClose={closeInspector} />}
+            {inspectorOpen && row && (
+              <Inspector result={result} row={row} onClose={closeInspector} extras={renderPin?.(result, row)} />
+            )}
           </div>
         </>
       )}

@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 04 done → next is 05 (Workspace, session and notes).** Last updated 2026-12-08 (day 1).
-Stages 01–02 are committed (`482bb7d` on `master`). Stages 03 and 04 are both uncommitted in the working tree (03 touched `commands/`, `compare/`, `contract.ts`, `smoke.ts`; 04 touched `src/` UI, `commands/mod.rs` smoke commands, `lib.rs`, `smoke.ts`).
+**Current stage: 05 done → next is 06 (Git context).** Last updated 2026-12-08 (day 1).
+Stages 01–04 are committed (`482bb7d`, `5e6ed99` on `master`). Stage 05 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,7 +31,9 @@ Stages 01–02 are committed (`482bb7d` on `master`). Stages 03 and 04 are both 
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/04/` | PASS 21/21 (13 checks + 8 shots) once Screen Recording was granted |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/05/` (stage 04 set kept in `04/`) | PASS, 8 shots |
+
+After stage 05 (2026-12-08): `pnpm check` exit 0; `pnpm test` 97/97 (vitest 29, cargo 62 unit + 4 contract + 2 kill/reopen); `pnpm smoke` PASS, 3 launches (15 + 2 + 3 checks); fixtures up to date.
 
 After stage 04 (2026-12-08): `pnpm check` exit 0; `pnpm test` 65/65 (vitest 18, cargo 44 unit + 3 contract); `pnpm smoke` PASS 13/13.
 
@@ -114,6 +116,42 @@ Pending:
 - **Gate by Tony's hand**: open the sample, jump to `cache.merge`, read both snapshots.
 - VoiceOver not tested (stage 14). Large real runs still send every payload through IPC (16.6 MB at 20k rows, see stage 03); the UI handles 20k rows, the transport does not page yet.
 
+## Stage 05 — workspace, session and notes · done (human gate pending)
+
+Storage (`src-tauri/src/storage/`, `rusqlite` 0.40 with bundled SQLite; 0.43 needs rustc 1.89):
+- DB `branchdesk.sqlite3` in Tauri's app data dir (for this identifier: `~/Library/Application Support/dev.branchdesk.desktop/`, path not checked by hand), or `$BRANCHDESK_DATA_DIR` (smoke and tests always use a temp dir). WAL, `synchronous=FULL`, `foreign_keys=ON`, busy timeout 2 s.
+- Schema via `PRAGMA user_version`, each step in one transaction with its version bump (`storage/migrations.rs`): v1 workspace / investigation / run (+ source) / evidence / note, v2 session. A DB newer than the build is refused **before anything is written** (no WAL switch either).
+- Evidence = sanitized snapshot + provenance in one row, **no foreign key to run**: deleting a run (buffer) keeps the pin readable. `live_ref` is an optional hint and may dangle. `pin()` redacts sensitive keys again (`domain/sanitize.rs`), whatever the caller sent, and writes evidence + first note + investigation touch in one transaction.
+- Runs are `temporary` (buffer) or `recorded`. Temporary rows are dropped at startup, since their buffer is gone; their pins stay. Live capture that creates temporary runs arrives in stage 07; today only the sample's recorded runs exist and no UI creates temporary runs.
+- Notes: optimistic locking with `revision`; a stale save returns `conflict` and writes nothing. `note_save` returns only after COMMIT.
+- Search: case-insensitive substring over note bodies and evidence titles across all investigations of the workspace (`LIKE` with escaped `%`/`_`; ASCII-only case folding, no FTS yet).
+- Session per workspace (`session` table): open investigation, view, run pair, row anchor, inspector open.
+
+IPC (`commands/workspace.rs`, DTO v1, golden `src-tauri/tests/golden/investigation_sample.v1.json` from a deterministic store): `workspace_open`, `investigation_create|rename|open`, `sample_investigation_open`, `pin_compare_row` (Rust recomputes the comparison and snapshots the row itself; the WebView only sends the anchor), `note_create|save|get`, `workspace_search`, `session_save`, `window_close_ready`. A store that fails to open (e.g. newer schema) does not stop the app: the sample still works and notes say why they are off.
+
+Row identity: `RowAnchor` = sample + run pair + volatile options + event index on each side, not the row number.
+
+Close / quit: the first close (window close or quit request) is held, the WebView gets `branchdesk://close-requested`, flushes pending note saves and the session, then calls `window_close_ready`; after 4 s the window closes anyway. Unsaved text is also mirrored to a local draft (WebView localStorage) until saved and offered back on the next open ("Recovered text…").
+
+UI: sidebar Workspace → Investigations (New, Rename inline with validation, switch) → Compare / Runs / Notes. Inspector: **Pin and add note** → note box focused, status `Edited / Saving… / Saved / Failed` (+ Retry) / `Not saved` on conflict (Keep my text / Use the saved version). Notes view: workspace search, notes with the pinned snapshot summary read from the store, "Show row in Compare", New note (works in investigations without runs). Last session is restored on launch with no clicks.
+
+Verified on this Mac:
+- Rust store tests (17): fresh DB in WAL; v1 DB with data upgraded to v2 with data intact; newer schema refused with file bytes unchanged; reopen keeps data + session; pin redacts `Authorization` before it reaches the file; deleting / discarding a temporary run keeps evidence, snapshot and note; recorded runs survive; conflict from the same and from a second connection; lock held by another connection → `db_busy`, nothing written, retry succeeds; injected write failure (temp trigger) rolls back evidence + note together; injected failure on save keeps the last saved text; search scoping, wildcard escaping, snippet with Vietnamese text; limits.
+- Kill/reopen (`tests/storage_kill.rs`): a child process saves continuously, gets SIGKILL after 27–90 acknowledged saves, 10 rounds on one file: `integrity_check` ok each time, no acknowledged revision lost, body consistent with its revision. This covers process crashes, not power loss.
+- UI tests (jsdom, fake store) 9 new: gate (note from Compare → restart → same row + text), `Saving…` until commit, Failed + Retry, draft recovered after a restart with a failing store, conflict both ways, close handshake saves before `window_close_ready`, Notes search → row, investigations create/rename/validate + note without runs, store unavailable.
+- **Native gate** (`pnpm smoke`, real WKWebView, 3 launches on one temp store): launch 1 pins `cache.merge` and saves a note (Edited → Saved), runs the layout matrix with the note open, closes through the real window close; launch 2 restores Compare on row 14 with the note and Saved **with no clicks**, then types and closes immediately; launch 3 reads the DB over IPC: the edit typed just before closing is saved (revision 3), search finds it.
+- Mutation check: removing the flush from the close handler made launch 3 FAIL (DB had the old text; the UI fell back to the local draft); restored.
+- Native screenshots `docs/screenshots/05/` (8, both themes, note open in the inspector), reviewed.
+
+Pending / not verified:
+- **Gate by Tony's hand**: `pnpm dev` → Open sample → Jump to first difference → Pin and add note → type → quit → `pnpm dev` again: same row and text.
+- Quit with **Cmd+Q** goes through the same handshake in code (`RunEvent::ExitRequested`), but only the window-close path was driven natively.
+- Concurrent edits are only possible from two connections (tested in Rust); the app has one window, so the conflict UI is exercised by UI tests only.
+- Power-loss durability (`synchronous=FULL` is set, not tested). Disk full on the real filesystem (simulated with a trigger only).
+- Theme is still in localStorage, not in the DB. Smoke and tests change the theme only temporarily, but WebView localStorage is shared with the real app on this Mac.
+- With a note open, the stage 04 measure (Candidate snapshot within one scroll) gets longer: the note box sits above the snapshots.
+- First launch after a rebuild took 28–85 s twice and 7 s another time; later launches take under 1 s. Probably Rosetta translating the new x86_64 binary, not investigated.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -122,8 +160,8 @@ Pending:
 - Compare: the full DTO is 16.6 MB JSON at 20k rows (whole payloads on both sides). Stage 04 should page/window rows or fetch payloads on selection before using real-size runs over IPC.
 - Compare: equal-count buckets with >1 event pair by per-source order (`inferred`) without checking request context; responses that arrive out of order within one operation could mis-pair. No fixture covers it yet.
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
-- Compare is only reachable for built-in sample runs; arbitrary files/workspaces arrive in 05.
+- Compare is only reachable for built-in sample runs; a workspace is a local container with no repo folder yet (stage 06 adds Git).
 
-## Next: stage 05 (Workspace, session and notes)
+## Next: stage 06 (Git context)
 
-Start from `docs/branchdesk-playbook.md` prompt 05. Hooks ready: theme setting lives in localStorage (`src/features/settings/theme.ts`) and should move to the app DB; the gate "create a note from Compare, restart, reopen the same row" needs a stable row identity — `CompareRow.index` is only stable for the same inputs and options, so persist (run ids, volatile fields, baseline/candidate event index) rather than the row index. Before that: commit 03 and 04, and decide on blocker 1 (arm64 Rust).
+Start from `docs/branchdesk-playbook.md` prompt 06. Hooks ready: `workspace.root_path` exists (always NULL today) for the selected repo; evidence `kind` is free text, so a Git hunk pin can be `git_hunk` with its own snapshot/provenance through the same `Store::pin` (sanitized, transactional); add a v3 migration instead of editing v1/v2. Choosing a folder needs a dialog: add the smallest capability needed, or do the picker in Rust. Blocker 1 (arm64 Rust) still open.

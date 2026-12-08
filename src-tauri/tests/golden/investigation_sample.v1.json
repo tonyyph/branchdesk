@@ -1,0 +1,741 @@
+{
+  "investigation_open_after_pin": {
+    "dto_version": 1,
+    "evidence": [
+      {
+        "created_at": 1765184422000,
+        "id": "ev_0020",
+        "investigation_id": "inv_0003",
+        "kind": "compare_row",
+        "live_ref": null,
+        "provenance": {
+          "anchor": {
+            "baseline_index": 14,
+            "baseline_run_id": "good",
+            "candidate_index": 14,
+            "candidate_run_id": "bad",
+            "sample_id": "foreground-duplicate-tx",
+            "volatile_fields": null
+          },
+          "compare_dto_version": 1,
+          "engine": "compare",
+          "row_index_at_pin": 14
+        },
+        "snapshot": {
+          "baseline": {
+            "correlation": {
+              "operation_id": "op_8c1e3f07"
+            },
+            "index": 14,
+            "ingest_time": "2026-12-08T09:12:06.457Z",
+            "payload": {
+              "after": {
+                "transactions": [
+                  {
+                    "amount_minor": 125000,
+                    "client_ref": "cr_55",
+                    "currency": "VND",
+                    "id": "tx_1001",
+                    "merchant": "Demo Coffee",
+                    "status": "posted"
+                  },
+                  {
+                    "amount_minor": 45000,
+                    "client_ref": "cr_41",
+                    "currency": "VND",
+                    "id": "tx_0999",
+                    "merchant": "Demo Bakery",
+                    "status": "posted"
+                  }
+                ]
+              },
+              "after_count": 2,
+              "before_count": 2,
+              "incoming_count": 1
+            },
+            "quality": {},
+            "seq": 9,
+            "source_id": "mobile.android",
+            "source_time": "2026-12-08T09:12:06.453Z"
+          },
+          "candidate": {
+            "correlation": {
+              "operation_id": "op_19fd6a2e"
+            },
+            "index": 14,
+            "ingest_time": "2026-12-08T09:20:46.031Z",
+            "payload": {
+              "after": {
+                "transactions": [
+                  {
+                    "amount_minor": 125000,
+                    "client_ref": "cr_55",
+                    "currency": "VND",
+                    "id": "local_7f3a",
+                    "merchant": "Demo Coffee",
+                    "status": "pending"
+                  },
+                  {
+                    "amount_minor": 125000,
+                    "client_ref": "cr_55",
+                    "currency": "VND",
+                    "id": "tx_1001",
+                    "merchant": "Demo Coffee",
+                    "status": "posted"
+                  },
+                  {
+                    "amount_minor": 45000,
+                    "client_ref": "cr_41",
+                    "currency": "VND",
+                    "id": "tx_0999",
+                    "merchant": "Demo Bakery",
+                    "status": "posted"
+                  }
+                ]
+              },
+              "after_count": 3,
+              "before_count": 2,
+              "incoming_count": 1
+            },
+            "quality": {},
+            "seq": 9,
+            "source_id": "mobile.android",
+            "source_time": "2026-12-08T09:20:46.027Z"
+          },
+          "confidence": "unique",
+          "field_diffs": [
+            {
+              "baseline": 2,
+              "candidate": 3,
+              "path": "payload.after.transactions[len]"
+            },
+            {
+              "baseline": "tx_1001",
+              "candidate": "local_7f3a",
+              "path": "payload.after.transactions[0].id"
+            },
+            {
+              "baseline": "posted",
+              "candidate": "pending",
+              "path": "payload.after.transactions[0].status"
+            },
+            {
+              "baseline": 45000,
+              "candidate": 125000,
+              "path": "payload.after.transactions[1].amount_minor"
+            },
+            {
+              "baseline": "cr_41",
+              "candidate": "cr_55",
+              "path": "payload.after.transactions[1].client_ref"
+            },
+            {
+              "baseline": "tx_0999",
+              "candidate": "tx_1001",
+              "path": "payload.after.transactions[1].id"
+            },
+            {
+              "baseline": "Demo Bakery",
+              "candidate": "Demo Coffee",
+              "path": "payload.after.transactions[1].merchant"
+            },
+            {
+              "baseline": null,
+              "candidate": {
+                "amount_minor": 45000,
+                "client_ref": "cr_41",
+                "currency": "VND",
+                "id": "tx_0999",
+                "merchant": "Demo Bakery",
+                "status": "posted"
+              },
+              "path": "payload.after.transactions[2]"
+            },
+            {
+              "baseline": 2,
+              "candidate": 3,
+              "path": "payload.after_count"
+            }
+          ],
+          "field_diffs_truncated": false,
+          "index": 14,
+          "note": null,
+          "operation": "refresh_transactions",
+          "operation_pair": 2,
+          "significant": true,
+          "source": 0,
+          "status": "changed",
+          "step": "cache.merge"
+        },
+        "title": "refresh_transactions cache.merge"
+      }
+    ],
+    "investigation": {
+      "created_at": 1765184404000,
+      "id": "inv_0003",
+      "opened_at": 1765184424000,
+      "origin": "sample:foreground-duplicate-tx",
+      "title": "Duplicate transaction after foreground",
+      "updated_at": 1765184422000,
+      "workspace_id": "ws_0002"
+    },
+    "notes": [
+      {
+        "body": "Candidate keeps the optimistic row local_7f3a after merge.",
+        "created_at": 1765184422000,
+        "evidence_id": "ev_0020",
+        "id": "note_0021",
+        "investigation_id": "inv_0003",
+        "revision": 1,
+        "updated_at": 1765184422000
+      }
+    ],
+    "runs": [
+      {
+        "created_at": 1765184406000,
+        "event_count": 16,
+        "id": "run_0005",
+        "investigation_id": "inv_0003",
+        "label": "Good",
+        "origin": {
+          "run_id": "good",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "baseline",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 10,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184408000,
+        "event_count": 16,
+        "id": "run_0007",
+        "investigation_id": "inv_0003",
+        "label": "Bad",
+        "origin": {
+          "run_id": "bad",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "candidate",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 10,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184410000,
+        "event_count": 16,
+        "id": "run_0009",
+        "investigation_id": "inv_0003",
+        "label": "Bad · missing snapshot",
+        "origin": {
+          "run_id": "bad-missing-snapshot",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 10,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184412000,
+        "event_count": 18,
+        "id": "run_0011",
+        "investigation_id": "inv_0003",
+        "label": "Good · retry",
+        "origin": {
+          "run_id": "good-retry",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 12,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184414000,
+        "event_count": 24,
+        "id": "run_0013",
+        "investigation_id": "inv_0003",
+        "label": "Bad · parallel refresh",
+        "origin": {
+          "run_id": "bad-parallel",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 9,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 15,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184416000,
+        "event_count": 15,
+        "id": "run_0015",
+        "investigation_id": "inv_0003",
+        "label": "Bad · malformed line",
+        "origin": {
+          "run_id": "bad-malformed-line",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 9,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184418000,
+        "event_count": 0,
+        "id": "run_0017",
+        "investigation_id": "inv_0003",
+        "label": "Unsupported version",
+        "origin": {
+          "run_id": "unsupported-version",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": []
+      }
+    ]
+  },
+  "pin_compare_row": {
+    "dto_version": 1,
+    "evidence": {
+      "created_at": 1765184422000,
+      "id": "ev_0020",
+      "investigation_id": "inv_0003",
+      "kind": "compare_row",
+      "live_ref": null,
+      "provenance": {
+        "anchor": {
+          "baseline_index": 14,
+          "baseline_run_id": "good",
+          "candidate_index": 14,
+          "candidate_run_id": "bad",
+          "sample_id": "foreground-duplicate-tx",
+          "volatile_fields": null
+        },
+        "compare_dto_version": 1,
+        "engine": "compare",
+        "row_index_at_pin": 14
+      },
+      "snapshot": {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_8c1e3f07"
+          },
+          "index": 14,
+          "ingest_time": "2026-12-08T09:12:06.457Z",
+          "payload": {
+            "after": {
+              "transactions": [
+                {
+                  "amount_minor": 125000,
+                  "client_ref": "cr_55",
+                  "currency": "VND",
+                  "id": "tx_1001",
+                  "merchant": "Demo Coffee",
+                  "status": "posted"
+                },
+                {
+                  "amount_minor": 45000,
+                  "client_ref": "cr_41",
+                  "currency": "VND",
+                  "id": "tx_0999",
+                  "merchant": "Demo Bakery",
+                  "status": "posted"
+                }
+              ]
+            },
+            "after_count": 2,
+            "before_count": 2,
+            "incoming_count": 1
+          },
+          "quality": {},
+          "seq": 9,
+          "source_id": "mobile.android",
+          "source_time": "2026-12-08T09:12:06.453Z"
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_19fd6a2e"
+          },
+          "index": 14,
+          "ingest_time": "2026-12-08T09:20:46.031Z",
+          "payload": {
+            "after": {
+              "transactions": [
+                {
+                  "amount_minor": 125000,
+                  "client_ref": "cr_55",
+                  "currency": "VND",
+                  "id": "local_7f3a",
+                  "merchant": "Demo Coffee",
+                  "status": "pending"
+                },
+                {
+                  "amount_minor": 125000,
+                  "client_ref": "cr_55",
+                  "currency": "VND",
+                  "id": "tx_1001",
+                  "merchant": "Demo Coffee",
+                  "status": "posted"
+                },
+                {
+                  "amount_minor": 45000,
+                  "client_ref": "cr_41",
+                  "currency": "VND",
+                  "id": "tx_0999",
+                  "merchant": "Demo Bakery",
+                  "status": "posted"
+                }
+              ]
+            },
+            "after_count": 3,
+            "before_count": 2,
+            "incoming_count": 1
+          },
+          "quality": {},
+          "seq": 9,
+          "source_id": "mobile.android",
+          "source_time": "2026-12-08T09:20:46.027Z"
+        },
+        "confidence": "unique",
+        "field_diffs": [
+          {
+            "baseline": 2,
+            "candidate": 3,
+            "path": "payload.after.transactions[len]"
+          },
+          {
+            "baseline": "tx_1001",
+            "candidate": "local_7f3a",
+            "path": "payload.after.transactions[0].id"
+          },
+          {
+            "baseline": "posted",
+            "candidate": "pending",
+            "path": "payload.after.transactions[0].status"
+          },
+          {
+            "baseline": 45000,
+            "candidate": 125000,
+            "path": "payload.after.transactions[1].amount_minor"
+          },
+          {
+            "baseline": "cr_41",
+            "candidate": "cr_55",
+            "path": "payload.after.transactions[1].client_ref"
+          },
+          {
+            "baseline": "tx_0999",
+            "candidate": "tx_1001",
+            "path": "payload.after.transactions[1].id"
+          },
+          {
+            "baseline": "Demo Bakery",
+            "candidate": "Demo Coffee",
+            "path": "payload.after.transactions[1].merchant"
+          },
+          {
+            "baseline": null,
+            "candidate": {
+              "amount_minor": 45000,
+              "client_ref": "cr_41",
+              "currency": "VND",
+              "id": "tx_0999",
+              "merchant": "Demo Bakery",
+              "status": "posted"
+            },
+            "path": "payload.after.transactions[2]"
+          },
+          {
+            "baseline": 2,
+            "candidate": 3,
+            "path": "payload.after_count"
+          }
+        ],
+        "field_diffs_truncated": false,
+        "index": 14,
+        "note": null,
+        "operation": "refresh_transactions",
+        "operation_pair": 2,
+        "significant": true,
+        "source": 0,
+        "status": "changed",
+        "step": "cache.merge"
+      },
+      "title": "refresh_transactions cache.merge"
+    },
+    "note": {
+      "body": "Candidate keeps the optimistic row local_7f3a after merge.",
+      "created_at": 1765184422000,
+      "evidence_id": "ev_0020",
+      "id": "note_0021",
+      "investigation_id": "inv_0003",
+      "revision": 1,
+      "updated_at": 1765184422000
+    }
+  },
+  "sample_investigation_open": {
+    "dto_version": 1,
+    "evidence": [],
+    "investigation": {
+      "created_at": 1765184404000,
+      "id": "inv_0003",
+      "opened_at": 1765184419000,
+      "origin": "sample:foreground-duplicate-tx",
+      "title": "Duplicate transaction after foreground",
+      "updated_at": 1765184404000,
+      "workspace_id": "ws_0002"
+    },
+    "notes": [],
+    "runs": [
+      {
+        "created_at": 1765184406000,
+        "event_count": 16,
+        "id": "run_0005",
+        "investigation_id": "inv_0003",
+        "label": "Good",
+        "origin": {
+          "run_id": "good",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "baseline",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 10,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184408000,
+        "event_count": 16,
+        "id": "run_0007",
+        "investigation_id": "inv_0003",
+        "label": "Bad",
+        "origin": {
+          "run_id": "bad",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "candidate",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 10,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184410000,
+        "event_count": 16,
+        "id": "run_0009",
+        "investigation_id": "inv_0003",
+        "label": "Bad · missing snapshot",
+        "origin": {
+          "run_id": "bad-missing-snapshot",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 10,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184412000,
+        "event_count": 18,
+        "id": "run_0011",
+        "investigation_id": "inv_0003",
+        "label": "Good · retry",
+        "origin": {
+          "run_id": "good-retry",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 12,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184414000,
+        "event_count": 24,
+        "id": "run_0013",
+        "investigation_id": "inv_0003",
+        "label": "Bad · parallel refresh",
+        "origin": {
+          "run_id": "bad-parallel",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 9,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 15,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184416000,
+        "event_count": 15,
+        "id": "run_0015",
+        "investigation_id": "inv_0003",
+        "label": "Bad · malformed line",
+        "origin": {
+          "run_id": "bad-malformed-line",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": [
+          {
+            "event_count": 6,
+            "kind": "backend",
+            "source_id": "backend.api"
+          },
+          {
+            "event_count": 9,
+            "kind": "mobile",
+            "source_id": "mobile.android"
+          }
+        ]
+      },
+      {
+        "created_at": 1765184418000,
+        "event_count": 0,
+        "id": "run_0017",
+        "investigation_id": "inv_0003",
+        "label": "Unsupported version",
+        "origin": {
+          "run_id": "unsupported-version",
+          "sample_id": "foreground-duplicate-tx"
+        },
+        "persistence": "recorded",
+        "role": "variant",
+        "sources": []
+      }
+    ]
+  },
+  "workspace_open": {
+    "dto_version": 1,
+    "investigations": [
+      {
+        "created_at": 1765184404000,
+        "id": "inv_0003",
+        "opened_at": 1765184419000,
+        "origin": "sample:foreground-duplicate-tx",
+        "title": "Duplicate transaction after foreground",
+        "updated_at": 1765184422000,
+        "workspace_id": "ws_0002"
+      }
+    ],
+    "session": null,
+    "workspace": {
+      "created_at": 1765184401000,
+      "id": "ws_0002",
+      "name": "Local workspace",
+      "opened_at": 1765184423000,
+      "root_path": null
+    }
+  }
+}

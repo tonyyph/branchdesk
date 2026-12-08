@@ -1,0 +1,465 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
+use rusqlite::Connection;
+use serde_json::json;
+
+use super::*;
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let p = std::env::temp_dir().join(format!("branchdesk-store-{tag}-{}", random_hex()));
+        std::fs::create_dir_all(&p).unwrap();
+        Self(p)
+    }
+    fn db(&self) -> PathBuf {
+        self.0.join(DB_FILE)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn det() -> OpenOptions {
+    OpenOptions {
+        busy_timeout: Duration::from_millis(100),
+        deterministic: true,
+    }
+}
+
+fn sample_run(label: &str, persistence: Persistence) -> NewRun {
+    NewRun {
+        label: label.into(),
+        role: Some("baseline".into()),
+        persistence,
+        origin: json!({"sample_id": "s", "run_id": label}),
+        event_count: 16,
+        sources: vec![RunSource {
+            source_id: "mobile.android".into(),
+            kind: "mobile".into(),
+            event_count: 10,
+        }],
+    }
+}
+
+fn pin_ev(title: &str) -> NewEvidence {
+    NewEvidence {
+        kind: "compare_row".into(),
+        title: title.into(),
+        snapshot: json!({"baseline": {"payload": {"after_count": 2, "headers": {"Authorization": "Bearer live-token"}}}}),
+        provenance: json!({"sample_id": "s", "baseline_run_id": "good", "candidate_run_id": "bad"}),
+        live_ref: Some(json!({"run": "x", "index": 9})),
+    }
+}
+
+fn setup(dir: &TempDir) -> (Store, Workspace, Investigation) {
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    let ws = s.open_default_workspace().unwrap();
+    let inv = s.create_investigation(&ws.id, "Duplicate tx").unwrap();
+    (s, ws, inv)
+}
+
+#[test]
+fn fresh_database_is_at_latest_schema_in_wal_mode() {
+    let dir = TempDir::new("fresh");
+    let s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
+    let mode: String = s
+        .conn()
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    let fk: i64 = s
+        .conn()
+        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(fk, 1);
+    assert!(s.integrity_ok().unwrap());
+}
+
+#[test]
+fn upgrades_a_v1_database_and_keeps_its_data() {
+    let dir = TempDir::new("upgrade");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 1).unwrap(), 1);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_old', 'Old workspace', NULL, 1, 1);
+             INSERT INTO investigation VALUES ('inv_old', 'ws_old', 'Before v2', NULL, 1, 1, 1);
+             INSERT INTO evidence VALUES ('ev_old', 'inv_old', 'compare_row', 'cache.merge', '{\"a\":1}', '{}', NULL, 1);
+             INSERT INTO note VALUES ('note_old', 'inv_old', 'ev_old', 'written by v1', 3, 1, 1);",
+        )
+        .unwrap();
+        // v2 objects do not exist yet
+        assert!(c.prepare("SELECT * FROM session").is_err());
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(migrations::user_version(s.conn()).unwrap(), 2);
+    let ws = s.open_default_workspace().unwrap();
+    assert_eq!(ws.id, "ws_old", "the existing workspace is reused");
+    let view = s.open_investigation("inv_old").unwrap();
+    assert_eq!(view.notes[0].body, "written by v1");
+    assert_eq!(view.notes[0].revision, 3);
+    assert_eq!(view.evidence[0].snapshot, json!({"a": 1}));
+    s.save_session(&ws.id, &json!({"investigation_id": "inv_old"}))
+        .unwrap();
+    assert_eq!(
+        s.session(&ws.id).unwrap(),
+        Some(json!({"investigation_id": "inv_old"}))
+    );
+    assert!(s.integrity_ok().unwrap());
+}
+
+#[test]
+fn refuses_a_newer_schema_without_touching_the_file() {
+    let dir = TempDir::new("newer");
+    {
+        let c = Connection::open(dir.db()).unwrap();
+        c.execute_batch("CREATE TABLE future (x); PRAGMA user_version = 99;")
+            .unwrap();
+    }
+    let before = std::fs::read(dir.db()).unwrap();
+    let err = Store::open_with(&dir.db(), det()).err().unwrap();
+    assert_eq!(
+        err,
+        StoreError::SchemaTooNew {
+            found: 99,
+            supported: migrations::LATEST
+        }
+    );
+    assert_eq!(err.code(), "schema_too_new");
+    assert_eq!(
+        std::fs::read(dir.db()).unwrap(),
+        before,
+        "file bytes unchanged"
+    );
+    assert!(
+        !dir.0.join(format!("{DB_FILE}-wal")).exists(),
+        "journal mode not switched"
+    );
+}
+
+#[test]
+fn data_survives_close_and_reopen() {
+    let dir = TempDir::new("reopen");
+    let (ws_id, note_id) = {
+        let (mut s, ws, inv) = setup(&dir);
+        let (_, note) = s
+            .pin(&inv.id, pin_ev("cache.merge"), Some("first"))
+            .unwrap();
+        let note = note.unwrap();
+        s.save_note(&note.id, "second", note.revision).unwrap();
+        s.save_session(&ws.id, &json!({"view": "compare"})).unwrap();
+        (ws.id, note.id)
+    };
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(s.open_default_workspace().unwrap().id, ws_id);
+    let n = s.note(&note_id).unwrap();
+    assert_eq!((n.body.as_str(), n.revision), ("second", 2));
+    assert_eq!(s.session(&ws_id).unwrap(), Some(json!({"view": "compare"})));
+}
+
+#[test]
+fn pin_is_sanitized_and_written_with_its_note() {
+    let dir = TempDir::new("pin");
+    let (mut s, _, inv) = setup(&dir);
+    let (ev, note) = s
+        .pin(&inv.id, pin_ev("cache.merge"), Some("why 3?"))
+        .unwrap();
+    assert_eq!(
+        ev.snapshot["baseline"]["payload"]["headers"]["Authorization"],
+        json!("[REDACTED]")
+    );
+    let raw: String = s
+        .conn()
+        .query_row(
+            "SELECT snapshot FROM evidence WHERE id = ?1",
+            [&ev.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(!raw.contains("live-token"), "secret never reaches the file");
+    let note = note.unwrap();
+    assert_eq!(note.evidence_id.as_deref(), Some(ev.id.as_str()));
+    assert_eq!(note.revision, 1);
+}
+
+#[test]
+fn pin_survives_deleting_the_run_it_came_from() {
+    let dir = TempDir::new("buffer");
+    let (mut s, _, inv) = setup(&dir);
+    let run = s
+        .add_run(&inv.id, &sample_run("live", Persistence::Temporary))
+        .unwrap();
+    assert_eq!(run.persistence, "temporary");
+    assert_eq!(run.sources.len(), 1);
+    let mut ev = pin_ev("cache.merge");
+    ev.live_ref = Some(json!({"run_id": run.id, "index": 9}));
+    let (ev, _) = s.pin(&inv.id, ev, Some("pinned from live")).unwrap();
+
+    assert_eq!(s.discard_temporary_runs().unwrap(), 1);
+    assert!(matches!(s.run(&run.id), Err(StoreError::NotFound { .. })));
+    let view = s.open_investigation(&inv.id).unwrap();
+    assert!(view.runs.is_empty());
+    assert_eq!(view.evidence.len(), 1);
+    assert_eq!(
+        view.evidence[0].snapshot, ev.snapshot,
+        "snapshot still readable"
+    );
+    assert_eq!(
+        view.evidence[0].live_ref,
+        Some(json!({"run_id": run.id, "index": 9})),
+        "dangling ref kept as a hint"
+    );
+    assert_eq!(view.notes[0].body, "pinned from live");
+}
+
+#[test]
+fn recorded_runs_survive_discarding_temporary_ones() {
+    let dir = TempDir::new("record");
+    let (mut s, _, inv) = setup(&dir);
+    let t = s
+        .add_run(&inv.id, &sample_run("a", Persistence::Temporary))
+        .unwrap();
+    s.add_run(&inv.id, &sample_run("b", Persistence::Temporary))
+        .unwrap();
+    assert_eq!(s.record_run(&t.id).unwrap().persistence, "recorded");
+    assert_eq!(s.discard_temporary_runs().unwrap(), 1);
+    let runs = s.runs(&inv.id).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].label, "a");
+}
+
+#[test]
+fn concurrent_note_edits_conflict_instead_of_overwriting() {
+    let dir = TempDir::new("conflict");
+    let (mut s, _, inv) = setup(&dir);
+    let note = s.create_note(&inv.id, None, "v1").unwrap();
+    let a = s.save_note(&note.id, "edit from A", note.revision).unwrap();
+    assert_eq!(a.revision, 2);
+    // B started from revision 1 too
+    let err = s
+        .save_note(&note.id, "edit from B", note.revision)
+        .unwrap_err();
+    match err {
+        StoreError::Conflict { current } => {
+            assert_eq!(current.body, "edit from A");
+            assert_eq!(current.revision, 2);
+        }
+        other => panic!("expected conflict, got {other:?}"),
+    }
+    assert_eq!(s.note(&note.id).unwrap().body, "edit from A");
+    // B rebases on the current revision and wins explicitly
+    assert_eq!(s.save_note(&note.id, "edit from B", 2).unwrap().revision, 3);
+}
+
+#[test]
+fn concurrent_edits_from_two_connections_conflict() {
+    let dir = TempDir::new("two-conn");
+    let (mut s1, _, inv) = setup(&dir);
+    let note = s1.create_note(&inv.id, None, "v1").unwrap();
+    let mut s2 = Store::open_with(&dir.db(), det()).unwrap();
+    s2.save_note(&note.id, "from window 2", 1).unwrap();
+    assert!(matches!(
+        s1.save_note(&note.id, "from window 1", 1),
+        Err(StoreError::Conflict { .. })
+    ));
+}
+
+#[test]
+fn locked_database_reports_busy_and_recovers() {
+    let dir = TempDir::new("busy");
+    let (mut s, _, inv) = setup(&dir);
+    let note = s.create_note(&inv.id, None, "v1").unwrap();
+    let other = Connection::open(dir.db()).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE;").unwrap();
+
+    let err = s.save_note(&note.id, "while locked", 1).unwrap_err();
+    assert_eq!(err, StoreError::Busy);
+    assert_eq!(err.code(), "db_busy");
+    assert!(matches!(
+        s.pin(&inv.id, pin_ev("x"), Some("y")),
+        Err(StoreError::Busy)
+    ));
+
+    other.execute_batch("ROLLBACK;").unwrap();
+    let saved = s.save_note(&note.id, "while locked", 1).unwrap();
+    assert_eq!(
+        saved.revision, 2,
+        "retry after the lock is released succeeds"
+    );
+    assert_eq!(
+        s.evidence_list(&inv.id).unwrap().len(),
+        0,
+        "failed pin left nothing"
+    );
+}
+
+#[test]
+fn injected_write_failure_rolls_back_the_whole_pin() {
+    let dir = TempDir::new("inject-pin");
+    let (mut s, _, inv) = setup(&dir);
+    s.conn()
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_note BEFORE INSERT ON main.note
+             BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;",
+        )
+        .unwrap();
+    let err = s
+        .pin(&inv.id, pin_ev("cache.merge"), Some("lost?"))
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid");
+    assert!(err.to_string().contains("injected write failure"));
+    assert!(
+        s.evidence_list(&inv.id).unwrap().is_empty(),
+        "evidence rolled back with the note"
+    );
+    let before = s.investigation(&inv.id).unwrap().updated_at;
+
+    s.conn().execute_batch("DROP TRIGGER fail_note;").unwrap();
+    let (ev, note) = s.pin(&inv.id, pin_ev("cache.merge"), Some("kept")).unwrap();
+    assert!(note.is_some());
+    assert!(s.investigation(&inv.id).unwrap().updated_at > before);
+    assert_eq!(s.evidence_list(&inv.id).unwrap(), vec![ev]);
+}
+
+#[test]
+fn injected_failure_on_save_keeps_the_last_saved_note() {
+    let dir = TempDir::new("inject-save");
+    let (mut s, _, inv) = setup(&dir);
+    let note = s.create_note(&inv.id, None, "saved text").unwrap();
+    s.conn()
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_update BEFORE UPDATE ON main.note
+             BEGIN SELECT RAISE(FAIL, 'disk full (injected)'); END;",
+        )
+        .unwrap();
+    assert!(s.save_note(&note.id, "unsaved edit", 1).is_err());
+    let n = s.note(&note.id).unwrap();
+    assert_eq!((n.body.as_str(), n.revision), ("saved text", 1));
+}
+
+#[test]
+fn search_is_scoped_to_the_workspace_and_escapes_wildcards() {
+    let dir = TempDir::new("search");
+    let (mut s, ws, inv) = setup(&dir);
+    let other_inv = s.create_investigation(&ws.id, "Second").unwrap();
+    s.pin(
+        &inv.id,
+        pin_ev("refresh_transactions cache.merge"),
+        Some("Optimistic row LOCAL_7f3a is kept 100% of the time"),
+    )
+    .unwrap();
+    s.create_note(&other_inv.id, None, "nothing about merges_here")
+        .unwrap();
+    // a second workspace that must not leak into results
+    s.conn()
+        .execute_batch(
+            "INSERT INTO workspace VALUES ('ws_x', 'Other', NULL, 1, 0);
+             INSERT INTO investigation VALUES ('inv_x', 'ws_x', 'Hidden', NULL, 1, 1, 1);
+             INSERT INTO note VALUES ('note_x', 'inv_x', NULL, 'local_7f3a elsewhere', 1, 1, 1);",
+        )
+        .unwrap();
+
+    let hits = s.search(&ws.id, "local_7F3A").unwrap();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].kind, "note");
+    assert_eq!(hits[0].title, "refresh_transactions cache.merge");
+    assert_eq!(hits[0].investigation_title, "Duplicate tx");
+    assert!(hits[0].snippet.contains("LOCAL_7f3a"));
+
+    assert_eq!(s.search(&ws.id, "100%").unwrap().len(), 1);
+    assert_eq!(s.search(&ws.id, "1_0").unwrap().len(), 0, "_ is literal");
+    assert_eq!(s.search(&ws.id, "merges_here").unwrap().len(), 1);
+
+    let ev_hits = s.search(&ws.id, "cache.merge").unwrap();
+    assert_eq!(ev_hits.iter().filter(|h| h.kind == "evidence").count(), 1);
+    assert!(s.search(&ws.id, "   ").unwrap().is_empty());
+}
+
+#[test]
+fn investigations_create_rename_and_order_by_last_opened() {
+    let dir = TempDir::new("inv");
+    let (mut s, ws, first) = setup(&dir);
+    let second = s.create_investigation(&ws.id, "  Second  ").unwrap();
+    assert_eq!(second.title, "Second");
+    assert_eq!(s.investigations(&ws.id).unwrap()[0].id, second.id);
+    s.open_investigation(&first.id).unwrap();
+    assert_eq!(s.investigations(&ws.id).unwrap()[0].id, first.id);
+
+    let renamed = s
+        .rename_investigation(&first.id, "Duplicate tx after foreground")
+        .unwrap();
+    assert_eq!(renamed.title, "Duplicate tx after foreground");
+    assert!(renamed.updated_at > first.updated_at);
+    assert_eq!(
+        s.rename_investigation(&first.id, "  ").unwrap_err().code(),
+        "invalid"
+    );
+    assert_eq!(
+        s.rename_investigation(&first.id, &"x".repeat(201))
+            .unwrap_err()
+            .code(),
+        "invalid"
+    );
+    assert_eq!(
+        s.rename_investigation("nope", "x").unwrap_err().code(),
+        "not_found"
+    );
+}
+
+#[test]
+fn ensure_investigation_with_runs_is_idempotent() {
+    let dir = TempDir::new("ensure");
+    let (mut s, ws, _) = setup(&dir);
+    let runs = [
+        sample_run("good", Persistence::Recorded),
+        sample_run("bad", Persistence::Recorded),
+    ];
+    let a = s
+        .ensure_investigation_with_runs(&ws.id, "sample:s", "Sample", &runs)
+        .unwrap();
+    let b = s
+        .ensure_investigation_with_runs(&ws.id, "sample:s", "Sample", &runs)
+        .unwrap();
+    assert_eq!(a.id, b.id);
+    assert_eq!(s.runs(&a.id).unwrap().len(), 2);
+    assert_eq!(s.investigations(&ws.id).unwrap().len(), 2);
+}
+
+#[test]
+fn limits_are_enforced() {
+    let dir = TempDir::new("limits");
+    let (mut s, ws, inv) = setup(&dir);
+    let big = "x".repeat(NOTE_MAX_CHARS + 1);
+    assert_eq!(
+        s.create_note(&inv.id, None, &big).unwrap_err().code(),
+        "invalid"
+    );
+    let huge = json!({"blob": "y".repeat(SESSION_MAX_BYTES)});
+    assert_eq!(s.save_session(&ws.id, &huge).unwrap_err().code(), "invalid");
+    assert_eq!(
+        s.search(&ws.id, &"q".repeat(201)).unwrap_err().code(),
+        "invalid"
+    );
+}
+
+#[test]
+fn snippet_handles_unicode_and_context() {
+    let body = format!(
+        "{}Đơn hàng bị nhân đôi sau foreground{}",
+        "a ".repeat(60),
+        " b".repeat(80)
+    );
+    let s = snippet(&body, "NHÂN đôi");
+    assert!(s.starts_with('…') && s.ends_with('…'), "{s}");
+    assert!(s.contains("nhân đôi"));
+}

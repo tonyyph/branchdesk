@@ -1,0 +1,179 @@
+import { useEffect, useState } from "react";
+import { isCommandError, noteCreate, workspaceSearch } from "../../ipc/contract";
+import type { CompareRow, Evidence, InvestigationDto, Note, RowAnchor, SearchHit } from "../../ipc/contract";
+import { STATUS, changeSummary } from "../compare/format";
+import { NoteEditor } from "./NoteEditor";
+import { formatWhen } from "./time";
+import "./notes.css";
+
+interface Props {
+  workspaceId: string;
+  investigation: InvestigationDto;
+  onOpenRow(anchor: RowAnchor): void;
+  onOpenHit(hit: SearchHit): void;
+  onNoteCreated(n: Note): void;
+  onNoteSaved(n: Note): void;
+}
+
+function isCompareRow(e: Evidence): e is Evidence & { snapshot: CompareRow } {
+  return e.kind === "compare_row" && typeof (e.snapshot as Partial<CompareRow>).status === "string";
+}
+
+/** The pinned snapshot, read from the store: no run or buffer needed. */
+function Snapshot({ evidence }: { evidence: Evidence }) {
+  if (!isCompareRow(evidence)) return null;
+  const row = evidence.snapshot;
+  const status = STATUS[row.status];
+  return (
+    <p className="snapshot-line small">
+      <span className={`status status-${row.status}`}>
+        <span className="glyph" aria-hidden="true">
+          {status.glyph}
+        </span>
+        {status.label}
+      </span>{" "}
+      <span className="mono">{changeSummary(row) || "no field changes"}</span>
+    </p>
+  );
+}
+
+const SEARCH_DELAY_MS = 250;
+
+export function NotesView({ workspaceId, investigation, onOpenRow, onOpenHit, onNoteCreated, onNoteSaved }: Props) {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ q: string; hits: SearchHit[] | null; error: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const q = query.trim();
+
+  useEffect(() => {
+    if (!q) return;
+    let live = true;
+    const t = setTimeout(() => {
+      workspaceSearch(workspaceId, q).then(
+        (hits) => live && setFound({ q, hits, error: null }),
+        (e: unknown) => live && setFound({ q, hits: null, error: isCommandError(e) ? e.message : String(e) }),
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q, workspaceId]);
+
+  const results = q && found?.q === q ? found : null;
+  const evidenceById = new Map(investigation.evidence.map((e) => [e.id, e]));
+  const notes = [...investigation.notes].sort((a, b) => b.created_at - a.created_at);
+
+  async function newNote() {
+    setBusy(true);
+    setCreateError(null);
+    try {
+      const n = await noteCreate(investigation.investigation.id, null, "");
+      setFocusId(n.id);
+      onNoteCreated(n);
+    } catch (e) {
+      setCreateError(isCommandError(e) ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page notes-page">
+      <header className="toolbar">
+        <h1 className="toolbar-title">Notes</h1>
+        <input
+          type="search"
+          className="search"
+          placeholder="Search notes and pins in this workspace"
+          aria-label="Search notes and pins in this workspace"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button type="button" className="btn-primary" disabled={busy} onClick={() => void newNote()}>
+          New note
+        </button>
+      </header>
+      <section className="content notes-content">
+        {createError && (
+          <p className="note-msg note-msg-error" role="alert">
+            <strong>Not saved.</strong> {createError}
+          </p>
+        )}
+        {q && (
+          <section aria-label="Search results" className="search-results">
+            {!results ? (
+              <p className="muted" role="status">
+                Searching…
+              </p>
+            ) : results.error ? (
+              <p className="note-msg note-msg-error" role="alert">
+                Search failed: {results.error}
+              </p>
+            ) : results.hits && results.hits.length === 0 ? (
+              <p className="muted" role="status">
+                Nothing in this workspace matches “{q}”.
+              </p>
+            ) : (
+              <ul className="hits">
+                {results.hits?.map((h) => (
+                  <li key={`${h.kind}:${h.id}`}>
+                    <button type="button" className="hit" onClick={() => onOpenHit(h)}>
+                      <span className="hit-title">
+                        <span className="mono">{h.title}</span>
+                        <span className="muted small">
+                          {h.kind === "note" ? "Note" : "Pin"} in {h.investigation_title}, {formatWhen(h.updated_at)}
+                        </span>
+                      </span>
+                      {h.kind === "note" && <span className="hit-snippet">{h.snippet || "(empty note)"}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {notes.length === 0 ? (
+          <div className="empty">
+            <h2>No notes yet</h2>
+            <p className="muted">
+              In Compare, select a row and choose <strong>Pin and add note</strong>. The row is saved with the note, so
+              it stays readable after the runs are gone.
+            </p>
+          </div>
+        ) : (
+          <ul className="note-list" aria-label="Notes in this investigation">
+            {notes.map((n) => {
+              const ev = n.evidence_id ? evidenceById.get(n.evidence_id) : undefined;
+              const anchor = ev?.provenance.anchor;
+              return (
+                <li key={n.id} className="note-card">
+                  <div className="note-card-head">
+                    <h2 className="note-card-title">
+                      {ev ? <span className="mono">{ev.title}</span> : "Note"}
+                    </h2>
+                    {anchor && (
+                      <button type="button" className="btn-link small" onClick={() => onOpenRow(anchor)}>
+                        Show row in Compare
+                      </button>
+                    )}
+                  </div>
+                  {ev && <Snapshot evidence={ev} />}
+                  <NoteEditor
+                    note={n}
+                    onSaved={onNoteSaved}
+                    autoFocus={n.id === focusId}
+                    label={ev ? `Note on ${ev.title}` : "Note"}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

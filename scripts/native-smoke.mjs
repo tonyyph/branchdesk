@@ -8,7 +8,8 @@
 //   pnpm smoke --skip-build     # reuse the existing bundle
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,23 +36,49 @@ if (!existsSync(bin)) {
 }
 
 if (process.env.BRANCHDESK_SHOTS_DIR) mkdirSync(process.env.BRANCHDESK_SHOTS_DIR, { recursive: true });
-console.log(`$ BRANCHDESK_SMOKE=1 ${bin}`);
-const started = Date.now();
-const child = spawn(bin, [], { env: { ...process.env, BRANCHDESK_SMOKE: "1" }, stdio: ["ignore", "pipe", "pipe"] });
-let out = "";
-child.stdout.on("data", (d) => {
-  out += d;
-  process.stdout.write(d);
-});
-child.stderr.on("data", (d) => process.stderr.write(d));
-const killer = setTimeout(() => {
-  console.error("smoke: no result after 180 s, killing app");
-  child.kill("SIGKILL");
-}, 180_000);
 
-child.on("exit", (code, signal) => {
-  clearTimeout(killer);
-  const pass = out.includes("BRANCHDESK_SMOKE RESULT PASS") && code === 0;
-  console.log(`smoke: exit=${code ?? signal} in ${((Date.now() - started) / 1000).toFixed(1)} s → ${pass ? "PASS" : "FAIL"}`);
-  process.exit(pass ? 0 : 1);
-});
+// Every smoke uses a fresh, throw-away store, never the user's data.
+const dataDir = mkdtempSync(join(tmpdir(), "branchdesk-smoke-"));
+// 1: fresh store, gate + note + layouts, then close the window like a user.
+// 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
+const PHASES = [1, 2, 3];
+
+function runPhase(phase) {
+  return new Promise((resolve) => {
+    console.log(`$ BRANCHDESK_SMOKE=1 BRANCHDESK_SMOKE_PHASE=${phase} BRANCHDESK_DATA_DIR=<tmp> ${bin}`);
+    const started = Date.now();
+    const child = spawn(bin, [], {
+      env: { ...process.env, BRANCHDESK_SMOKE: "1", BRANCHDESK_SMOKE_PHASE: String(phase), BRANCHDESK_DATA_DIR: dataDir },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let out = "";
+    child.stdout.on("data", (d) => {
+      out += d;
+      process.stdout.write(d);
+    });
+    child.stderr.on("data", (d) => process.stderr.write(d));
+    const killer = setTimeout(() => {
+      console.error(`smoke: phase ${phase} has no result after 180 s, killing app`);
+      child.kill("SIGKILL");
+    }, 180_000);
+    child.on("exit", (code, signal) => {
+      clearTimeout(killer);
+      const pass = out.includes("BRANCHDESK_SMOKE RESULT PASS") && code === 0;
+      const secs = ((Date.now() - started) / 1000).toFixed(1);
+      console.log(`smoke: phase ${phase} exit=${code ?? signal} in ${secs} s → ${pass ? "PASS" : "FAIL"}`);
+      resolve(pass);
+    });
+  });
+}
+
+let ok = true;
+for (const phase of PHASES) {
+  if (!(await runPhase(phase))) {
+    ok = false;
+    break;
+  }
+}
+if (ok) rmSync(dataDir, { recursive: true, force: true });
+else console.log(`smoke: store kept for inspection at ${dataDir}`);
+console.log(`smoke: ${ok ? "PASS" : "FAIL"}`);
+process.exit(ok ? 0 : 1);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { CompareEvent, CompareResult, CompareRow } from "../../ipc/contract";
 import { CONFIDENCE, LARGE_PAYLOAD_CHARS, NOTE, PREVIEW_LINES, STATUS, short } from "./format";
 
@@ -112,9 +113,11 @@ interface Props {
   result: CompareResult;
   row: CompareRow;
   onClose(): void;
+  /** Pin / notes for this row. */
+  extras?: ReactNode;
 }
 
-export function Inspector({ result, row, onClose }: Props) {
+export function Inspector({ result, row, onClose, extras }: Props) {
   const op = result.operations[row.operation_pair];
   const status = STATUS[row.status];
   const note = row.note ? NOTE[row.note] : null;
@@ -139,6 +142,8 @@ export function Inspector({ result, row, onClose }: Props) {
           ×
         </button>
       </header>
+
+      {extras}
 
       {(row.confidence !== "unique" || note) && (
         <div className={`explain${row.confidence === "ambiguous" ? " explain-warning" : ""}`}>

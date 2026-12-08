@@ -469,3 +469,86 @@ input {
 .variants .num {
   text-align: right;
 }
+
+/* ---- investigations in the sidebar (stage 05) ---- */
+.nav-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-right: var(--space-2);
+}
+.inv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.inv-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+  border-radius: var(--radius-m);
+}
+.inv-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-m);
+  overflow-wrap: anywhere;
+}
+.inv-open:hover {
+  background: var(--border);
+}
+.inv-current .inv-open {
+  font-weight: 600;
+}
+.view-nav {
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 var(--space-2);
+}
+.rename {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+}
+.rename input {
+  width: 100%;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.rename-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.rename-error,
+.nav-warning {
+  font-size: var(--text-sm);
+  color: var(--warning);
+  padding: var(--space-1) var(--space-2);
+}
+.empty-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.compare-notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--warning-bg);
+}
+.btn-secondary.small,
+.btn-link.small {
+  font-size: var(--text-sm);
+}

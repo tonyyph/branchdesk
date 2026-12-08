@@ -1,6 +1,7 @@
 //! Thin Tauri commands: validate input, call domain/adapters, map to DTOs.
 
 pub mod dto;
+pub mod workspace;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -248,11 +249,7 @@ pub async fn smoke_capture<R: Runtime>(
     Ok(Some(path.display().to_string()))
 }
 
-#[tauri::command]
-pub fn smoke_finish<R: Runtime>(app: AppHandle<R>, report: SmokeReport) {
-    if !SMOKE.load(Ordering::Relaxed) {
-        return;
-    }
+fn print_report(report: &SmokeReport) {
     for c in &report.checks {
         println!(
             "BRANCHDESK_SMOKE {} {} — {}",
@@ -265,12 +262,55 @@ pub fn smoke_finish<R: Runtime>(app: AppHandle<R>, report: SmokeReport) {
         "BRANCHDESK_SMOKE RESULT {}",
         if report.ok { "PASS" } else { "FAIL" }
     );
-    // `AppHandle::exit(code)` does not propagate the code on macOS (observed:
-    // a failing run exited 0), so flush and exit the process directly.
-    let _ = app;
     use std::io::Write;
     let _ = std::io::stdout().flush();
+}
+
+/// Which launch of a multi-launch smoke this is (`BRANCHDESK_SMOKE_PHASE`, default 1).
+#[tauri::command]
+pub fn smoke_phase() -> u8 {
+    std::env::var("BRANCHDESK_SMOKE_PHASE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1)
+}
+
+#[tauri::command]
+pub fn smoke_finish<R: Runtime>(app: AppHandle<R>, report: SmokeReport) {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return;
+    }
+    print_report(&report);
+    // `AppHandle::exit(code)` does not propagate the code on macOS (observed:
+    // a failing run exited 0), so exit the process directly.
+    let _ = app;
     std::process::exit(if report.ok { 0 } else { 1 });
+}
+
+/// Smoke only: report, then close the window through the normal user path
+/// (CloseRequested → WebView flushes saves → `window_close_ready`), so the
+/// next launch can check what survived. A failing report exits 1 instead.
+#[tauri::command]
+pub fn smoke_close<R: Runtime>(window: tauri::WebviewWindow<R>, report: SmokeReport) {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return;
+    }
+    print_report(&report);
+    if !report.ok {
+        std::process::exit(1);
+    }
+    let _ = window.close();
+}
+
+/// Set once the WebView has flushed pending saves (or the grace period ran out).
+pub static CLOSE_READY: AtomicBool = AtomicBool::new(false);
+
+/// The WebView answers `branchdesk://close-requested` with this after its
+/// pending saves have settled (saved or failed with a local draft kept).
+#[tauri::command]
+pub fn window_close_ready<R: Runtime>(window: tauri::WebviewWindow<R>) {
+    CLOSE_READY.store(true, Ordering::SeqCst);
+    let _ = window.close();
 }
 
 #[cfg(test)]

@@ -3,10 +3,19 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import sampleGolden from "../src-tauri/tests/golden/open_sample.v1.json";
 import compareGolden from "../src-tauri/tests/golden/compare_good_bad.v1.json";
 import type { CompareResult } from "./ipc/contract";
+import { FakeStore } from "./test/fakeStore";
 
 // Mock the Tauri IPC boundary with the golden payloads the Rust contract tests check.
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
+// Window close requests arrive as a Tauri event; tests fire them by hand.
+const closeHandlers = new Set<() => void>();
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (_name: string, h: () => void) => {
+    closeHandlers.add(h);
+    return Promise.resolve(() => closeHandlers.delete(h));
+  },
+}));
 
 const { default: App } = await import("./App");
 
@@ -15,6 +24,8 @@ const COMPARE = compareGolden as unknown as CompareResult;
 
 type Handler = (args: Record<string, unknown>) => unknown;
 
+let store = new FakeStore();
+
 function routeIpc(overrides: Record<string, Handler> = {}) {
   invoke.mockImplementation(async (cmd: string, args: Record<string, unknown> = {}) => {
     const h = overrides[cmd];
@@ -22,16 +33,30 @@ function routeIpc(overrides: Record<string, Handler> = {}) {
     if (cmd === "app_version") return VERSION;
     if (cmd === "open_sample") return sampleGolden;
     if (cmd === "compare_sample_runs") return compareGolden;
+    const r = store.handle(cmd, args);
+    if (r.handled) return r.value;
     throw new Error(`unexpected command ${cmd}`);
   });
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  store = new FakeStore();
+});
 afterEach(() => {
   cleanup();
   invoke.mockReset();
+  closeHandlers.clear();
   document.documentElement.removeAttribute("data-theme");
 });
+
+/** Clicks "Open sample" once the workspace has loaded (it is disabled before). */
+async function openSample() {
+  const [button] = await screen.findAllByRole("button", { name: "Open sample" });
+  if (!button) throw new Error("no Open sample button");
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+}
 
 function click(name: string | RegExp) {
   const [first] = screen.getAllByRole("button", { name });
@@ -44,10 +69,10 @@ function rowsIn() {
   return within(screen.getByRole("listbox")).getAllByRole("option");
 }
 
-async function openSampleToCompare() {
-  routeIpc();
+async function openSampleToCompare(overrides: Record<string, Handler> = {}) {
+  routeIpc(overrides);
   render(<App />);
-  click("Open sample");
+  await openSample();
   return screen.findByRole("listbox");
 }
 
@@ -167,7 +192,7 @@ describe("Compare", () => {
         }),
     });
     render(<App />);
-    click("Open sample");
+    await openSample();
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Aligning Good with Bad…");
     await act(async () => release());
     expect((await screen.findByRole("alert")).textContent).toContain("run missing (unknown_run)");
@@ -180,7 +205,7 @@ describe("Compare", () => {
   it("empty comparison explains what to do", async () => {
     routeIpc({ compare_sample_runs: () => ({ ...compareGolden, rows: [], first_difference: null, verdict: "no_difference" }) });
     render(<App />);
-    click("Open sample");
+    await openSample();
     expect(await screen.findByText("Neither run has events to compare.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Jump to first difference" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -194,7 +219,7 @@ describe("Compare", () => {
     op.alternatives = ["op_a", "op_b"];
     routeIpc({ compare_sample_runs: () => ambiguous });
     render(<App />);
-    click("Open sample");
+    await openSample();
     await screen.findByRole("listbox");
     const first = rowsIn()[0];
     expect(first?.textContent).toContain("ambiguous pairing");
@@ -211,7 +236,7 @@ describe("Compare", () => {
     row.baseline.payload = { items: Array.from({ length: 3000 }, (_, i) => ({ id: `item_${i}`, note: "x".repeat(20) })) };
     routeIpc({ compare_sample_runs: () => big });
     render(<App />);
-    click("Open sample");
+    await openSample();
     await screen.findByRole("listbox");
     const first = rowsIn()[0];
     if (first) fireEvent.click(first);
@@ -231,10 +256,197 @@ describe("Compare", () => {
     many.first_difference = { ...many.first_difference, row: 19_500 };
     routeIpc({ compare_sample_runs: () => many });
     render(<App />);
-    click("Open sample");
+    await openSample();
     await screen.findByRole("listbox");
     expect(rowsIn().length).toBeLessThan(100);
     click("Jump to first difference");
     expect(document.getElementById("row-19500")).not.toBeNull();
+  });
+});
+
+describe("Investigations, pins and notes", () => {
+  const SAVED = { timeout: 3000 };
+  const status = () => screen.getByTestId("save-status").textContent;
+
+  async function pinFirstDifference(overrides: Record<string, Handler> = {}) {
+    await openSampleToCompare(overrides);
+    click("Jump to first difference");
+    const inspector = await screen.findByRole("complementary", { name: "Row details" });
+    fireEvent.click(within(inspector).getByRole("button", { name: "Pin and add note" }));
+    const box = await within(inspector).findByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
+    return { inspector, box };
+  }
+
+  function restart() {
+    cleanup();
+    closeHandlers.clear();
+    render(<App />);
+  }
+
+  it("gate: a note made in Compare survives a restart and reopens on the same row", async () => {
+    const { box } = await pinFirstDifference();
+    expect(document.activeElement).toBe(box);
+    expect(store.evidence[0]?.title).toBe("refresh_transactions cache.merge");
+    fireEvent.change(box, { target: { value: "Candidate keeps local_7f3a after merge" } });
+    expect(status()).toBe("Edited");
+    await waitFor(() => expect(status()).toBe("Saved"), SAVED);
+    expect(store.notes[0]?.body).toBe("Candidate keeps local_7f3a after merge");
+    await waitFor(() =>
+      expect(store.session).toMatchObject({ view: "compare", inspector_open: true, anchor: { baseline_index: 14, candidate_index: 14 } }),
+    );
+
+    restart(); // new App, same store; nothing else carried over
+    const inspector = await screen.findByRole("complementary", { name: "Row details" });
+    expect(within(inspector).getByText("cache.merge")).toBeTruthy();
+    const box2 = within(inspector).getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
+    expect(box2.value).toBe("Candidate keeps local_7f3a after merge");
+    expect(status()).toBe("Saved");
+    expect(screen.getByRole("listbox").getAttribute("aria-activedescendant")).toBe(`row-${COMPARE.first_difference?.row}`);
+  });
+
+  it("shows Saving… until the store commits, and Saved only after", async () => {
+    let commit: () => void = () => {};
+    const { box } = await pinFirstDifference({
+      note_save: (a) =>
+        new Promise((resolve) => {
+          commit = () => resolve(store.handle("note_save", a).value);
+        }),
+    });
+    fireEvent.change(box, { target: { value: "draft" } });
+    await waitFor(() => expect(status()).toBe("Saving…"), SAVED);
+    expect(store.notes[0]?.body).toBe("");
+    await act(async () => commit());
+    expect(status()).toBe("Saved");
+    expect(store.notes[0]?.body).toBe("draft");
+  });
+
+  it("a failed save says so and Retry saves once the store is back", async () => {
+    const { box } = await pinFirstDifference();
+    store.failures.note_save = { code: "db_busy", message: "the database is busy (locked by another process)" };
+    fireEvent.change(box, { target: { value: "while locked" } });
+    const alert = await screen.findByRole("alert", undefined, SAVED);
+    expect(alert.textContent).toContain("Not saved.");
+    expect(alert.textContent).toContain("busy");
+    expect(status()).toBe("Failed");
+    delete store.failures.note_save;
+    click("Retry");
+    await waitFor(() => expect(status()).toBe("Saved"));
+    expect(store.notes[0]?.body).toBe("while locked");
+  });
+
+  it("text that could not be saved is recovered on the next launch", async () => {
+    const { box } = await pinFirstDifference();
+    await waitFor(() => expect(store.session).toMatchObject({ inspector_open: true }));
+    const noteId = store.notes[0]?.id ?? "";
+    store.failures.note_save = { code: "db_failed", message: "database error: disk I/O error" };
+    fireEvent.change(box, { target: { value: "unsaved thought" } });
+    await screen.findByRole("alert", undefined, SAVED);
+    expect(JSON.parse(localStorage.getItem(`branchdesk.draft.${noteId}`) ?? "{}")).toMatchObject({ body: "unsaved thought" });
+
+    restart();
+    delete store.failures.note_save;
+    const restored = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
+    expect(restored.value).toBe("unsaved thought");
+    expect(screen.getByText(/Recovered text that had not been saved/)).toBeTruthy();
+    await waitFor(() => expect(store.notes[0]?.body).toBe("unsaved thought"), SAVED);
+    expect(status()).toBe("Saved");
+    expect(localStorage.getItem(`branchdesk.draft.${noteId}`)).toBeNull();
+  });
+
+  it("an edit saved elsewhere is never overwritten silently", async () => {
+    const { box } = await pinFirstDifference();
+    fireEvent.change(box, { target: { value: "mine v1" } });
+    await waitFor(() => expect(status()).toBe("Saved"), SAVED);
+    store.editElsewhere(store.notes[0]?.id ?? "", "theirs");
+    fireEvent.change(box, { target: { value: "mine v2" } });
+    const alert = await screen.findByRole("alert", undefined, SAVED);
+    expect(alert.textContent).toContain("changed elsewhere");
+    expect(alert.textContent).toContain("theirs");
+    expect(store.notes[0]?.body).toBe("theirs");
+    click("Keep my text");
+    await waitFor(() => expect(store.notes[0]?.body).toBe("mine v2"));
+    expect(status()).toBe("Saved");
+
+    store.editElsewhere(store.notes[0]?.id ?? "", "theirs again");
+    fireEvent.change(box, { target: { value: "mine v3" } });
+    await screen.findByRole("alert", undefined, SAVED);
+    click("Use the saved version");
+    expect(box.value).toBe("theirs again");
+    expect(status()).toBe("Saved");
+    expect(store.notes[0]?.body).toBe("theirs again");
+  });
+
+  it("closing the window saves a pending edit first, then lets it close", async () => {
+    const { box } = await pinFirstDifference();
+    fireEvent.change(box, { target: { value: "typed just before closing" } });
+    expect(closeHandlers.size).toBe(1);
+    await act(async () => {
+      for (const h of closeHandlers) h();
+    });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("window_close_ready"));
+    const calls = invoke.mock.calls.map((c) => c[0] as string);
+    expect(calls.lastIndexOf("note_save")).toBeLessThan(calls.indexOf("window_close_ready"));
+    expect(calls.lastIndexOf("session_save")).toBeLessThan(calls.indexOf("window_close_ready"));
+    expect(store.notes[0]?.body).toBe("typed just before closing");
+  });
+
+  it("Notes shows the pinned snapshot, searches the workspace and opens the row", async () => {
+    const { box } = await pinFirstDifference();
+    fireEvent.change(box, { target: { value: "Optimistic row local_7f3a survives the merge" } });
+    await waitFor(() => expect(status()).toBe("Saved"), SAVED);
+    click("Notes");
+    const list = await screen.findByRole("list", { name: "Notes in this investigation" });
+    expect(within(list).getByText("refresh_transactions cache.merge")).toBeTruthy();
+    expect(within(list).getByText(/after_count 2 → 3/)).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /Search notes and pins/ }), { target: { value: "LOCAL_7F3A" } });
+    const results = await screen.findByRole("region", { name: "Search results" });
+    fireEvent.click(await within(results).findByRole("button", { name: /cache\.merge/ }));
+    const inspector = await screen.findByRole("complementary", { name: "Row details" });
+    expect(within(inspector).getByText("cache.merge")).toBeTruthy();
+    expect(within(inspector).getByRole<HTMLTextAreaElement>("textbox", { name: "Note" }).value).toContain("local_7f3a");
+  });
+
+  it("creates, renames and validates investigations; notes work without runs", async () => {
+    routeIpc();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    const input = await screen.findByRole("textbox", { name: "Investigation title" });
+    fireEvent.change(input, { target: { value: "Login loops on resume" } });
+    click("Save title");
+    expect(await screen.findByRole("button", { name: "Login loops on resume" })).toBeTruthy();
+    expect(store.investigations[0]?.title).toBe("Login loops on resume");
+    expect(await screen.findByText("No notes yet")).toBeTruthy();
+
+    click("Rename Login loops on resume");
+    fireEvent.change(screen.getByRole("textbox", { name: "Investigation title" }), { target: { value: "   " } });
+    click("Save title");
+    expect((await screen.findByRole("alert")).textContent).toContain("cannot be empty");
+    click("Cancel");
+
+    click("New note");
+    const note = await screen.findByRole("textbox", { name: "Note" });
+    fireEvent.change(note, { target: { value: "check token refresh" } });
+    await waitFor(() => expect(store.notes[0]?.body).toBe("check token refresh"), SAVED);
+    click("Compare");
+    expect(await screen.findByText("No runs in this investigation yet")).toBeTruthy();
+  });
+
+  it("without a store the sample still works and says why notes are off", async () => {
+    routeIpc({
+      workspace_open: () =>
+        Promise.reject({
+          code: "store_unavailable",
+          message: "notes and investigations are unavailable: the database was created by a newer Branchdesk",
+        }),
+    });
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toContain("newer Branchdesk");
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Jump to first difference");
+    const inspector = await screen.findByRole("complementary", { name: "Row details" });
+    expect(within(inspector).getByText(/Notes are unavailable/)).toBeTruthy();
+    expect(within(inspector).queryByRole("button", { name: "Pin and add note" })).toBeNull();
   });
 });

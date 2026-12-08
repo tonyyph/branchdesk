@@ -61,3 +61,75 @@ fn compare_good_bad_v1_matches_golden() {
         serde_json::to_value(&dto).unwrap(),
     );
 }
+
+/// Workspace + sample investigation + a pinned `cache.merge` row with a note,
+/// from a deterministic store (fixed clock, sequential ids). The UI tests use
+/// this file as the mocked store responses.
+#[test]
+fn investigation_sample_v1_matches_golden() {
+    use branchdesk_lib::commands::workspace::{
+        RowAnchor, pin_compare_row_dto, sample_investigation_dto, workspace_dto,
+    };
+    use branchdesk_lib::storage::{DB_FILE, OpenOptions, Store};
+
+    let dir = std::env::temp_dir().join(format!("branchdesk-contract-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut store = Store::open_with(
+        &dir.join(DB_FILE),
+        OpenOptions {
+            deterministic: true,
+            ..OpenOptions::default()
+        },
+    )
+    .unwrap();
+
+    let ws = workspace_dto(&mut store).unwrap();
+    assert!(ws.investigations.is_empty());
+    let inv = sample_investigation_dto(&mut store, &ws.workspace.id, SAMPLE_ID).unwrap();
+    assert_eq!(inv.runs.len(), 7);
+    assert!(inv.runs.iter().all(|r| r.persistence == "recorded"));
+
+    let cmp = branchdesk_lib::commands::compare_sample_dto(SAMPLE_ID, "good", "bad", None).unwrap();
+    let row = &cmp.rows[cmp.first_difference.as_ref().unwrap().row.unwrap()];
+    let anchor = RowAnchor {
+        sample_id: SAMPLE_ID.into(),
+        baseline_run_id: "good".into(),
+        candidate_run_id: "bad".into(),
+        volatile_fields: None,
+        baseline_index: row.baseline.as_ref().map(|e| e.index),
+        candidate_index: row.candidate.as_ref().map(|e| e.index),
+    };
+    let pin = pin_compare_row_dto(
+        &mut store,
+        &inv.investigation.id,
+        &anchor,
+        Some("Candidate keeps the optimistic row local_7f3a after merge."),
+    )
+    .unwrap();
+    assert_eq!(pin.evidence.title, "refresh_transactions cache.merge");
+    assert_eq!(pin.evidence.snapshot["status"], "changed");
+
+    // reopening by anchor finds the same row again
+    assert_eq!(
+        branchdesk_lib::commands::workspace::find_row(&anchor)
+            .unwrap()
+            .index,
+        row.index
+    );
+
+    let reopened = branchdesk_lib::commands::workspace::workspace_dto(&mut store).unwrap();
+    let inv_again = store.open_investigation(&inv.investigation.id).unwrap();
+    check_golden(
+        "investigation_sample.v1.json",
+        serde_json::json!({
+            "workspace_open": serde_json::to_value(&reopened).unwrap(),
+            "sample_investigation_open": serde_json::to_value(&inv).unwrap(),
+            "pin_compare_row": serde_json::to_value(&pin).unwrap(),
+            "investigation_open_after_pin": serde_json::to_value(
+                branchdesk_lib::commands::workspace::InvestigationDto::from(inv_again)
+            ).unwrap(),
+        }),
+    );
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
+}

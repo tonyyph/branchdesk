@@ -3,6 +3,7 @@
 // the Rust contract test and the UI tests, so drift fails on one side.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export const DTO_VERSION = 1;
 export const SAMPLE_ID = "foreground-duplicate-tx";
@@ -185,6 +186,158 @@ export async function compareSampleRuns(
   );
 }
 
+// ---- workspace, investigations, evidence, notes (DTO v1, commands/workspace.rs) --
+// Golden: src-tauri/tests/golden/investigation_sample.v1.json
+
+export interface Workspace {
+  id: string;
+  name: string;
+  root_path: string | null;
+  created_at: number;
+  opened_at: number;
+}
+
+export interface Investigation {
+  id: string;
+  workspace_id: string;
+  title: string;
+  /** `sample:<sample_id>` for the built-in sample, else null. */
+  origin: string | null;
+  created_at: number;
+  updated_at: number;
+  opened_at: number;
+}
+
+export interface StoredRun {
+  id: string;
+  investigation_id: string;
+  label: string;
+  role: string | null;
+  persistence: "temporary" | "recorded";
+  origin: { sample_id?: string; run_id?: string } & Record<string, unknown>;
+  event_count: number;
+  created_at: number;
+  sources: { source_id: string; kind: string; event_count: number }[];
+}
+
+/** Identifies a compare row by inputs + event index on each side. */
+export interface RowAnchor {
+  sample_id: string;
+  baseline_run_id: string;
+  candidate_run_id: string;
+  volatile_fields: string[] | null;
+  baseline_index: number | null;
+  candidate_index: number | null;
+}
+
+export interface Evidence {
+  id: string;
+  investigation_id: string;
+  kind: string;
+  title: string;
+  /** For `compare_row`: the sanitized row as it was when pinned. */
+  snapshot: CompareRow | Record<string, unknown>;
+  provenance: { anchor?: RowAnchor; row_index_at_pin?: number } & Record<string, unknown>;
+  live_ref: unknown;
+  created_at: number;
+}
+
+export interface Note {
+  id: string;
+  investigation_id: string;
+  evidence_id: string | null;
+  body: string;
+  revision: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SearchHit {
+  kind: "note" | "evidence";
+  id: string;
+  investigation_id: string;
+  investigation_title: string;
+  evidence_id: string | null;
+  title: string;
+  snippet: string;
+  updated_at: number;
+}
+
+export interface WorkspaceDto {
+  dto_version: number;
+  workspace: Workspace;
+  investigations: Investigation[];
+  session: unknown;
+}
+
+export interface InvestigationDto {
+  dto_version: number;
+  investigation: Investigation;
+  runs: StoredRun[];
+  evidence: Evidence[];
+  notes: Note[];
+}
+
+export interface PinDto {
+  dto_version: number;
+  evidence: Evidence;
+  note: Note | null;
+}
+
+export async function workspaceOpen(): Promise<WorkspaceDto> {
+  return assertVersion(await invoke<WorkspaceDto>("workspace_open"));
+}
+
+export async function investigationCreate(workspaceId: string, title: string): Promise<InvestigationDto> {
+  return assertVersion(await invoke<InvestigationDto>("investigation_create", { workspaceId, title }));
+}
+
+export function investigationRename(investigationId: string, title: string): Promise<Investigation> {
+  return invoke<Investigation>("investigation_rename", { investigationId, title });
+}
+
+export async function investigationOpen(investigationId: string): Promise<InvestigationDto> {
+  return assertVersion(await invoke<InvestigationDto>("investigation_open", { investigationId }));
+}
+
+export async function sampleInvestigationOpen(workspaceId: string, sampleId: string = SAMPLE_ID): Promise<InvestigationDto> {
+  return assertVersion(await invoke<InvestigationDto>("sample_investigation_open", { workspaceId, sampleId }));
+}
+
+export async function pinCompareRow(investigationId: string, anchor: RowAnchor, noteBody: string | null): Promise<PinDto> {
+  return assertVersion(await invoke<PinDto>("pin_compare_row", { investigationId, anchor, noteBody }));
+}
+
+export function noteCreate(investigationId: string, evidenceId: string | null, body: string): Promise<Note> {
+  return invoke<Note>("note_create", { investigationId, evidenceId, body });
+}
+
+/** Resolves only after the store committed. Rejects with code `conflict` on a stale revision. */
+export function noteSave(noteId: string, body: string, baseRevision: number): Promise<Note> {
+  return invoke<Note>("note_save", { noteId, body, baseRevision });
+}
+
+export function noteGet(noteId: string): Promise<Note> {
+  return invoke<Note>("note_get", { noteId });
+}
+
+export function workspaceSearch(workspaceId: string, query: string): Promise<SearchHit[]> {
+  return invoke<SearchHit[]>("workspace_search", { workspaceId, query });
+}
+
+export function sessionSave(workspaceId: string, session: unknown): Promise<void> {
+  return invoke("session_save", { workspaceId, session });
+}
+
+export function windowCloseReady(): Promise<void> {
+  return invoke("window_close_ready");
+}
+
+/** The window (or app) is about to close; flush, then call `windowCloseReady`. */
+export async function onCloseRequested(handler: () => void): Promise<() => void> {
+  return listen("branchdesk://close-requested", handler);
+}
+
 export interface SmokeCheck {
   name: string;
   ok: boolean;
@@ -201,6 +354,14 @@ export function smokeLayout(width: number, height: number, zoom: number): Promis
 
 export function smokeCapture(name: string): Promise<string | null> {
   return invoke<string | null>("smoke_capture", { name });
+}
+
+export function smokePhase(): Promise<number> {
+  return invoke<number>("smoke_phase");
+}
+
+export function smokeClose(report: { ok: boolean; checks: SmokeCheck[] }): Promise<void> {
+  return invoke("smoke_close", { report });
 }
 
 export function smokeFinish(report: { ok: boolean; checks: SmokeCheck[] }): Promise<void> {

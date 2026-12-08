@@ -2,6 +2,7 @@ pub mod commands;
 pub mod compare;
 pub mod domain;
 pub mod sources;
+pub mod storage;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -22,15 +23,25 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(|app| {
+            use tauri::Manager;
+            let data_dir = match std::env::var_os("BRANCHDESK_DATA_DIR") {
+                Some(d) => std::path::PathBuf::from(d),
+                None => app.path().app_data_dir()?,
+            };
+            app.manage(commands::workspace::StoreState::open(&data_dir));
             // keep the window above others so smoke screenshots show the app
             if commands::SMOKE.load(Ordering::Relaxed) {
-                use tauri::Manager;
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.set_always_on_top(true);
                     let _ = w.set_focus();
                 }
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                request_close(window, || api.prevent_close());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_version,
@@ -40,7 +51,64 @@ pub fn run() {
             commands::smoke_layout,
             commands::smoke_capture,
             commands::smoke_finish,
+            commands::smoke_phase,
+            commands::smoke_close,
+            commands::window_close_ready,
+            commands::workspace::workspace_open,
+            commands::workspace::investigation_create,
+            commands::workspace::investigation_rename,
+            commands::workspace::investigation_open,
+            commands::workspace::sample_investigation_open,
+            commands::workspace::pin_compare_row,
+            commands::workspace::note_create,
+            commands::workspace::note_save,
+            commands::workspace::note_get,
+            commands::workspace::workspace_search,
+            commands::workspace::session_save,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Branchdesk");
+        .build(tauri::generate_context!())
+        .expect("error while building Branchdesk")
+        .run(|app, event| {
+            // Cmd+Q / app quit: same handshake as closing the window.
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                use tauri::Manager;
+                if code.is_none() {
+                    if let Some(w) = app.get_webview_window("main") {
+                        request_close(&w, || api.prevent_exit());
+                    }
+                }
+            }
+        });
+}
+
+/// How long the WebView gets to flush pending saves before the window closes
+/// anyway. Unsaved text is also kept as a local draft, so this only bounds
+/// how long a close can be delayed.
+const CLOSE_GRACE: Duration = Duration::from_secs(4);
+
+/// First close request: keep the window, ask the WebView to flush, and close
+/// for real when it answers (`window_close_ready`) or after `CLOSE_GRACE`.
+fn request_close<R: tauri::Runtime, W: tauri::Emitter<R> + tauri::Manager<R>>(
+    window: &W,
+    prevent: impl FnOnce(),
+) {
+    use commands::CLOSE_READY;
+    if CLOSE_READY.load(Ordering::SeqCst) {
+        return;
+    }
+    prevent();
+    let _ = window.emit("branchdesk://close-requested", ());
+    let app = window.app_handle().clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_GRACE);
+        if !CLOSE_READY.swap(true, Ordering::SeqCst) {
+            eprintln!("Branchdesk: close grace period ran out; closing");
+            use tauri::Manager;
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.close();
+            } else {
+                app.exit(0);
+            }
+        }
+    });
 }

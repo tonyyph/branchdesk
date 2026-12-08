@@ -5,13 +5,41 @@
 import {
   appVersion,
   compareSampleRuns,
+  investigationOpen,
   openSample,
   smokeCapture,
+  smokeClose,
   smokeFinish,
   smokeLayout,
   smokeMode,
+  smokePhase,
+  workspaceOpen,
+  workspaceSearch,
 } from "./ipc/contract";
 import type { SmokeCheck } from "./ipc/contract";
+import { readTheme } from "./features/settings/theme";
+
+// Multi-launch smoke against one temporary data dir (scripts/native-smoke.mjs):
+//   phase 1  fresh store → gate path, note from Compare, layouts → close the window
+//   phase 2  restart → same row + note restored → type, close immediately
+//   phase 3  restart → the edit typed just before closing is in the database
+const NOTE_TEXT = "Candidate keeps the optimistic row local_7f3a after merge (smoke)";
+const EDIT_TEXT = `${NOTE_TEXT}, edited right before closing`;
+
+/** Types into a React-controlled textarea the way a keyboard would. */
+function typeInto(el: HTMLTextAreaElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  setter?.call(el, text);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function noteBox(): HTMLTextAreaElement | null {
+  return document.querySelector<HTMLTextAreaElement>("aside.inspector textarea.note-text");
+}
+
+function saveStatus(): string {
+  return document.querySelector("[data-testid=save-status]")?.textContent ?? "";
+}
 
 function waitFor<T>(probe: () => T | null | undefined, timeoutMs = 10_000): Promise<T> {
   const start = performance.now();
@@ -84,7 +112,27 @@ export async function runSmokeIfRequested(): Promise<void> {
   }
   if (!enabled) return;
 
+  const phase = await smokePhase();
   const checks: SmokeCheck[] = [];
+  const report = () => ({ ok: checks.every((c) => c.ok), checks });
+  if (phase === 2) {
+    await phaseTwo(checks);
+    await smokeClose(report());
+    return;
+  }
+  if (phase === 3) {
+    await phaseThree(checks);
+    await smokeFinish(report());
+    return;
+  }
+  checks.push(
+    await check("store.fresh_data_dir", async () => {
+      const ws = await workspaceOpen();
+      expect(ws.investigations.length === 0, "smoke must start from an empty store (BRANCHDESK_DATA_DIR)");
+      return `${ws.workspace.name}, no investigations`;
+    }),
+  );
+
   checks.push(
     await check("ipc.app_version", async () => {
       const v = await appVersion();
@@ -153,7 +201,21 @@ export async function runSmokeIfRequested(): Promise<void> {
     }),
   );
 
+  checks.push(
+    await check("gate.note_from_compare", async () => {
+      const pin = await waitFor(() => buttonNamed("Pin and add note"));
+      pin.click();
+      const box = await waitFor(noteBox);
+      expect(document.activeElement === box, "note box has focus after pinning");
+      typeInto(box, NOTE_TEXT);
+      expect(saveStatus() === "Edited", `status right after typing: ${saveStatus()}`);
+      await waitFor(() => saveStatus() === "Saved", 5000);
+      return `pinned cache.merge, note saved (status went Edited → Saved after commit)`;
+    }),
+  );
+
   // Layout matrix: real window sizes and WebView zoom, both themes.
+  const themeBefore = readTheme();
   const layouts: { name: string; w: number; h: number; zoom: number; theme: "light" | "dark" }[] = [
     { name: "1280x800-light", w: 1280, h: 800, zoom: 1, theme: "light" },
     { name: "1280x800-dark", w: 1280, h: 800, zoom: 1, theme: "dark" },
@@ -188,5 +250,67 @@ export async function runSmokeIfRequested(): Promise<void> {
     }
   }
 
-  await smokeFinish({ ok: checks.every((c) => c.ok), checks });
+  await smokeLayout(1280, 800, 1);
+  document.querySelector<HTMLInputElement>(`input[name=theme][value=${themeBefore}]`)?.click();
+  await settle(); // let the session save settle before closing
+  await smokeClose(report());
+}
+
+async function phaseTwo(checks: SmokeCheck[]) {
+  checks.push(
+    await check("restart.row_and_note_restored", async () => {
+      const inspector = await waitFor(() => document.querySelector<HTMLElement>("aside.inspector"));
+      const box = await waitFor(noteBox);
+      const cmp = await compareSampleRuns("good", "bad");
+      const list = document.querySelector("[role=listbox]");
+      expect(inspector.textContent?.includes("cache.merge") ?? false, "inspector shows cache.merge");
+      expect(box.value === NOTE_TEXT, `note text after restart: ${JSON.stringify(box.value)}`);
+      expect(saveStatus() === "Saved", `status ${saveStatus()}`);
+      expect(!document.body.textContent?.includes("Recovered text"), "came from the database, not a local draft");
+      expect(
+        list?.getAttribute("aria-activedescendant") === `row-${cmp.first_difference?.row}`,
+        `selected ${list?.getAttribute("aria-activedescendant")}`,
+      );
+      return `no clicks: Compare reopened on row ${cmp.first_difference?.row} (cache.merge) with the note, status Saved`;
+    }),
+  );
+  checks.push(
+    await check("close.pending_edit_typed", async () => {
+      const box = await waitFor(noteBox);
+      typeInto(box, EDIT_TEXT);
+      expect(saveStatus() === "Edited", `status ${saveStatus()}`);
+      return "typed, autosave not yet run; closing the window now";
+    }),
+  );
+}
+
+async function phaseThree(checks: SmokeCheck[]) {
+  checks.push(
+    await check("close.edit_flushed_to_db", async () => {
+      const ws = await workspaceOpen();
+      const session = ws.session as { investigation_id?: string } | null;
+      if (!session?.investigation_id) throw new Error("no session saved");
+      const inv = await investigationOpen(session.investigation_id);
+      const note = inv.notes[0];
+      expect(inv.notes.length === 1 && note?.body === EDIT_TEXT, `db note: ${JSON.stringify(note?.body)}`);
+      expect(inv.evidence.length === 1 && inv.evidence[0]?.title === "refresh_transactions cache.merge", "one pin");
+      return `note revision ${note?.revision} holds the edit typed before closing`;
+    }),
+  );
+  checks.push(
+    await check("restart.ui_shows_flushed_edit", async () => {
+      const box = await waitFor(noteBox);
+      expect(box.value === EDIT_TEXT, `ui note: ${JSON.stringify(box.value)}`);
+      expect(saveStatus() === "Saved", `status ${saveStatus()}`);
+      return "Saved, no recovered draft needed";
+    }),
+  );
+  checks.push(
+    await check("store.search_workspace", async () => {
+      const ws = await workspaceOpen();
+      const hits = await workspaceSearch(ws.workspace.id, "LOCAL_7F3A");
+      expect(hits.length === 1 && hits[0]?.title === "refresh_transactions cache.merge", JSON.stringify(hits));
+      return `1 hit: note on ${hits[0]?.title}`;
+    }),
+  );
 }
