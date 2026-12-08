@@ -329,6 +329,158 @@ export function sessionSave(workspaceId: string, session: unknown): Promise<void
   return invoke("session_save", { workspaceId, session });
 }
 
+// ---- Git context (DTO v1, commands/git.rs) ------------------------------------
+// Golden: src-tauri/tests/golden/git_context.v1.json
+
+export interface GitHunk {
+  header: string;
+  old_start: number;
+  old_lines: number;
+  new_start: number;
+  new_lines: number;
+  /** Header line + body, sanitized. */
+  text: string;
+}
+
+export interface GitFileDiff {
+  path: string;
+  old_path: string | null;
+  change: "added" | "deleted" | "modified" | "renamed" | "copied" | "mode";
+  added: number | null;
+  deleted: number | null;
+  binary: boolean;
+  hunks: GitHunk[];
+  truncated: boolean;
+  withheld: string | null;
+  redacted_lines: number;
+}
+
+export interface GitDiff {
+  files: GitFileDiff[];
+  files_omitted: number;
+  patch_truncated: boolean;
+}
+
+export interface GitStatusEntry {
+  path: string;
+  old_path: string | null;
+  kind: "changed" | "renamed" | "unmerged" | "untracked";
+  index: string;
+  worktree: string;
+}
+
+export interface GitCounts {
+  staged: number;
+  unstaged: number;
+  untracked: number;
+  conflicted: number;
+}
+
+export interface GitSnapshot {
+  schema: number;
+  git_version: string;
+  repo: { root: string; name: string; git_dir: string; worktree: boolean };
+  head: {
+    oid: string | null;
+    short: string | null;
+    branch: string | null;
+    detached: boolean;
+    unborn: boolean;
+    subject: string | null;
+    committed_at: string | null;
+  };
+  upstream: { name: string; ahead: number; behind: number } | null;
+  busy: { index_lock: boolean; operation: string | null };
+  counts: GitCounts;
+  status: GitStatusEntry[];
+  status_truncated: boolean;
+  staged: GitDiff;
+  unstaged: GitDiff;
+  warnings: string[];
+}
+
+export interface GitSnapshotDto {
+  dto_version: number;
+  id: string;
+  run_id: string | null;
+  captured_at: number;
+  snapshot: GitSnapshot;
+}
+
+export interface GitContextDto {
+  dto_version: number;
+  repo: { root: string; name: string; available: boolean; problem: string | null } | null;
+  snapshots: GitSnapshotDto[];
+}
+
+export interface GitSide {
+  snapshot_id: string;
+  captured_at: number;
+  branch: string | null;
+  short: string | null;
+  detached: boolean;
+  unborn: boolean;
+  worktree: boolean;
+  busy: boolean;
+  counts: GitCounts;
+}
+
+export interface GitCompareDto {
+  dto_version: number;
+  baseline: GitSide | null;
+  candidate: GitSide | null;
+  committed: {
+    same_head: boolean;
+    ahead: number;
+    behind: number;
+    commits: { short: string; subject: string }[];
+    commits_truncated: boolean;
+    files: { path: string; old_path: string | null; added: number | null; deleted: number | null; binary: boolean }[];
+    files_truncated: boolean;
+  } | null;
+  committed_unavailable: string | null;
+  uncommitted: { path: string; baseline: string | null; candidate: string | null; same_change: boolean }[];
+}
+
+export type GitSideName = "staged" | "unstaged";
+
+/** Opens the native folder picker (Rust side). Null when cancelled. */
+export function workspaceChooseRepo(workspaceId: string): Promise<Workspace | null> {
+  return invoke<Workspace | null>("workspace_choose_repo", { workspaceId });
+}
+
+/** Sets the repository by path; null clears it. Rejects with `not_a_repo`. */
+export function workspaceSetRepo(workspaceId: string, path: string | null): Promise<Workspace> {
+  return invoke<Workspace>("workspace_set_repo", { workspaceId, path });
+}
+
+/** Reads the repository now (read-only) and stores the snapshot for the run. */
+export async function runCaptureGit(runId: string): Promise<GitSnapshotDto> {
+  return assertVersion(await invoke<GitSnapshotDto>("run_capture_git", { runId }));
+}
+
+export async function gitContext(investigationId: string): Promise<GitContextDto> {
+  return assertVersion(await invoke<GitContextDto>("git_context", { investigationId }));
+}
+
+export async function gitCompare(baselineRunId: string, candidateRunId: string): Promise<GitCompareDto> {
+  return assertVersion(await invoke<GitCompareDto>("git_compare", { baselineRunId, candidateRunId }));
+}
+
+/** Pins one hunk (`hunkIndex`) or the whole file from a stored snapshot. */
+export async function pinGitChange(
+  investigationId: string,
+  snapshotId: string,
+  side: GitSideName,
+  path: string,
+  hunkIndex: number | null,
+  noteBody: string | null,
+): Promise<PinDto> {
+  return assertVersion(
+    await invoke<PinDto>("pin_git_change", { investigationId, snapshotId, side, path, hunkIndex, noteBody }),
+  );
+}
+
 export function windowCloseReady(): Promise<void> {
   return invoke("window_close_ready");
 }
@@ -358,6 +510,10 @@ export function smokeCapture(name: string): Promise<string | null> {
 
 export function smokePhase(): Promise<number> {
   return invoke<number>("smoke_phase");
+}
+
+export function smokeRepo(): Promise<string | null> {
+  return invoke<string | null>("smoke_repo");
 }
 
 export function smokeClose(report: { ok: boolean; checks: SmokeCheck[] }): Promise<void> {

@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import { isCommandError, noteCreate, workspaceSearch } from "../../ipc/contract";
-import type { CompareRow, Evidence, InvestigationDto, Note, RowAnchor, SearchHit } from "../../ipc/contract";
+import type {
+  CompareRow,
+  Evidence,
+  GitFileDiff,
+  InvestigationDto,
+  Note,
+  RowAnchor,
+  SearchHit,
+} from "../../ipc/contract";
 import { STATUS, changeSummary } from "../compare/format";
+import { HunkText, fileStat, headLabel } from "../git/DiffText";
+import "../git/git.css";
 import { NoteEditor } from "./NoteEditor";
 import { formatWhen } from "./time";
 import "./notes.css";
@@ -19,8 +29,41 @@ function isCompareRow(e: Evidence): e is Evidence & { snapshot: CompareRow } {
   return e.kind === "compare_row" && typeof (e.snapshot as Partial<CompareRow>).status === "string";
 }
 
+interface GitEvidence {
+  branch: string | null;
+  short: string | null;
+  detached: boolean;
+  unborn: boolean;
+  side: "staged" | "unstaged";
+  captured_at: number;
+  file: GitFileDiff;
+}
+
+function isGit(e: Evidence): boolean {
+  return (e.kind === "git_hunk" || e.kind === "git_file") && typeof e.snapshot === "object" && "file" in e.snapshot;
+}
+
+/** A pinned file or hunk, as it was in the recorded snapshot (not the repository now). */
+function GitSnapshotLines({ evidence }: { evidence: Evidence }) {
+  const g = evidence.snapshot as unknown as GitEvidence;
+  return (
+    <div className="git-evidence">
+      <p className="snapshot-line small muted">
+        <span className="mono">{headLabel(g)}</span>, {g.side}, {fileStat(g.file)}, recorded {formatWhen(g.captured_at)}
+      </p>
+      {g.file.hunks.map((h, i) => (
+        <div key={i}>
+          <p className="mono small muted">{h.header}</p>
+          <HunkText hunk={h} maxLines={40} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The pinned snapshot, read from the store: no run or buffer needed. */
 function Snapshot({ evidence }: { evidence: Evidence }) {
+  if (isGit(evidence)) return <GitSnapshotLines evidence={evidence} />;
   if (!isCompareRow(evidence)) return null;
   const row = evidence.snapshot;
   const status = STATUS[row.status];
@@ -140,8 +183,8 @@ export function NotesView({ workspaceId, investigation, onOpenRow, onOpenHit, on
           <div className="empty">
             <h2>No notes yet</h2>
             <p className="muted">
-              In Compare, select a row and choose <strong>Pin and add note</strong>. The row is saved with the note, so
-              it stays readable after the runs are gone.
+              In Compare, select a row and choose <strong>Pin and add note</strong>; in Git, pin a file or hunk. What
+              you pin is saved with the note, so it stays readable after the runs or the branch are gone.
             </p>
           </div>
         ) : (

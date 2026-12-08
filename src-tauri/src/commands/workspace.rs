@@ -41,7 +41,7 @@ impl StoreState {
         Self(Mutex::new(res))
     }
 
-    fn with<T>(
+    pub(crate) fn with<T>(
         &self,
         f: impl FnOnce(&mut Store) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {

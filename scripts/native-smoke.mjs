@@ -8,7 +8,8 @@
 //   pnpm smoke --skip-build     # reuse the existing bundle
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,73 @@ if (process.env.BRANCHDESK_SHOTS_DIR) mkdirSync(process.env.BRANCHDESK_SHOTS_DIR
 
 // Every smoke uses a fresh, throw-away store, never the user's data.
 const dataDir = mkdtempSync(join(tmpdir(), "branchdesk-smoke-"));
+
+// ---- a throw-away Git repository (path with spaces and Unicode) ----------------
+// The script is the only writer; the app must only read it.
+const repoParent = mkdtempSync(join(tmpdir(), "branchdesk-smoke-repo-"));
+const repo = join(repoParent, "kho thử nghiệm");
+mkdirSync(repo);
+function git(...a) {
+  const r = spawnSync("git", ["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", ...a], {
+    cwd: repo,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    },
+  });
+  if (r.status !== 0) throw new Error(`git ${a.join(" ")}: ${r.stderr}`);
+  return r.stdout;
+}
+function put(rel, content) {
+  mkdirSync(dirname(join(repo, rel)), { recursive: true });
+  writeFileSync(join(repo, rel), content);
+}
+/** Content + mtime of every file, .git included. */
+function digest(dir) {
+  const h = createHash("sha256");
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      const st = statSync(p);
+      if (st.isDirectory()) walk(p);
+      else h.update(`${p}\0${st.mtimeMs}\0`).update(readFileSync(p));
+    }
+  };
+  walk(dir);
+  return h.digest("hex");
+}
+git("init", "-q");
+put("src/cache.ts", "export function merge(a, b) {\n  return [...a, ...b];\n}\n");
+put("src/sync.ts", "export const retries = 1;\n");
+put("tài liệu/ghi chú có dấu cách.md", "một\n");
+put("assets/logo.bin", Buffer.from([0, 1, 2, 3, 0, 255]));
+put(".env", "API_URL=https://example.invalid\n");
+put("config/app.json", '{\n  "retries": 1\n}\n');
+git("add", "-A");
+git("commit", "-q", "-m", "Merge server rows into cache");
+put("src/cache.ts", "export function merge(a, b) {\n  return dedupe([...a, ...b]);\n}\n");
+put("src/sync.ts", "export const retries = 3;\n");
+git("add", "src/sync.ts");
+put("tài liệu/ghi chú có dấu cách.md", "một\nhai\n");
+put("assets/logo.bin", Buffer.from([0, 9, 9, 9, 0, 255, 7]));
+put(".env", "API_URL=https://example.invalid\nAPI_TOKEN=smoke-not-a-secret-123\n");
+put("config/app.json", '{\n  "retries": 2,\n  "password": "smoke-hunter2"\n}\n');
+
+/** Between launches: the user switches branch and commits (phase 1 → 2). */
+function switchBranch() {
+  git("stash", "-q", "-u");
+  git("checkout", "-q", "-b", "fix/dedupe-merge");
+  put("src/cache.ts", "export const merge = (a, b) => [...new Set([...a, ...b])];\n");
+  git("commit", "-q", "-am", "Dedupe merged rows by id");
+  put("src/sync.ts", "export const retries = 2;\n");
+  console.log("smoke: switched the temp repo to fix/dedupe-merge with one new commit");
+}
 // 1: fresh store, gate + note + layouts, then close the window like a user.
 // 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
 const PHASES = [1, 2, 3];
@@ -48,7 +116,13 @@ function runPhase(phase) {
     console.log(`$ BRANCHDESK_SMOKE=1 BRANCHDESK_SMOKE_PHASE=${phase} BRANCHDESK_DATA_DIR=<tmp> ${bin}`);
     const started = Date.now();
     const child = spawn(bin, [], {
-      env: { ...process.env, BRANCHDESK_SMOKE: "1", BRANCHDESK_SMOKE_PHASE: String(phase), BRANCHDESK_DATA_DIR: dataDir },
+      env: {
+        ...process.env,
+        BRANCHDESK_SMOKE: "1",
+        BRANCHDESK_SMOKE_PHASE: String(phase),
+        BRANCHDESK_DATA_DIR: dataDir,
+        BRANCHDESK_SMOKE_REPO: repo,
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
@@ -73,12 +147,23 @@ function runPhase(phase) {
 
 let ok = true;
 for (const phase of PHASES) {
+  if (phase === 2) switchBranch();
+  const before = digest(repo);
   if (!(await runPhase(phase))) {
     ok = false;
     break;
   }
+  // the app read the repository during this launch; nothing in it may change
+  if (digest(repo) !== before) {
+    console.log(`smoke: phase ${phase} CHANGED the repository (files or .git) → FAIL`);
+    ok = false;
+    break;
+  }
+  console.log(`smoke: phase ${phase} left the repository byte-for-byte unchanged (.git included)`);
 }
-if (ok) rmSync(dataDir, { recursive: true, force: true });
-else console.log(`smoke: store kept for inspection at ${dataDir}`);
+if (ok) {
+  rmSync(dataDir, { recursive: true, force: true });
+  rmSync(repoParent, { recursive: true, force: true });
+} else console.log(`smoke: store kept for inspection at ${dataDir}, repo at ${repoParent}`);
 console.log(`smoke: ${ok ? "PASS" : "FAIL"}`);
 process.exit(ok ? 0 : 1);

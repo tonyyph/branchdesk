@@ -4,9 +4,13 @@
 // drive the UI, it is not a second implementation to trust.
 import golden from "../../src-tauri/tests/golden/investigation_sample.v1.json";
 import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json";
+import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import type {
   CompareResult,
   Evidence,
+  GitCompareDto,
+  GitContextDto,
+  GitSnapshotDto,
   Investigation,
   InvestigationDto,
   Note,
@@ -21,6 +25,9 @@ const G = golden as unknown as {
   sample_investigation_open: InvestigationDto;
 };
 const COMPARE = compareGolden as unknown as CompareResult;
+const GIT = gitGolden as unknown as { git_context: GitContextDto; git_compare: GitCompareDto };
+/** Golden snapshots: [0] main with uncommitted changes, [1] after switching to fix/dedupe-merge. */
+const GIT_SNAPSHOTS = GIT.git_context.snapshots;
 
 export class FakeStore {
   workspace: Workspace = structuredClone(G.workspace_open.workspace);
@@ -29,6 +36,9 @@ export class FakeStore {
   evidence: Evidence[] = [];
   notes: Note[] = [];
   session: unknown = null;
+  gitSnapshots: GitSnapshotDto[] = [];
+  /** Which golden snapshot the next capture returns (simulates the repo changing). */
+  nextGitState = 0;
   private tick = 1000;
   /** Set to make a command fail (error injection). */
   failures: Partial<Record<string, { code: string; message: string }>> = {};
@@ -173,6 +183,81 @@ export class FakeStore {
         }
         return v(hits);
       }
+      case "workspace_set_repo":
+      case "workspace_choose_repo":
+        this.workspace.root_path = cmd === "workspace_set_repo" ? ((a.path as string | null) ?? null) : GIT.git_context.repo?.root ?? null;
+        return v(this.workspace);
+      case "run_capture_git": {
+        if (!this.workspace.root_path) throw { code: "no_repo", message: "choose the repository of this workspace first" };
+        const src = GIT_SNAPSHOTS[Math.min(this.nextGitState, GIT_SNAPSHOTS.length - 1)];
+        if (!src) throw new Error("golden has no snapshots");
+        const snap: GitSnapshotDto = { ...structuredClone(src), id: this.id("git"), run_id: String(a.runId), captured_at: this.now() };
+        this.gitSnapshots.push(snap);
+        return v(snap);
+      }
+      case "git_context": {
+        const runIds = new Set(this.runs.filter((r) => r.investigation_id === a.investigationId).map((r) => r.id));
+        const root = this.workspace.root_path;
+        return v({
+          dto_version: 1,
+          repo: root ? { root, name: root.split("/").pop() ?? root, available: true, problem: null } : null,
+          snapshots: this.runs
+            .filter((r) => runIds.has(r.id))
+            .map((r) => this.latestGit(r.id))
+            .filter((x): x is GitSnapshotDto => x !== undefined),
+        });
+      }
+      case "git_compare": {
+        const b = this.latestGit(String(a.baselineRunId));
+        const c = this.latestGit(String(a.candidateRunId));
+        const g = structuredClone(GIT.git_compare);
+        const side = (snap: GitSnapshotDto | undefined, from: GitCompareDto["baseline"]) =>
+          snap && from ? { ...from, snapshot_id: snap.id, captured_at: snap.captured_at } : null;
+        const both = b && c;
+        return v({
+          ...g,
+          baseline: side(b, g.baseline),
+          candidate: side(c, g.candidate),
+          committed: both ? g.committed : null,
+          committed_unavailable: null,
+          uncommitted: both ? g.uncommitted : [],
+        });
+      }
+      case "pin_git_change": {
+        const snap = this.gitSnapshots.find((x) => x.id === a.snapshotId);
+        if (!snap) throw { code: "not_found", message: "Git snapshot not found" };
+        const side = a.side as "staged" | "unstaged";
+        const file = snap.snapshot[side].files.find((f) => f.path === a.path);
+        if (!file) throw { code: "not_found", message: `${String(a.path)} has no ${side} change in this snapshot` };
+        const hunkIndex = (a.hunkIndex as number | null) ?? null;
+        const hunk = hunkIndex === null ? undefined : file.hunks[hunkIndex];
+        if (hunkIndex !== null && !hunk) throw { code: "not_found", message: "no such hunk" };
+        const t = this.now();
+        const h = snap.snapshot.head;
+        const ev: Evidence = {
+          id: this.id("ev"),
+          investigation_id: String(a.investigationId),
+          kind: hunk ? "git_hunk" : "git_file",
+          title: hunk ? `${file.path} ${hunk.header.split(" @@")[0]} @@` : file.path,
+          snapshot: {
+            repo: snap.snapshot.repo.name,
+            worktree: snap.snapshot.repo.worktree,
+            branch: h.branch,
+            short: h.short,
+            detached: h.detached,
+            unborn: h.unborn,
+            captured_at: snap.captured_at,
+            side,
+            file: hunk ? { ...file, hunks: [hunk] } : file,
+          },
+          provenance: { git_snapshot_id: snap.id, run_id: snap.run_id, head_oid: h.oid, side, path: file.path, hunk_index: hunkIndex },
+          live_ref: null,
+          created_at: t,
+        };
+        this.evidence.push(ev);
+        const note = typeof a.noteBody === "string" ? this.newNote(ev.investigation_id, ev.id, a.noteBody, t) : null;
+        return v({ dto_version: 1, evidence: ev, note });
+      }
       case "session_save":
         this.session = structuredClone(a.session);
         return v(null);
@@ -181,6 +266,10 @@ export class FakeStore {
       default:
         return { handled: false };
     }
+  }
+
+  private latestGit(runId: string): GitSnapshotDto | undefined {
+    return this.gitSnapshots.filter((g) => g.run_id === runId).at(-1);
   }
 
   private newNote(investigationId: string, evidenceId: string | null, body: string, t: number): Note {

@@ -20,6 +20,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "compare", label: "Compare" },
   { value: "runs", label: "Runs" },
   { value: "notes", label: "Notes" },
+  { value: "git", label: "Git" },
 ];
 
 function RenameForm({

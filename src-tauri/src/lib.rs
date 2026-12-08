@@ -22,6 +22,8 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        // used from Rust only (folder picker); the WebView gets no dialog permission
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             use tauri::Manager;
             let data_dir = match std::env::var_os("BRANCHDESK_DATA_DIR") {
@@ -52,6 +54,7 @@ pub fn run() {
             commands::smoke_capture,
             commands::smoke_finish,
             commands::smoke_phase,
+            commands::smoke_repo,
             commands::smoke_close,
             commands::window_close_ready,
             commands::workspace::workspace_open,
@@ -65,6 +68,12 @@ pub fn run() {
             commands::workspace::note_get,
             commands::workspace::workspace_search,
             commands::workspace::session_save,
+            commands::git::workspace_choose_repo,
+            commands::git::workspace_set_repo,
+            commands::git::run_capture_git,
+            commands::git::git_context,
+            commands::git::git_compare,
+            commands::git::pin_git_change,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Branchdesk")

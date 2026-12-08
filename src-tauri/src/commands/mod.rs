@@ -1,6 +1,7 @@
 //! Thin Tauri commands: validate input, call domain/adapters, map to DTOs.
 
 pub mod dto;
+pub mod git;
 pub mod workspace;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -273,6 +274,16 @@ pub fn smoke_phase() -> u8 {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1)
+}
+
+/// The throw-away repository the smoke script created (`BRANCHDESK_SMOKE_REPO`);
+/// None outside smoke mode, so the WebView cannot learn arbitrary env values.
+#[tauri::command]
+pub fn smoke_repo() -> Option<String> {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return None;
+    }
+    std::env::var("BRANCHDESK_SMOKE_REPO").ok()
 }
 
 #[tauri::command]

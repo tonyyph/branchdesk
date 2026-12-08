@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 05 done → next is 06 (Git context).** Last updated 2026-12-08 (day 1).
-Stages 01–04 are committed (`482bb7d`, `5e6ed99` on `master`). Stage 05 is uncommitted in the working tree.
+**Current stage: 06 done → next is 07.** Last updated 2026-12-08 (day 1).
+Stages 01–05 are committed (`482bb7d`, `5e6ed99`, `4c3df27` on `master`). Stage 06 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,7 +31,9 @@ Stages 01–04 are committed (`482bb7d`, `5e6ed99` on `master`). Stage 05 is unc
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/05/` (stage 04 set kept in `04/`) | PASS, 8 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/06/` (earlier sets kept in `04/`, `05/`) | PASS, 10 shots |
+
+After stage 06 (2026-12-08): `pnpm check` exit 0; `pnpm test` 111/111 (vitest 31, cargo 73 unit + 4 contract + 1 git flow + 2 kill/reopen); `pnpm smoke` PASS, 3 launches (19 + 5 + 4 checks), the temp repo byte-for-byte unchanged after each launch; `pnpm smoke:shots` PASS (38 incl. 10 shots); fixtures up to date.
 
 After stage 05 (2026-12-08): `pnpm check` exit 0; `pnpm test` 97/97 (vitest 29, cargo 62 unit + 4 contract + 2 kill/reopen); `pnpm smoke` PASS, 3 launches (15 + 2 + 3 checks); fixtures up to date.
 
@@ -152,6 +154,40 @@ Pending / not verified:
 - With a note open, the stage 04 measure (Candidate snapshot within one scroll) gets longer: the note box sits above the snapshots.
 - First launch after a rebuild took 28–85 s twice and 7 s another time; later launches take under 1 s. Probably Rosetta translating the new x86_64 binary, not investigated.
 
+## Stage 06 — Git context · done (human gate pending)
+
+Read-only Git adapter (`src-tauri/src/sources/git.rs`):
+- git CLI with structured argv and `current_dir` = the chosen folder, never a shell. Only `rev-parse`, `status`, `diff`, `log`, `rev-list`, `--version` can run; anything else is refused before spawning (`git_refused`). Commit ids are checked to be hex before they reach argv.
+- No writes to the repository: `GIT_OPTIONAL_LOCKS=0` (status), `-c diff.autoRefreshIndex=false` (**`git diff` rewrote `.git/index` without it, even with `GIT_OPTIONAL_LOCKS=0` — found by the read-only test on git 2.49**), `core.fsmonitor=false`, `--no-ext-diff --no-textconv`, no pager, `GIT_TERMINAL_PROMPT=0`, `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE`/… removed from the env, `LC_ALL=C`.
+- Every call has a 10 s timeout (child killed) and an output cap. git is found via `$BRANCHDESK_GIT`, `PATH`, then `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` (Finder-launched apps get a short PATH).
+- Snapshot: repo root / git dir / linked worktree; HEAD oid, short, branch or detached, unborn branch, subject, date; upstream ahead/behind; status (porcelain v2 `-z`, ≤ 500 entries); staged and unstaged diff (file list from `--numstat -z` for exact paths incl. spaces/Unicode/renames/binary, hunks from the patch). Bounds: 300 files per side, 64 KiB per file, 1 MiB raw patch per side; each limit sets a flag + a warning. Untracked files: paths only. Busy repo: `index.lock` or a merge/rebase/cherry-pick/revert/bisect in progress is reported as a warning; the lock is never touched.
+- Sanitizing before storage: files with sensitive names (`.env*`, `*.pem`, `*.key`, `id_rsa*`, keystores, `credentials`, …) and diffs containing a private key keep the path only; other lines go through `sanitize::redact_line` (value after `password|secret|token|api_key|authorization|…` `=`/`:` → `[REDACTED]`). Heuristic: errs toward hiding (`tokenizer = …` is hidden too) and cannot catch a secret with no telling key.
+
+Storage: migration **v3** `git_snapshot` (workspace, run `ON DELETE SET NULL`, captured_at, repo_root, head_oid, JSON data). A snapshot is a stored value: it stays readable after a branch switch, after its run is deleted, or when the repository is gone. `workspace.root_path` now holds the chosen repository (top level, even if a subfolder was chosen).
+
+IPC (`commands/git.rs`, DTO v1, golden `src-tauri/tests/golden/git_context.v1.json`, machine paths normalized): `workspace_choose_repo` (native folder picker run from Rust via `tauri-plugin-dialog`; **the WebView gets no dialog permission**), `workspace_set_repo`, `run_capture_git` (git runs outside the store lock), `git_context`, `git_compare` (stored snapshots for both runs + commits/files between the two HEADs read now from the repo; uncommitted comparison from the stored snapshots), `pin_git_change` (evidence `git_hunk` / `git_file` copied from the stored snapshot, not the live repo, + note, one transaction).
+
+UI: sidebar shows the workspace repository; new **Git** view (runs on the left with their branch @ HEAD and *Record current Git state* / *Record again*; recorded state with badges for detached HEAD, no commits yet, linked worktree, repository busy; Staged / Unstaged / Conflicted / Untracked; each file with *Pin file*, each hunk with *Pin hunk*, note editor inline once pinned; withheld/binary/redacted/truncated stated in words). Compare gets a Git strip under the toolbar: both sides' branch @ HEAD and uncommitted counts, commits only in candidate/baseline + files that differ + latest subject, uncommitted paths that differ, *Open Git context*. Notes shows git pins as recorded (branch @ HEAD, side, hunk lines). Session restores the Git view.
+
+Why "Record current Git state" is a button: the sample runs are synthetic and were recorded long ago; recording a run's Git state at run start happens when live capture exists (stage 07), through the same `capture_for_run`.
+
+Verified on this Mac (git 2.49.0 `/usr/local/bin/git`):
+- Adapter tests on temp repos the tests create with isolated config (8): branch/HEAD/status/staged+unstaged; Unicode path with spaces; binary; `.env` withheld; password redacted, no secret anywhere in the serialized snapshot; **read-only: every file incl. `.git` (content + mtime) unchanged after capture with a stale index**; unborn branch (staged diff works with no commit); detached HEAD; linked worktree (+ subfolder resolves to top level); `index.lock` and `MERGE_HEAD` reported, lock left in place; old snapshot unchanged after branch switch + 2 commits, ahead/behind 2/0, commit subjects, changed files, uncommitted comparison; 305 files → 300 + 5 omitted, big file cut at 64 KiB, 1.2 MB patch cut and flagged; typed errors (not a repo, missing folder, refused `commit`/`checkout`, git not found, a git that hangs killed at the timeout); porcelain v2 / numstat parsers.
+- Store: v2 DB with data upgraded to v3; snapshots kept after their run is deleted.
+- End to end below IPC (`tests/git_flow.rs`): capture → pin hunk with note → stash, new branch, commit → capture candidate → compare (1 ahead, commit subject, files, uncommitted paths) → close and reopen the store → evidence still has main's hunk → delete the repo → stored context still readable, live part says why.
+- UI tests (2 new): the whole flow incl. restart; capture timeout error shown; Git view restored; strip hint without context.
+- **Native gate** (`pnpm smoke`, real WKWebView): the script makes a temp repo at `…/kho thử nghiệm` (spaces + Unicode) with staged, unstaged, binary, `.env` and a password. Launch 1: set repo, record Good on `main` (Unicode path, binary, `.env` withheld, value redacted, no secret on screen), pin the hunk + note (Saved), strip shows one side. **Between launches the script stashes, switches to `fix/dedupe-merge` and commits.** Launch 2: Notes still shows main's hunk (not the new content) and the note; record Bad on the new branch; strip shows `1 commit only in candidate, 1 file differs`, the commit subject and 6 uncommitted paths; layout checks pass. Launch 3: evidence + note read from the DB after 2 restarts. **After each launch the script hashes every file of the repo incl. `.git` (content + mtime): unchanged all 3 times.**
+- Layout: the smoke layout check now also fails on any button outside the window and on main content wider than its pane. It caught the Git view being 37 px too wide (the nowrap repo path in an `auto` grid column); fixed, re-run PASS. Screenshots `docs/screenshots/06/` (8 layout + `git-view.png` + `compare-git-strip.png`), reviewed.
+
+Pending / not verified:
+- **Gate by Tony's hand** (week-2 gate): `pnpm dev` → Open sample → Git → *Choose repository…* (a real repo) → *Record current Git state* on Good → *Pin hunk* + note → switch branch in the terminal → quit → `pnpm dev` → Notes shows the old hunk; record Bad → Compare strip.
+- The native **folder picker** was not driven (the smoke sets the path over IPC); its cancel path and sandbox behaviour are untested.
+- Real large repositories (speed of `git status` on a big monorepo, fsmonitor off), submodules, sparse checkout, LFS pointers, network filesystems, repos with `safe.directory` ownership errors: not tested. Only git 2.49 (`/usr/local/bin`) was used; `/usr/bin/git` 2.50 was not.
+- A busy repo whose `git status` waits on a lock was simulated with a hanging fake git (timeout), not with a real long-running git process.
+- Redaction is heuristic (see above). Commit subjects are redacted the same way.
+- The Git run list follows the store's run order, which for the sample is not the sample's order (runs share a timestamp); cosmetic.
+- The strip lists the first 3 differing uncommitted paths alphabetically, so the interesting one (e.g. `src/cache.ts`) may be in the "…"; the Git view has them all.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -160,8 +196,8 @@ Pending / not verified:
 - Compare: the full DTO is 16.6 MB JSON at 20k rows (whole payloads on both sides). Stage 04 should page/window rows or fetch payloads on selection before using real-size runs over IPC.
 - Compare: equal-count buckets with >1 event pair by per-source order (`inferred`) without checking request context; responses that arrive out of order within one operation could mis-pair. No fixture covers it yet.
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
-- Compare is only reachable for built-in sample runs; a workspace is a local container with no repo folder yet (stage 06 adds Git).
+- Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state").
 
-## Next: stage 06 (Git context)
+## Next: stage 07
 
-Start from `docs/branchdesk-playbook.md` prompt 06. Hooks ready: `workspace.root_path` exists (always NULL today) for the selected repo; evidence `kind` is free text, so a Git hunk pin can be `git_hunk` with its own snapshot/provenance through the same `Store::pin` (sanitized, transactional); add a v3 migration instead of editing v1/v2. Choosing a folder needs a dialog: add the smallest capability needed, or do the picker in Rust. Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 07. Hooks ready: `commands::git::capture_for_run` / `run_capture_git` record a run's Git state (call it when a live run starts, on a background thread: git runs outside the store lock); `git_compare` already works for any two stored runs with snapshots. Blocker 1 (arm64 Rust) still open.

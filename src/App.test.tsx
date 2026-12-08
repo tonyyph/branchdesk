@@ -450,3 +450,107 @@ describe("Investigations, pins and notes", () => {
     expect(within(inspector).queryByRole("button", { name: "Pin and add note" })).toBeNull();
   });
 });
+
+describe("Git context", () => {
+  const SAVED = { timeout: 3000 };
+
+  function runItem(label: RegExp) {
+    const list = screen.getByRole("list", { name: "Runs" });
+    const item = within(list)
+      .getAllByRole("listitem")
+      .find((li) => label.test(li.querySelector(".git-run-label")?.textContent ?? ""));
+    if (!item) throw new Error(`no run ${String(label)}`);
+    return item;
+  }
+
+  async function openGitView() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Git");
+    return screen.findByRole("heading", { name: "Git context" });
+  }
+
+  it("gate: record Git state per run, pin a hunk with a note, switch branch, the old diff stays readable after restart", async () => {
+    await openGitView();
+    await screen.findByRole("heading", { name: "Link this workspace to its Git repository" });
+    expect(screen.getByText(/It only reads the repository/)).toBeTruthy();
+    click("Choose repository…");
+    await screen.findByText("acme-ledger", { selector: ".repo-name" });
+    expect(store.workspace.root_path).toBe("/Users/fixture/acme-ledger");
+
+    // baseline run: main with staged and unstaged changes
+    fireEvent.click(within(runItem(/^Good$/)).getByRole("button", { name: "Record current Git state" }));
+    const head = await screen.findByRole("heading", { name: "main @ a43eb5e" });
+    const article = head.closest("article") as HTMLElement;
+    expect(within(article).getByRole("region", { name: "Staged changes" }).textContent).toContain("src/sync.ts");
+    const unstaged = within(article).getByRole("region", { name: "Unstaged changes" });
+    expect(unstaged.textContent).toContain("+  return dedupe([...a, ...b]);");
+    fireEvent.click(within(unstaged).getByRole("button", { name: "Pin hunk" }));
+    const box = await within(unstaged).findByRole<HTMLTextAreaElement>("textbox", { name: "Note on src/cache.ts hunk 1" });
+    expect(document.activeElement).toBe(box);
+    expect(store.evidence[0]).toMatchObject({ kind: "git_hunk", title: "src/cache.ts @@ -1,3 +1,3 @@" });
+    fireEvent.change(box, { target: { value: "dedupe was uncommitted when the good run was recorded" } });
+    await waitFor(() => expect(within(unstaged).getByTestId("save-status").textContent).toBe("Saved"), SAVED);
+
+    // the user switches branch and commits; the candidate run records that
+    store.nextGitState = 1;
+    fireEvent.click(within(runItem(/^Bad$/)).getByRole("button", { name: "Record current Git state" }));
+    await screen.findByRole("heading", { name: "fix/dedupe-merge @ 5f8fd8a" });
+
+    // Compare shows both sides with committed and uncommitted context
+    click("Compare");
+    const strip = await screen.findByRole("region", { name: "Git context" });
+    await waitFor(() => expect(strip.textContent).toContain("1 commit only in candidate, 1 file differs."));
+    expect(strip.textContent).toMatch(/Baseline\s*main @ a43eb5e\s*1 staged, 1 unstaged/);
+    expect(strip.textContent).toContain("fix/dedupe-merge @ 5f8fd8a");
+    expect(strip.textContent).toContain("Dedupe merged rows by id");
+    expect(strip.textContent).toContain("2 paths differ: src/cache.ts, src/sync.ts");
+
+    // after a restart, Notes still shows the diff as it was on main
+    await waitFor(() => expect(store.session).toMatchObject({ view: "compare" }));
+    cleanup();
+    closeHandlers.clear();
+    render(<App />);
+    await screen.findByRole("listbox");
+    click("Notes");
+    const card = (await screen.findByRole("textbox", { name: /Note on src\/cache.ts @@/ })).closest("li") as HTMLElement;
+    expect(card.textContent).toContain("main @ a43eb5e, unstaged");
+    expect(card.textContent).toContain("+  return dedupe([...a, ...b]);");
+    expect(card.textContent).not.toContain("new Set");
+    expect(within(card).getByRole<HTMLTextAreaElement>("textbox").value).toBe(
+      "dedupe was uncommitted when the good run was recorded",
+    );
+
+    // and the Git view still marks the hunk as pinned on the baseline snapshot
+    click("Git");
+    fireEvent.click(await screen.findByRole("button", { name: /^Good main @ a43eb5e/ }));
+    await screen.findByRole("heading", { name: "main @ a43eb5e" });
+    expect(screen.getByText(/^Pinned /, { selector: ".pinned-line" })).toBeTruthy();
+  });
+
+  it("explains errors and runs without context, and restores the Git view", async () => {
+    await openGitView();
+    click("Choose repository…");
+    await screen.findByText("acme-ledger", { selector: ".repo-name" });
+    expect(screen.getByRole("heading", { name: "No Git context for this run" })).toBeTruthy();
+
+    store.failures.run_capture_git = { code: "git_timeout", message: "`git status` did not finish within 10 s" };
+    fireEvent.click(within(runItem(/^Good$/)).getByRole("button", { name: "Record current Git state" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("did not finish within 10 s");
+    delete store.failures.run_capture_git;
+
+    await waitFor(() => expect(store.session).toMatchObject({ view: "git" }));
+    cleanup();
+    closeHandlers.clear();
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Git context" })).toBeTruthy();
+
+    click("Compare");
+    const strip = await screen.findByRole("region", { name: "Git context" }).catch(() => null);
+    // no snapshots yet: a short hint instead of the two-sided strip
+    expect(strip).toBeNull();
+    expect(await screen.findByText("These runs have no Git context.")).toBeTruthy();
+  });
+});

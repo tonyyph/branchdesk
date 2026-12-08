@@ -27,6 +27,8 @@ import { SampleView } from "./features/investigations/SampleView";
 import { InvestigationNav } from "./features/investigations/InvestigationNav";
 import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
+import { GitView } from "./features/git/GitView";
+import { GitStrip } from "./features/git/GitStrip";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
 import { parseSession } from "./features/session/session";
@@ -93,6 +95,9 @@ export default function App() {
     open: false,
   });
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // Git view: run to show first; bumped after a capture so the Compare strip reloads
+  const [gitRun, setGitRun] = useState<string | null>(null);
+  const [gitVersion, setGitVersion] = useState(0);
   const [theme, setTheme] = useTheme();
 
   const workspaceId = store.status === "ready" ? store.workspace.id : null;
@@ -310,12 +315,36 @@ export default function App() {
     else setView("notes");
   }
 
+  /** Stored run id for a sample run id (Compare works on sample ids). */
+  function storedRun(sampleRunId: string): string | null {
+    return inv?.runs.find((r) => r.origin.run_id === sampleRunId)?.id ?? null;
+  }
+
+  function openGit(runId: string | null) {
+    setGitRun(runId);
+    setView("git");
+  }
+
   // ---- render --------------------------------------------------------------------
   const ready = sample.status === "ready" ? sample.sample : null;
   const storeMessage = store.status === "unavailable" ? store.message : null;
 
   let main;
-  if (view === "notes" && inv && workspaceId) {
+  if (view === "git" && inv && store.status === "ready") {
+    main = (
+      <GitView
+        key={inv.investigation.id}
+        workspace={store.workspace}
+        investigation={inv}
+        initialRunId={gitRun}
+        onWorkspaceChange={(w) => setStore((s) => (s.status === "ready" ? { ...s, workspace: w } : s))}
+        onCaptured={() => setGitVersion((n) => n + 1)}
+        onPinned={onPinned}
+        onNoteCreated={onNoteCreated}
+        onNoteSaved={onNoteSaved}
+      />
+    );
+  } else if (view === "notes" && inv && workspaceId) {
     main = (
       <NotesView
         key={inv.investigation.id}
@@ -341,6 +370,16 @@ export default function App() {
         initialAnchor={nav.anchor}
         initialOpen={nav.open}
         onSelectionChange={(anchor, open) => setSelection({ anchor, open })}
+        context={
+          inv && store.status === "ready" ? (
+            <GitStrip
+              key={`${gitVersion}:${store.workspace.root_path ?? ""}`}
+              baselineRunId={storedRun(pair.baseline)}
+              candidateRunId={storedRun(pair.candidate)}
+              onOpenGit={openGit}
+            />
+          ) : null
+        }
         renderPin={(result, row) => (
           <PinPanel
             key={`${row.baseline?.index ?? "-"}:${row.candidate?.index ?? "-"}`}
@@ -426,7 +465,16 @@ export default function App() {
         <div className="wordmark">Branchdesk</div>
         <nav className="nav" aria-label="Investigation">
           <h2 className="nav-title">Workspace</h2>
-          {store.status === "ready" && <p className="nav-context">{store.workspace.name}</p>}
+          {store.status === "ready" && (
+            <p className="nav-context">
+              {store.workspace.name}
+              {store.workspace.root_path && (
+                <span className="nav-repo mono" title={store.workspace.root_path}>
+                  {store.workspace.root_path.split("/").filter(Boolean).pop()}
+                </span>
+              )}
+            </p>
+          )}
           {store.status === "loading" && <p className="nav-empty">Opening…</p>}
           {store.status === "unavailable" && (
             <p className="nav-warning" role="alert">

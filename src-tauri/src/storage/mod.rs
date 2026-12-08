@@ -25,6 +25,7 @@ pub const DB_FILE: &str = "branchdesk.sqlite3";
 pub const NOTE_MAX_CHARS: usize = 100_000;
 pub const SESSION_MAX_BYTES: usize = 64 * 1024;
 pub const SNAPSHOT_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const GIT_SNAPSHOT_MAX_BYTES: usize = 8 * 1024 * 1024;
 const TITLE_MAX_CHARS: usize = 200;
 const SEARCH_LIMIT: usize = 50;
 
@@ -226,6 +227,18 @@ pub struct SearchHit {
     pub updated_at: i64,
 }
 
+/// A stored Git context. `data` is the sanitized `sources::git::GitSnapshot`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GitSnapshotRow {
+    pub id: String,
+    pub workspace_id: String,
+    pub run_id: Option<String>,
+    pub captured_at: i64,
+    pub repo_root: String,
+    pub head_oid: Option<String>,
+    pub data: Value,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct InvestigationView {
     pub investigation: Investigation,
@@ -371,6 +384,36 @@ impl Store {
             )
             .optional()?
             .ok_or(StoreError::NotFound { what: "workspace" })
+    }
+
+    /// Sets (or clears) the repository folder of a workspace.
+    pub fn set_workspace_root(
+        &mut self,
+        id: &str,
+        root: Option<&str>,
+    ) -> Result<Workspace, StoreError> {
+        let n = self.conn.execute(
+            "UPDATE workspace SET root_path = ?2 WHERE id = ?1",
+            params![id, root],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound { what: "workspace" });
+        }
+        self.workspace(id)
+    }
+
+    /// The workspace an investigation's run belongs to.
+    pub fn workspace_of_run(&self, run_id: &str) -> Result<Workspace, StoreError> {
+        let id: String = self
+            .conn
+            .query_row(
+                "SELECT i.workspace_id FROM run r JOIN investigation i ON i.id = r.investigation_id WHERE r.id = ?1",
+                [run_id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(StoreError::NotFound { what: "run" })?;
+        self.workspace(&id)
     }
 
     // ---- investigations ----------------------------------------------------
@@ -735,6 +778,61 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    // ---- git context -------------------------------------------------------
+
+    pub fn add_git_snapshot(
+        &mut self,
+        workspace_id: &str,
+        run_id: Option<&str>,
+        repo_root: &str,
+        head_oid: Option<&str>,
+        mut data: Value,
+    ) -> Result<GitSnapshotRow, StoreError> {
+        redact(&mut data);
+        let text = data.to_string();
+        if text.len() > GIT_SNAPSHOT_MAX_BYTES {
+            return Err(StoreError::Invalid(format!(
+                "Git snapshot is {} bytes, the limit is {GIT_SNAPSHOT_MAX_BYTES}",
+                text.len()
+            )));
+        }
+        let (id, now) = (self.new_id("git"), self.now());
+        self.conn.execute(
+            "INSERT INTO git_snapshot (id, workspace_id, run_id, captured_at, repo_root, head_oid, data)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, workspace_id, run_id, now, repo_root, head_oid, text],
+        )?;
+        self.git_snapshot(&id)
+    }
+
+    pub fn git_snapshot(&self, id: &str) -> Result<GitSnapshotRow, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT id, workspace_id, run_id, captured_at, repo_root, head_oid, data FROM git_snapshot WHERE id = ?1",
+                [id],
+                git_snapshot_from_row,
+            )
+            .optional()?
+            .ok_or(StoreError::NotFound { what: "Git snapshot" })
+    }
+
+    /// The latest snapshot of each run of the investigation.
+    pub fn latest_git_snapshots(
+        &self,
+        investigation_id: &str,
+    ) -> Result<Vec<GitSnapshotRow>, StoreError> {
+        let mut st = self.conn.prepare(
+            "SELECT g.id, g.workspace_id, g.run_id, g.captured_at, g.repo_root, g.head_oid, g.data
+             FROM git_snapshot g JOIN run r ON r.id = g.run_id
+             WHERE r.investigation_id = ?1
+               AND g.id = (SELECT g2.id FROM git_snapshot g2 WHERE g2.run_id = g.run_id
+                           ORDER BY g2.captured_at DESC, g2.id DESC LIMIT 1)
+             ORDER BY r.created_at, r.id",
+        )?;
+        let rows = st.query_map([investigation_id], git_snapshot_from_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     // ---- search ------------------------------------------------------------
 
     /// Case-insensitive substring search over notes and evidence titles in a
@@ -1007,6 +1105,18 @@ fn evidence_from_row(r: &Row<'_>) -> rusqlite::Result<Evidence> {
         provenance: json_col(r, 5)?,
         live_ref: live.and_then(|t| serde_json::from_str(&t).ok()),
         created_at: r.get(7)?,
+    })
+}
+
+fn git_snapshot_from_row(r: &Row<'_>) -> rusqlite::Result<GitSnapshotRow> {
+    Ok(GitSnapshotRow {
+        id: r.get(0)?,
+        workspace_id: r.get(1)?,
+        run_id: r.get(2)?,
+        captured_at: r.get(3)?,
+        repo_root: r.get(4)?,
+        head_oid: r.get(5)?,
+        data: json_col(r, 6)?,
     })
 }
 

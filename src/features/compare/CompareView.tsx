@@ -26,6 +26,8 @@ interface Props {
   onSelectionChange?(anchor: RowAnchor | null, open: boolean): void;
   /** Pin / notes area shown at the top of the inspector. */
   renderPin?(result: CompareResult, row: CompareRow): ReactNode;
+  /** Shown under the toolbar (Git context of the two runs). */
+  context?: ReactNode;
 }
 
 const KIND_LABEL = {
@@ -96,6 +98,7 @@ export function CompareView({
   initialOpen = false,
   onSelectionChange,
   renderPin,
+  context,
 }: Props) {
   const [attempt, setAttempt] = useState(0);
   const pairKey = `${baseline}\u0000${candidate}`;
@@ -215,6 +218,7 @@ export function CompareView({
           Jump to first difference
         </button>
       </header>
+      {context}
 
       {state.status === "error" && (
         <div className="compare-state" role="alert">

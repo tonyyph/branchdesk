@@ -92,9 +92,24 @@ CREATE TABLE session (
 CREATE INDEX note_by_evidence ON note (evidence_id);
 "#;
 
-pub const MIGRATIONS: &[(i64, &str)] = &[(1, V1_CORE), (2, V2_SESSION)];
+/// v3 — Git context captured for a run. A snapshot is a stored value: it
+/// stays readable after the repository changes branch or is gone.
+const V3_GIT: &str = r#"
+CREATE TABLE git_snapshot (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    run_id        TEXT REFERENCES run(id) ON DELETE SET NULL,
+    captured_at   INTEGER NOT NULL,
+    repo_root     TEXT NOT NULL,
+    head_oid      TEXT,
+    data          TEXT NOT NULL CHECK (json_valid(data))
+);
+CREATE INDEX git_snapshot_by_run ON git_snapshot (run_id, captured_at DESC);
+"#;
 
-pub const LATEST: i64 = 2;
+pub const MIGRATIONS: &[(i64, &str)] = &[(1, V1_CORE), (2, V2_SESSION), (3, V3_GIT)];
+
+pub const LATEST: i64 = 3;
 
 pub fn user_version(conn: &Connection) -> Result<i64, StoreError> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

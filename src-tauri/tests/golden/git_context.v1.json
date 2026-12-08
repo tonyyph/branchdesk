@@ -1,0 +1,331 @@
+{
+  "git_compare": {
+    "baseline": {
+      "branch": "main",
+      "busy": false,
+      "captured_at": 1765184421000,
+      "counts": {
+        "conflicted": 0,
+        "staged": 1,
+        "unstaged": 1,
+        "untracked": 0
+      },
+      "detached": false,
+      "short": "a43eb5e",
+      "snapshot_id": "git_0020",
+      "unborn": false,
+      "worktree": false
+    },
+    "candidate": {
+      "branch": "fix/dedupe-merge",
+      "busy": false,
+      "captured_at": 1765184429000,
+      "counts": {
+        "conflicted": 0,
+        "staged": 0,
+        "unstaged": 1,
+        "untracked": 0
+      },
+      "detached": false,
+      "short": "5f8fd8a",
+      "snapshot_id": "git_0028",
+      "unborn": false,
+      "worktree": false
+    },
+    "committed": {
+      "ahead": 1,
+      "behind": 0,
+      "commits": [
+        {
+          "short": "5f8fd8a",
+          "subject": "Dedupe merged rows by id"
+        }
+      ],
+      "commits_truncated": false,
+      "files": [
+        {
+          "added": 1,
+          "binary": false,
+          "deleted": 3,
+          "old_path": null,
+          "path": "src/cache.ts"
+        }
+      ],
+      "files_truncated": false,
+      "same_head": false
+    },
+    "committed_unavailable": null,
+    "dto_version": 1,
+    "uncommitted": [
+      {
+        "baseline": "unstaged",
+        "candidate": null,
+        "path": "src/cache.ts",
+        "same_change": false
+      },
+      {
+        "baseline": "staged",
+        "candidate": "unstaged",
+        "path": "src/sync.ts",
+        "same_change": false
+      }
+    ]
+  },
+  "git_context": {
+    "dto_version": 1,
+    "repo": {
+      "available": true,
+      "name": "acme-ledger",
+      "problem": null,
+      "root": "/Users/fixture/acme-ledger"
+    },
+    "snapshots": [
+      {
+        "captured_at": 1765184421000,
+        "dto_version": 1,
+        "id": "git_0020",
+        "run_id": "run_0005",
+        "snapshot": {
+          "busy": {
+            "index_lock": false,
+            "operation": null
+          },
+          "counts": {
+            "conflicted": 0,
+            "staged": 1,
+            "unstaged": 1,
+            "untracked": 0
+          },
+          "git_version": "2.x",
+          "head": {
+            "branch": "main",
+            "committed_at": "2026-12-01T10:00:00Z",
+            "detached": false,
+            "oid": "a43eb5ec67d76fd2228d415912e79cb2655adf75",
+            "short": "a43eb5e",
+            "subject": "Merge server rows into cache",
+            "unborn": false
+          },
+          "repo": {
+            "git_dir": "/Users/fixture/acme-ledger/.git",
+            "name": "acme-ledger",
+            "root": "/Users/fixture/acme-ledger",
+            "worktree": false
+          },
+          "schema": 1,
+          "staged": {
+            "files": [
+              {
+                "added": 1,
+                "binary": false,
+                "change": "modified",
+                "deleted": 1,
+                "hunks": [
+                  {
+                    "header": "@@ -1 +1 @@",
+                    "new_lines": 1,
+                    "new_start": 1,
+                    "old_lines": 1,
+                    "old_start": 1,
+                    "text": "@@ -1 +1 @@\n-export const retries = 1;\n+export const retries = 3;\n"
+                  }
+                ],
+                "old_path": null,
+                "path": "src/sync.ts",
+                "redacted_lines": 0,
+                "truncated": false,
+                "withheld": null
+              }
+            ],
+            "files_omitted": 0,
+            "patch_truncated": false
+          },
+          "status": [
+            {
+              "index": ".",
+              "kind": "changed",
+              "old_path": null,
+              "path": "src/cache.ts",
+              "worktree": "M"
+            },
+            {
+              "index": "M",
+              "kind": "changed",
+              "old_path": null,
+              "path": "src/sync.ts",
+              "worktree": "."
+            }
+          ],
+          "status_truncated": false,
+          "unstaged": {
+            "files": [
+              {
+                "added": 1,
+                "binary": false,
+                "change": "modified",
+                "deleted": 1,
+                "hunks": [
+                  {
+                    "header": "@@ -1,3 +1,3 @@",
+                    "new_lines": 3,
+                    "new_start": 1,
+                    "old_lines": 3,
+                    "old_start": 1,
+                    "text": "@@ -1,3 +1,3 @@\n export function merge(a, b) {\n-  return [...a, ...b];\n+  return dedupe([...a, ...b]);\n }\n"
+                  }
+                ],
+                "old_path": null,
+                "path": "src/cache.ts",
+                "redacted_lines": 0,
+                "truncated": false,
+                "withheld": null
+              }
+            ],
+            "files_omitted": 0,
+            "patch_truncated": false
+          },
+          "upstream": null,
+          "warnings": []
+        }
+      },
+      {
+        "captured_at": 1765184429000,
+        "dto_version": 1,
+        "id": "git_0028",
+        "run_id": "run_0007",
+        "snapshot": {
+          "busy": {
+            "index_lock": false,
+            "operation": null
+          },
+          "counts": {
+            "conflicted": 0,
+            "staged": 0,
+            "unstaged": 1,
+            "untracked": 0
+          },
+          "git_version": "2.x",
+          "head": {
+            "branch": "fix/dedupe-merge",
+            "committed_at": "2026-12-01T10:00:00Z",
+            "detached": false,
+            "oid": "5f8fd8acc5197442c073dc80c9395892eb1032e6",
+            "short": "5f8fd8a",
+            "subject": "Dedupe merged rows by id",
+            "unborn": false
+          },
+          "repo": {
+            "git_dir": "/Users/fixture/acme-ledger/.git",
+            "name": "acme-ledger",
+            "root": "/Users/fixture/acme-ledger",
+            "worktree": false
+          },
+          "schema": 1,
+          "staged": {
+            "files": [],
+            "files_omitted": 0,
+            "patch_truncated": false
+          },
+          "status": [
+            {
+              "index": ".",
+              "kind": "changed",
+              "old_path": null,
+              "path": "src/sync.ts",
+              "worktree": "M"
+            }
+          ],
+          "status_truncated": false,
+          "unstaged": {
+            "files": [
+              {
+                "added": 1,
+                "binary": false,
+                "change": "modified",
+                "deleted": 1,
+                "hunks": [
+                  {
+                    "header": "@@ -1 +1 @@",
+                    "new_lines": 1,
+                    "new_start": 1,
+                    "old_lines": 1,
+                    "old_start": 1,
+                    "text": "@@ -1 +1 @@\n-export const retries = 1;\n+export const retries = 2;\n"
+                  }
+                ],
+                "old_path": null,
+                "path": "src/sync.ts",
+                "redacted_lines": 0,
+                "truncated": false,
+                "withheld": null
+              }
+            ],
+            "files_omitted": 0,
+            "patch_truncated": false
+          },
+          "upstream": null,
+          "warnings": []
+        }
+      }
+    ]
+  },
+  "pin_git_change": {
+    "dto_version": 1,
+    "evidence": {
+      "created_at": 1765184424000,
+      "id": "ev_0022",
+      "investigation_id": "inv_0003",
+      "kind": "git_hunk",
+      "live_ref": null,
+      "provenance": {
+        "git_snapshot_id": "git_0020",
+        "head_oid": "a43eb5ec67d76fd2228d415912e79cb2655adf75",
+        "hunk_index": 0,
+        "path": "src/cache.ts",
+        "run_id": "run_0005",
+        "side": "unstaged"
+      },
+      "snapshot": {
+        "branch": "main",
+        "captured_at": 1765184421000,
+        "detached": false,
+        "file": {
+          "added": 1,
+          "binary": false,
+          "change": "modified",
+          "deleted": 1,
+          "hunks": [
+            {
+              "header": "@@ -1,3 +1,3 @@",
+              "new_lines": 3,
+              "new_start": 1,
+              "old_lines": 3,
+              "old_start": 1,
+              "text": "@@ -1,3 +1,3 @@\n export function merge(a, b) {\n-  return [...a, ...b];\n+  return dedupe([...a, ...b]);\n }\n"
+            }
+          ],
+          "old_path": null,
+          "path": "src/cache.ts",
+          "redacted_lines": 0,
+          "truncated": false,
+          "withheld": null
+        },
+        "repo": "acme-ledger",
+        "short": "a43eb5e",
+        "side": "unstaged",
+        "unborn": false,
+        "worktree": false
+      },
+      "title": "src/cache.ts @@ -1,3 +1,3 @@"
+    },
+    "note": {
+      "body": "dedupe added before the run",
+      "created_at": 1765184424000,
+      "evidence_id": "ev_0022",
+      "id": "note_0023",
+      "investigation_id": "inv_0003",
+      "revision": 1,
+      "updated_at": 1765184424000
+    }
+  }
+}

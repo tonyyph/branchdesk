@@ -13,7 +13,9 @@ import {
   smokeLayout,
   smokeMode,
   smokePhase,
+  smokeRepo,
   workspaceOpen,
+  workspaceSetRepo,
   workspaceSearch,
 } from "./ipc/contract";
 import type { SmokeCheck } from "./ipc/contract";
@@ -25,6 +27,7 @@ import { readTheme } from "./features/settings/theme";
 //   phase 3  restart → the edit typed just before closing is in the database
 const NOTE_TEXT = "Candidate keeps the optimistic row local_7f3a after merge (smoke)";
 const EDIT_TEXT = `${NOTE_TEXT}, edited right before closing`;
+const GIT_NOTE = "dedupe was still uncommitted on main when the good run was recorded (smoke)";
 
 /** Types into a React-controlled textarea the way a keyboard would. */
 function typeInto(el: HTMLTextAreaElement, text: string) {
@@ -58,6 +61,37 @@ function buttonNamed(name: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name);
 }
 
+function textOf(sel: string): string {
+  return document.querySelector(sel)?.textContent ?? "";
+}
+
+/** Clicks a sidebar view button (Compare, Runs, Notes, Git). */
+function goTo(view: string) {
+  const b = [...document.querySelectorAll<HTMLButtonElement>(".view-nav button")].find((x) => x.textContent?.trim() === view);
+  if (!b) throw new Error(`no ${view} view button`);
+  b.click();
+}
+
+/** "Record current Git state" (or "Record again") for one run in the Git view. */
+async function recordGit(runLabel: string) {
+  const li = await waitFor(() =>
+    [...document.querySelectorAll<HTMLElement>("li.git-run")].find((x) => x.querySelector(".git-run-label")?.textContent === runLabel),
+  );
+  const b = [...li.querySelectorAll<HTMLButtonElement>("button")].find((x) => /^Record/.test(x.textContent ?? ""));
+  if (!b) throw new Error(`no record button for ${runLabel}`);
+  b.click();
+}
+
+async function reopenInspector() {
+  if (noteBox()) return;
+  const jump = await waitFor(() => {
+    const b = buttonNamed("Jump to first difference");
+    return b && !b.disabled ? b : null;
+  });
+  jump.click();
+  await waitFor(noteBox);
+}
+
 function settle(): Promise<void> {
   return new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => r())), 400));
 }
@@ -67,7 +101,7 @@ function layoutProblems(): string[] {
   const out: string[] = [];
   const vw = window.innerWidth;
   if (document.documentElement.scrollWidth > vw + 1) out.push(`page scrolls horizontally (${document.documentElement.scrollWidth} > ${vw})`);
-  for (const sel of [".timeline-scroll", ".inspector", ".json", ".finding", ".sidebar"]) {
+  for (const sel of [".timeline-scroll", ".inspector", ".json", ".finding", ".sidebar", ".git-strip", ".git-layout"]) {
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
       if (el.scrollWidth > el.clientWidth + 1) out.push(`${sel} overflows horizontally (${el.scrollWidth} > ${el.clientWidth})`);
     }
@@ -80,6 +114,12 @@ function layoutProblems(): string[] {
     }
   }
   if (bar && bar.right > vw + 0.5) out.push("toolbar wider than viewport");
+  const main = document.querySelector<HTMLElement>("main.main");
+  if (main && main.scrollWidth > main.clientWidth + 1) out.push(`main content wider than its pane (${main.scrollWidth} > ${main.clientWidth})`);
+  for (const b of document.querySelectorAll<HTMLElement>("main button")) {
+    const r = b.getBoundingClientRect();
+    if (r.width > 0 && (r.right > vw + 0.5 || r.left < -0.5)) out.push(`button off screen: ${b.textContent?.trim()}`);
+  }
   for (const el of document.querySelectorAll<HTMLElement>(".row .status")) {
     if (el.scrollWidth > el.clientWidth + 1) out.push(`status label truncated: ${el.textContent}`);
     break;
@@ -214,6 +254,8 @@ export async function runSmokeIfRequested(): Promise<void> {
     }),
   );
 
+  await gitPhaseOne(checks);
+
   // Layout matrix: real window sizes and WebView zoom, both themes.
   const themeBefore = readTheme();
   const layouts: { name: string; w: number; h: number; zoom: number; theme: "light" | "dark" }[] = [
@@ -274,6 +316,7 @@ async function phaseTwo(checks: SmokeCheck[]) {
       return `no clicks: Compare reopened on row ${cmp.first_difference?.row} (cache.merge) with the note, status Saved`;
     }),
   );
+  await gitPhaseTwo(checks);
   checks.push(
     await check("close.pending_edit_typed", async () => {
       const box = await waitFor(noteBox);
@@ -291,9 +334,10 @@ async function phaseThree(checks: SmokeCheck[]) {
       const session = ws.session as { investigation_id?: string } | null;
       if (!session?.investigation_id) throw new Error("no session saved");
       const inv = await investigationOpen(session.investigation_id);
-      const note = inv.notes[0];
-      expect(inv.notes.length === 1 && note?.body === EDIT_TEXT, `db note: ${JSON.stringify(note?.body)}`);
-      expect(inv.evidence.length === 1 && inv.evidence[0]?.title === "refresh_transactions cache.merge", "one pin");
+      const rows = inv.evidence.filter((e) => e.kind === "compare_row");
+      const note = inv.notes.find((n) => n.evidence_id === rows[0]?.id);
+      expect(rows.length === 1 && rows[0]?.title === "refresh_transactions cache.merge", "one row pin");
+      expect(note?.body === EDIT_TEXT, `db note: ${JSON.stringify(note?.body)}`);
       return `note revision ${note?.revision} holds the edit typed before closing`;
     }),
   );
@@ -306,6 +350,23 @@ async function phaseThree(checks: SmokeCheck[]) {
     }),
   );
   checks.push(
+    await check("git.evidence_in_db_after_restarts", async () => {
+      const ws = await workspaceOpen();
+      const session = ws.session as { investigation_id?: string } | null;
+      const inv = await investigationOpen(session?.investigation_id ?? "");
+      const ev = inv.evidence.find((e) => e.kind === "git_hunk");
+      if (!ev) throw new Error("no git_hunk evidence");
+      const snap = ev.snapshot as { branch?: string; file?: { hunks?: { text: string }[] } };
+      const text = snap.file?.hunks?.[0]?.text ?? "";
+      expect(snap.branch === "main", `pinned branch ${snap.branch}`);
+      expect(text.includes("dedupe([...a, ...b])") && !text.includes("new Set"), "pinned hunk is the old diff");
+      const note = inv.notes.find((n) => n.evidence_id === ev.id);
+      expect(note?.body === GIT_NOTE, `git note ${JSON.stringify(note?.body)}`);
+      expect(ws.workspace.root_path?.endsWith("kho thử nghiệm") ?? false, `repo ${ws.workspace.root_path}`);
+      return `${ev.title} on main, with its note, after 2 restarts and a branch switch`;
+    }),
+  );
+  checks.push(
     await check("store.search_workspace", async () => {
       const ws = await workspaceOpen();
       const hits = await workspaceSearch(ws.workspace.id, "LOCAL_7F3A");
@@ -313,4 +374,117 @@ async function phaseThree(checks: SmokeCheck[]) {
       return `1 hit: note on ${hits[0]?.title}`;
     }),
   );
+}
+
+// ---- Git context (stage 06) ------------------------------------------------------
+
+async function gitPhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("git.set_repo_path_with_spaces_unicode", async () => {
+      const repo = await smokeRepo();
+      if (!repo) throw new Error("BRANCHDESK_SMOKE_REPO not set");
+      const ws = await workspaceOpen();
+      const w = await workspaceSetRepo(ws.workspace.id, repo);
+      expect(w.root_path?.endsWith("kho thử nghiệm") ?? false, `root ${w.root_path}`);
+      goTo("Git");
+      await waitFor(() => textOf(".repo-name") === "kho thử nghiệm");
+      return `workspace repo set by path (native picker not driven); Git view shows ${textOf(".repo-name")}`;
+    }),
+  );
+  checks.push(
+    await check("git.record_baseline_on_main", async () => {
+      await recordGit("Good");
+      await waitFor(() => textOf("h2.git-branch").startsWith("main @"));
+      const unstaged = textOf("section[aria-label='Unstaged changes']");
+      const staged = textOf("section[aria-label='Staged changes']");
+      const body = document.body.textContent ?? "";
+      expect(staged.includes("src/sync.ts"), "staged src/sync.ts");
+      expect(unstaged.includes("tài liệu/ghi chú có dấu cách.md") && unstaged.includes("+hai"), "unicode path with spaces + hunk");
+      expect(unstaged.includes("assets/logo.bin") && unstaged.includes("binary"), "binary file listed as binary");
+      expect(unstaged.includes("Content not stored: sensitive file name"), ".env withheld");
+      expect(unstaged.includes("[REDACTED]"), "password value redacted");
+      expect(!body.includes("smoke-hunter2") && !body.includes("smoke-not-a-secret"), "no secret on screen");
+      return `${textOf("h2.git-branch")}: 1 staged, 5 unstaged incl. unicode path, binary, .env withheld, 1 value redacted`;
+    }),
+  );
+  checks.push(
+    await check("git.pin_hunk_with_note", async () => {
+      const file = await waitFor(() =>
+        [...document.querySelectorAll<HTMLElement>("section[aria-label='Unstaged changes'] .git-file")].find(
+          (f) => f.querySelector(".git-file-toggle")?.textContent?.includes("src/cache.ts"),
+        ),
+      );
+      const pin = [...file.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Pin hunk");
+      if (!pin) throw new Error("no Pin hunk");
+      pin.click();
+      const box = await waitFor(() => file.querySelector<HTMLTextAreaElement>("textarea.note-text"));
+      expect(document.activeElement === box, "note box focused after pin");
+      typeInto(box, GIT_NOTE);
+      await waitFor(() => file.querySelector("[data-testid=save-status]")?.textContent === "Saved", 5000);
+      return "pinned src/cache.ts hunk 1 on main, note saved";
+    }),
+  );
+  checks.push(
+    await check("git.compare_strip_one_side", async () => {
+      goTo("Compare");
+      await waitFor(() => textOf(".git-strip").includes("Only one run has Git context."));
+      expect(textOf(".git-strip").includes("main @"), "baseline side shown");
+      await reopenInspector();
+      return textOf(".git-strip").replace(/\s+/g, " ").slice(0, 160);
+    }),
+  );
+}
+
+async function gitPhaseTwo(checks: SmokeCheck[]) {
+  checks.push(
+    await check("git.pin_survives_branch_switch_and_restart", async () => {
+      goTo("Notes");
+      const card = await waitFor(() =>
+        [...document.querySelectorAll<HTMLElement>("li.note-card")].find((c) => c.textContent?.includes("src/cache.ts @@")),
+      );
+      const text = card.textContent ?? "";
+      expect(text.includes("main @") && text.includes("dedupe([...a, ...b])"), "old diff on main");
+      expect(!text.includes("new Set"), "not the repository's current content");
+      expect(card.querySelector<HTMLTextAreaElement>("textarea")?.value === GIT_NOTE, "note restored");
+      return "repo is on fix/dedupe-merge now; the pin still shows main's uncommitted hunk and its note";
+    }),
+  );
+  checks.push(
+    await check("git.record_candidate_on_new_branch", async () => {
+      goTo("Git");
+      await recordGit("Bad");
+      await waitFor(() => textOf("h2.git-branch").startsWith("fix/dedupe-merge @"));
+      await settle();
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      return `${textOf("h2.git-branch")}, ${textOf(".git-subject")}`;
+    }),
+  );
+  try {
+    const shot = await smokeCapture("git-view");
+    if (shot) checks.push({ name: "shot.git-view", ok: true, detail: shot });
+  } catch (e) {
+    checks.push({ name: "shot.git-view", ok: false, detail: String(e) });
+  }
+  checks.push(
+    await check("git.compare_committed_and_uncommitted", async () => {
+      goTo("Compare");
+      await waitFor(() => textOf(".git-strip").includes("1 commit only in candidate"));
+      const t = textOf(".git-strip");
+      expect(t.includes("Dedupe merged rows by id"), "commit subject");
+      expect(t.includes("main @") && t.includes("fix/dedupe-merge @"), "both heads");
+      expect(/Uncommitted\s*(1 path differs|\d+ paths differ): /.test(t), "uncommitted paths differ");
+      await reopenInspector();
+      await settle();
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      return t.replace(/\s+/g, " ").slice(0, 200);
+    }),
+  );
+  try {
+    const shot = await smokeCapture("compare-git-strip");
+    if (shot) checks.push({ name: "shot.compare-git-strip", ok: true, detail: shot });
+  } catch (e) {
+    checks.push({ name: "shot.compare-git-strip", ok: false, detail: String(e) });
+  }
 }

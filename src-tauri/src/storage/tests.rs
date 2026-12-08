@@ -102,7 +102,10 @@ fn upgrades_a_v1_database_and_keeps_its_data() {
         assert!(c.prepare("SELECT * FROM session").is_err());
     }
     let mut s = Store::open_with(&dir.db(), det()).unwrap();
-    assert_eq!(migrations::user_version(s.conn()).unwrap(), 2);
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
     let ws = s.open_default_workspace().unwrap();
     assert_eq!(ws.id, "ws_old", "the existing workspace is reused");
     let view = s.open_investigation("inv_old").unwrap();
@@ -462,4 +465,66 @@ fn snippet_handles_unicode_and_context() {
     let s = snippet(&body, "NHÂN đôi");
     assert!(s.starts_with('…') && s.ends_with('…'), "{s}");
     assert!(s.contains("nhân đôi"));
+}
+
+#[test]
+fn upgrades_v2_to_v3_and_stores_git_snapshots_that_outlive_their_run() {
+    let dir = TempDir::new("v3");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 2).unwrap(), 2);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_v2', 'Local workspace', NULL, 1, 1);
+             INSERT INTO session VALUES ('ws_v2', '{\"v\":1}', 1);",
+        )
+        .unwrap();
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(migrations::user_version(s.conn()).unwrap(), 3);
+    assert_eq!(s.session("ws_v2").unwrap(), Some(json!({"v": 1})));
+
+    let ws = s.set_workspace_root("ws_v2", Some("/tmp/repo")).unwrap();
+    assert_eq!(ws.root_path.as_deref(), Some("/tmp/repo"));
+    let inv = s.create_investigation("ws_v2", "git").unwrap();
+    let run = s
+        .add_run(&inv.id, &sample_run("good", Persistence::Recorded))
+        .unwrap();
+    assert_eq!(s.workspace_of_run(&run.id).unwrap().id, "ws_v2");
+
+    let first = s
+        .add_git_snapshot(
+            "ws_v2",
+            Some(&run.id),
+            "/tmp/repo",
+            Some("aaa"),
+            json!({"head": {"branch": "main"}, "access_token": "x"}),
+        )
+        .unwrap();
+    assert_eq!(
+        first.data["access_token"],
+        json!("[REDACTED]"),
+        "JSON keys are redacted on the way in"
+    );
+    let second = s
+        .add_git_snapshot(
+            "ws_v2",
+            Some(&run.id),
+            "/tmp/repo",
+            Some("bbb"),
+            json!({"head": {"branch": "feature"}}),
+        )
+        .unwrap();
+    let latest = s.latest_git_snapshots(&inv.id).unwrap();
+    assert_eq!(latest.len(), 1);
+    assert_eq!(latest[0].id, second.id);
+
+    s.delete_run(&run.id).unwrap();
+    let kept = s.git_snapshot(&first.id).unwrap();
+    assert_eq!(
+        kept.run_id, None,
+        "snapshot kept, detached from the deleted run"
+    );
+    assert_eq!(kept.data["head"]["branch"], "main");
+    assert!(s.latest_git_snapshots(&inv.id).unwrap().is_empty());
+    assert_eq!(s.set_workspace_root("ws_v2", None).unwrap().root_path, None);
 }
