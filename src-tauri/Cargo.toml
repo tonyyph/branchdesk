@@ -1,0 +1,29 @@
+[package]
+name = "branchdesk"
+version = "0.1.0"
+description = "Branchdesk — compare a good run and a bad run across mobile, backend and data."
+authors = ["Branchdesk"]
+edition = "2024"
+# Pinned to the toolchain verified on the dev Mac (Homebrew rustc 1.86).
+# Edition 2024 uses the MSRV-aware resolver, so cargo picks deps compatible with this.
+rust-version = "1.86"
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name.
+name = "branchdesk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -1,0 +1,48 @@
+{
+  "name": "branchdesk",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.18.3",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tauri dev",
+    "web:dev": "vite",
+    "web:build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "check:ui": "pnpm typecheck && pnpm lint",
+    "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings",
+    "check": "pnpm check:ui && pnpm check:rust",
+    "test:ui": "vitest run",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
+    "test": "pnpm test:ui && pnpm test:rust",
+    "smoke": "node scripts/native-smoke.mjs",
+    "bundle": "tauri build --bundles app",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.11.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tauri-apps/cli": "^2.11.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^6.0.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^29.1.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.0.16",
+    "vitest": "^5.1.2"
+  }
+}

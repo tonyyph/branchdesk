@@ -1,0 +1,33 @@
+{
+  "expected_version": 1,
+  "baseline": "good",
+  "candidate": "bad",
+  "verdict": "difference",
+  "first_difference": {
+    "kind": "observed",
+    "operation": "refresh_transactions",
+    "step": "cache.merge",
+    "source": "mobile.android",
+    "evidence": {
+      "baseline":  { "after_count": 2, "entries_with_client_ref_cr_55": 1 },
+      "candidate": { "after_count": 3, "entries_with_client_ref_cr_55": 2, "extra_entry_id": "local_7f3a" }
+    }
+  },
+  "must_be_equal_after_volatile_fields": [
+    { "operation": "create_payment",       "step": "*" },
+    { "operation": "app_lifecycle",        "step": "app.background" },
+    { "operation": "refresh_transactions", "step": "app.foreground" },
+    { "operation": "refresh_transactions", "step": "http.request" },
+    { "operation": "refresh_transactions", "step": "http.received" },
+    { "operation": "refresh_transactions", "step": "db.query" },
+    { "operation": "refresh_transactions", "step": "http.response", "note": "backend and mobile: exactly one transaction tx_1001 on both sides" }
+  ],
+  "also_different": [
+    { "operation": "refresh_transactions", "step": "render.list", "baseline": { "row_count": 2 }, "candidate": { "row_count": 3 }, "note": "consequence of cache.merge, not the first difference" }
+  ],
+  "volatile_fields": [
+    "correlation.*", "source_time", "ingest_time", "seq",
+    "payload.duration_ms", "payload.render_ms"
+  ],
+  "must_not_align_by": ["correlation.operation_id", "correlation.request_id", "correlation.trace_id", "source_time", "ingest_time"]
+}

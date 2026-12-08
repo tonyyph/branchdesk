@@ -1,0 +1,13 @@
+{
+  "expected_version": 1,
+  "note": "Hand-written from the fixture files, not produced by the parser. Lines are 1-based; byte_offset is the offset of the first byte of the line.",
+  "runs": {
+    "good":                 { "events": 16, "errors": [], "sources": { "mobile.android": 10, "backend.api": 6 } },
+    "bad":                  { "events": 16, "errors": [], "sources": { "mobile.android": 10, "backend.api": 6 } },
+    "bad-missing-snapshot": { "events": 16, "errors": [], "sources": { "mobile.android": 10, "backend.api": 6 }, "gaps": 1 },
+    "good-retry":           { "events": 18, "errors": [], "sources": { "mobile.android": 12, "backend.api": 6 } },
+    "bad-parallel":         { "events": 24, "errors": [], "sources": { "mobile.android": 15, "backend.api": 9 } },
+    "bad-malformed-line":   { "events": 15, "errors": [ { "line": 7, "byte_offset": 2858, "kind": "invalid_json" } ] },
+    "unsupported-version":  { "events": 0,  "errors": [ { "line": 1, "byte_offset": 0, "kind": "unsupported_version", "found": 2 } ] }
+  }
+}

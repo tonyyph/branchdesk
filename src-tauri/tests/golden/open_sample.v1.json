@@ -1,0 +1,329 @@
+{
+  "dto_version": 1,
+  "event_schema_version": 1,
+  "fixture_version": "1.0.0",
+  "runs": [
+    {
+      "app_build": "demo 1.4.0 (140)",
+      "commit": "synthetic-good",
+      "description": "Merge reconciles the optimistic row by client_ref. One Demo Coffee row.",
+      "device": "Pixel 8 emulator (synthetic)",
+      "errors": [],
+      "errors_omitted": 0,
+      "event_count": 16,
+      "file": "runs/good.jsonl",
+      "first_ingest_time": "2026-12-08T09:12:03.100Z",
+      "gap_count": 0,
+      "label": "Good",
+      "last_ingest_time": "2026-12-08T09:12:06.479Z",
+      "lines_read": 16,
+      "operations": [
+        {
+          "event_count": 7,
+          "instance_count": 1,
+          "name": "create_payment"
+        },
+        {
+          "event_count": 1,
+          "instance_count": 0,
+          "name": "app_lifecycle"
+        },
+        {
+          "event_count": 8,
+          "instance_count": 1,
+          "name": "refresh_transactions"
+        }
+      ],
+      "role": "baseline",
+      "run_id": "good",
+      "sources": [
+        {
+          "event_count": 6,
+          "id": "backend.api",
+          "kind": "backend"
+        },
+        {
+          "event_count": 10,
+          "id": "mobile.android",
+          "kind": "mobile"
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "app_build": "demo 1.4.1 (141)",
+      "commit": "synthetic-bad",
+      "description": "Merge keeps the optimistic row next to the posted one. Two Demo Coffee rows.",
+      "device": "Pixel 8 emulator (synthetic)",
+      "errors": [],
+      "errors_omitted": 0,
+      "event_count": 16,
+      "file": "runs/bad.jsonl",
+      "first_ingest_time": "2026-12-08T09:20:41.730Z",
+      "gap_count": 0,
+      "label": "Bad",
+      "last_ingest_time": "2026-12-08T09:20:46.053Z",
+      "lines_read": 16,
+      "operations": [
+        {
+          "event_count": 7,
+          "instance_count": 1,
+          "name": "create_payment"
+        },
+        {
+          "event_count": 1,
+          "instance_count": 0,
+          "name": "app_lifecycle"
+        },
+        {
+          "event_count": 8,
+          "instance_count": 1,
+          "name": "refresh_transactions"
+        }
+      ],
+      "role": "candidate",
+      "run_id": "bad",
+      "sources": [
+        {
+          "event_count": 6,
+          "id": "backend.api",
+          "kind": "backend"
+        },
+        {
+          "event_count": 10,
+          "id": "mobile.android",
+          "kind": "mobile"
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "app_build": "demo 1.4.1 (141)",
+      "commit": "synthetic-bad",
+      "description": "Same bug, but the cache.merge event was lost; a capture.gap marker sits in its place.",
+      "device": "Pixel 8 emulator (synthetic)",
+      "errors": [],
+      "errors_omitted": 0,
+      "event_count": 16,
+      "file": "runs/bad-missing-snapshot.jsonl",
+      "first_ingest_time": "2026-12-08T09:31:10.000Z",
+      "gap_count": 1,
+      "label": "Bad · missing snapshot",
+      "last_ingest_time": "2026-12-08T09:31:13.001Z",
+      "lines_read": 16,
+      "operations": [
+        {
+          "event_count": 7,
+          "instance_count": 1,
+          "name": "create_payment"
+        },
+        {
+          "event_count": 1,
+          "instance_count": 0,
+          "name": "app_lifecycle"
+        },
+        {
+          "event_count": 8,
+          "instance_count": 1,
+          "name": "refresh_transactions"
+        }
+      ],
+      "role": "variant",
+      "run_id": "bad-missing-snapshot",
+      "sources": [
+        {
+          "event_count": 6,
+          "id": "backend.api",
+          "kind": "backend"
+        },
+        {
+          "event_count": 10,
+          "id": "mobile.android",
+          "kind": "mobile"
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "app_build": "demo 1.4.0 (140)",
+      "commit": "synthetic-good",
+      "description": "First request times out and is retried under the same operation_id with a new request_id.",
+      "device": "Pixel 8 emulator (synthetic)",
+      "errors": [],
+      "errors_omitted": 0,
+      "event_count": 18,
+      "file": "runs/good-retry.jsonl",
+      "first_ingest_time": "2026-12-08T09:40:00.500Z",
+      "gap_count": 0,
+      "label": "Good · retry",
+      "last_ingest_time": "2026-12-08T09:40:08.942Z",
+      "lines_read": 18,
+      "operations": [
+        {
+          "event_count": 7,
+          "instance_count": 1,
+          "name": "create_payment"
+        },
+        {
+          "event_count": 1,
+          "instance_count": 0,
+          "name": "app_lifecycle"
+        },
+        {
+          "event_count": 10,
+          "instance_count": 1,
+          "name": "refresh_transactions"
+        }
+      ],
+      "role": "variant",
+      "run_id": "good-retry",
+      "sources": [
+        {
+          "event_count": 6,
+          "id": "backend.api",
+          "kind": "backend"
+        },
+        {
+          "event_count": 12,
+          "id": "mobile.android",
+          "kind": "mobile"
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "app_build": "demo 1.4.1 (141)",
+      "commit": "synthetic-bad",
+      "description": "Foreground refresh and pull-to-refresh overlap: two refresh_transactions operations in flight.",
+      "device": "Pixel 8 emulator (synthetic)",
+      "errors": [],
+      "errors_omitted": 0,
+      "event_count": 24,
+      "file": "runs/bad-parallel.jsonl",
+      "first_ingest_time": "2026-12-08T09:52:18.250Z",
+      "gap_count": 0,
+      "label": "Bad · parallel refresh",
+      "last_ingest_time": "2026-12-08T09:52:22.021Z",
+      "lines_read": 24,
+      "operations": [
+        {
+          "event_count": 7,
+          "instance_count": 1,
+          "name": "create_payment"
+        },
+        {
+          "event_count": 1,
+          "instance_count": 0,
+          "name": "app_lifecycle"
+        },
+        {
+          "event_count": 16,
+          "instance_count": 2,
+          "name": "refresh_transactions"
+        }
+      ],
+      "role": "variant",
+      "run_id": "bad-parallel",
+      "sources": [
+        {
+          "event_count": 9,
+          "id": "backend.api",
+          "kind": "backend"
+        },
+        {
+          "event_count": 15,
+          "id": "mobile.android",
+          "kind": "mobile"
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "app_build": "demo 1.4.1 (141)",
+      "commit": "synthetic-bad",
+      "description": "Copy of bad with line 7 cut mid-object, as after a crash during write.",
+      "device": "Pixel 8 emulator (synthetic)",
+      "errors": [
+        {
+          "byte_offset": 2858,
+          "column": 57,
+          "kind": "invalid_json",
+          "line": 7,
+          "message": "EOF while parsing a string"
+        }
+      ],
+      "errors_omitted": 0,
+      "event_count": 15,
+      "file": "runs/bad-malformed-line.jsonl",
+      "first_ingest_time": "2026-12-08T09:20:41.730Z",
+      "gap_count": 0,
+      "label": "Bad · malformed line",
+      "last_ingest_time": "2026-12-08T09:20:46.053Z",
+      "lines_read": 16,
+      "operations": [
+        {
+          "event_count": 6,
+          "instance_count": 1,
+          "name": "create_payment"
+        },
+        {
+          "event_count": 1,
+          "instance_count": 0,
+          "name": "app_lifecycle"
+        },
+        {
+          "event_count": 8,
+          "instance_count": 1,
+          "name": "refresh_transactions"
+        }
+      ],
+      "role": "variant",
+      "run_id": "bad-malformed-line",
+      "sources": [
+        {
+          "event_count": 6,
+          "id": "backend.api",
+          "kind": "backend"
+        },
+        {
+          "event_count": 9,
+          "id": "mobile.android",
+          "kind": "mobile"
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "app_build": "n/a",
+      "commit": "n/a",
+      "description": "One event declaring schema_version 2. Must be rejected, not guessed.",
+      "device": "n/a",
+      "errors": [
+        {
+          "byte_offset": 0,
+          "column": null,
+          "kind": "unsupported_version",
+          "line": 1,
+          "message": "schema_version 2 is not supported (supported: 1)"
+        }
+      ],
+      "errors_omitted": 0,
+      "event_count": 0,
+      "file": "runs/unsupported-version.jsonl",
+      "first_ingest_time": null,
+      "gap_count": 0,
+      "label": "Unsupported version",
+      "last_ingest_time": null,
+      "lines_read": 1,
+      "operations": [],
+      "role": "variant",
+      "run_id": "unsupported-version",
+      "sources": [],
+      "truncated": false
+    }
+  ],
+  "sample_id": "foreground-duplicate-tx",
+  "summary": "After a payment, the app is backgrounded and brought back. Both runs receive exactly one transaction from the backend. In the bad run the cache merge keeps the optimistic row and the list shows the payment twice.",
+  "synthetic": true,
+  "title": "Duplicate transaction after foreground"
+}

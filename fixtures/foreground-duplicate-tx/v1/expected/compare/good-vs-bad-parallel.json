@@ -1,0 +1,22 @@
+{
+  "expected_version": 1,
+  "baseline": "good",
+  "candidate": "bad-parallel",
+  "verdict": "difference",
+  "first_difference": {
+    "kind": "observed",
+    "operation": "refresh_transactions",
+    "step": "cache.merge",
+    "confidence": "ambiguous",
+    "candidate_operations": ["op_2c8f4b10", "op_b5e09d73"],
+    "evidence": {
+      "baseline":  { "after_count": 2, "entries_with_client_ref_cr_55": 1 },
+      "candidate": { "after_count": 3, "entries_with_client_ref_cr_55": 2 }
+    },
+    "reason": "Baseline has one refresh_transactions operation, candidate has two overlapping ones. Either candidate operation could pair with the baseline; both cache.merge snapshots show the duplicate, so the difference is real but the pairing is ambiguous and must be reported as such."
+  },
+  "must_not": [
+    "pair the baseline operation with a candidate operation purely by file order or timestamp without flagging ambiguity",
+    "assume causal order between mobile.android and backend.api events from ingest order"
+  ]
+}

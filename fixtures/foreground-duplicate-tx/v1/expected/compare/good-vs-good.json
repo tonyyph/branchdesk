@@ -1,0 +1,8 @@
+{
+  "expected_version": 1,
+  "baseline": "good",
+  "candidate": "good",
+  "verdict": "no_difference",
+  "first_difference": null,
+  "note": "A run compared with itself, and with its inputs swapped, must align every event 1:1 with no difference."
+}

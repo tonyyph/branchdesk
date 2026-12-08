@@ -1,0 +1,32 @@
+{
+  "manifest_version": 1,
+  "sample_id": "foreground-duplicate-tx",
+  "fixture_version": "1.0.0",
+  "event_schema_version": 1,
+  "title": "Duplicate transaction after foreground",
+  "summary": "After a payment, the app is backgrounded and brought back. Both runs receive exactly one transaction from the backend. In the bad run the cache merge keeps the optimistic row and the list shows the payment twice.",
+  "synthetic": true,
+  "runs": [
+    { "run_id": "good", "label": "Good", "role": "baseline", "file": "runs/good.jsonl",
+      "device": "Pixel 8 emulator (synthetic)", "app_build": "demo 1.4.0 (140)", "commit": "synthetic-good",
+      "description": "Merge reconciles the optimistic row by client_ref. One Demo Coffee row." },
+    { "run_id": "bad", "label": "Bad", "role": "candidate", "file": "runs/bad.jsonl",
+      "device": "Pixel 8 emulator (synthetic)", "app_build": "demo 1.4.1 (141)", "commit": "synthetic-bad",
+      "description": "Merge keeps the optimistic row next to the posted one. Two Demo Coffee rows." },
+    { "run_id": "bad-missing-snapshot", "label": "Bad · missing snapshot", "role": "variant", "file": "runs/bad-missing-snapshot.jsonl",
+      "device": "Pixel 8 emulator (synthetic)", "app_build": "demo 1.4.1 (141)", "commit": "synthetic-bad",
+      "description": "Same bug, but the cache.merge event was lost; a capture.gap marker sits in its place." },
+    { "run_id": "good-retry", "label": "Good · retry", "role": "variant", "file": "runs/good-retry.jsonl",
+      "device": "Pixel 8 emulator (synthetic)", "app_build": "demo 1.4.0 (140)", "commit": "synthetic-good",
+      "description": "First request times out and is retried under the same operation_id with a new request_id." },
+    { "run_id": "bad-parallel", "label": "Bad · parallel refresh", "role": "variant", "file": "runs/bad-parallel.jsonl",
+      "device": "Pixel 8 emulator (synthetic)", "app_build": "demo 1.4.1 (141)", "commit": "synthetic-bad",
+      "description": "Foreground refresh and pull-to-refresh overlap: two refresh_transactions operations in flight." },
+    { "run_id": "bad-malformed-line", "label": "Bad · malformed line", "role": "variant", "file": "runs/bad-malformed-line.jsonl",
+      "device": "Pixel 8 emulator (synthetic)", "app_build": "demo 1.4.1 (141)", "commit": "synthetic-bad",
+      "description": "Copy of bad with line 7 cut mid-object, as after a crash during write." },
+    { "run_id": "unsupported-version", "label": "Unsupported version", "role": "variant", "file": "runs/unsupported-version.jsonl",
+      "device": "n/a", "app_build": "n/a", "commit": "n/a",
+      "description": "One event declaring schema_version 2. Must be rejected, not guessed." }
+  ]
+}

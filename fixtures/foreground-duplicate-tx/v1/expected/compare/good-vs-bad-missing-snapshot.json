@@ -1,0 +1,14 @@
+{
+  "expected_version": 1,
+  "baseline": "good",
+  "candidate": "bad-missing-snapshot",
+  "verdict": "difference",
+  "first_difference": {
+    "kind": "bounded",
+    "operation": "refresh_transactions",
+    "last_equal": { "step": "http.response", "source": "mobile.android" },
+    "first_observed_difference": { "step": "render.list", "source": "mobile.android", "baseline": { "row_count": 2 }, "candidate": { "row_count": 3 } },
+    "reason": "cache.merge is missing in the candidate and a capture.gap marker (quality.gap.reason = source_overrun) sits between the two; the difference happened somewhere in this interval and must not be pinned to render.list."
+  },
+  "missing_in_candidate": [ { "operation": "refresh_transactions", "step": "cache.merge" } ]
+}

@@ -1,0 +1,15 @@
+{
+  "expected_version": 1,
+  "baseline": "good",
+  "candidate": "good-retry",
+  "verdict": "no_business_difference",
+  "first_difference": null,
+  "candidate_only": [
+    { "operation": "refresh_transactions", "step": "http.request", "attempt": 1, "note": "timed-out attempt, same operation_id as the retry" },
+    { "operation": "refresh_transactions", "step": "http.error",   "attempt": 1, "payload": { "error": "timeout" } }
+  ],
+  "aligned": [
+    { "operation": "refresh_transactions", "step": "http.request", "baseline_attempt": 1, "candidate_attempt": 2 }
+  ],
+  "note": "Retry attempts are extra events, not a business difference. cache.merge and render.list match."
+}
