@@ -32,7 +32,14 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             app.manage(commands::workspace::StoreState::open(&data_dir));
-            app.manage(commands::capture::CaptureHost::new(&data_dir)?);
+            let capture_host = commands::capture::CaptureHost::new(&data_dir)?;
+            // fields the workspace asked to hide apply from the first capture on
+            let store_state = app.state::<commands::workspace::StoreState>();
+            if let Ok(fields) = store_state.with(commands::backend::redact_fields) {
+                capture_host.supervisor.set_redact_fields(fields);
+            }
+            app.manage(capture_host);
+            app.manage(commands::http::HttpHost::keychain());
             // keep the window above others so smoke screenshots show the app
             if commands::SMOKE.load(Ordering::Relaxed) {
                 if let Some(w) = app.get_webview_window("main") {
@@ -58,6 +65,7 @@ pub fn run() {
             commands::smoke_phase,
             commands::smoke_repo,
             commands::smoke_fake_adb,
+            commands::smoke_log,
             commands::smoke_close,
             commands::window_close_ready,
             commands::workspace::workspace_open,
@@ -89,6 +97,26 @@ pub fn run() {
             commands::android::android_choose_adb,
             commands::android::android_forget_adb,
             commands::android::android_apps,
+            commands::backend::redact_fields_get,
+            commands::backend::redact_fields_set,
+            commands::backend::backend_sources,
+            commands::backend::backend_choose_file,
+            commands::backend::backend_choose_service,
+            commands::backend::backend_choose_cwd,
+            commands::backend::backend_update_source,
+            commands::backend::backend_delete_source,
+            commands::backend::smoke_backend_source,
+            commands::backend::smoke_backend_url,
+            commands::backend::correlate_request,
+            commands::backend::pin_manual_link,
+            commands::http::http_workspace,
+            commands::http::http_save_request,
+            commands::http::http_delete_request,
+            commands::http::http_save_env,
+            commands::http::http_send,
+            commands::http::http_cancel,
+            commands::http::http_history,
+            commands::http::smoke_keychain_cleanup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Branchdesk")

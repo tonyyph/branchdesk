@@ -42,8 +42,24 @@ pub fn redact(value: &mut Value) -> usize {
             n
         }
         Value::Array(items) => items.iter_mut().map(redact).sum(),
+        // a credential under any key name: `"auth": "Bearer eyJ…"`
+        Value::String(text) if is_credential(text) => {
+            *text = REDACTED.to_owned();
+            1
+        }
         _ => 0,
     }
+}
+
+/// `Bearer …`, `Basic …`, `Token …`, `Digest …` with a value after it.
+pub fn is_credential(text: &str) -> bool {
+    let t = text.trim_start();
+    ["bearer ", "basic ", "token ", "digest "].iter().any(|p| {
+        // `get` instead of slicing: the text may start with multi-byte characters
+        t.len() > p.len() + 3
+            && t.get(..p.len()).is_some_and(|h| h.eq_ignore_ascii_case(p))
+            && t.get(p.len()..).is_some_and(|rest| !rest.trim().is_empty())
+    })
 }
 
 /// Keys whose assigned value is hidden in free text (diffs, logs).
@@ -258,5 +274,25 @@ mod tests {
         ] {
             assert!(!is_secret_key(k), "{k}");
         }
+    }
+
+    /// Regression (stage 09): a backend log line `{"auth": "Bearer <token>"}`
+    /// kept the token because `auth` is not a secret key name.
+    #[test]
+    fn credentials_are_hidden_under_any_key() {
+        let mut v = json!({"auth": "Bearer tok-1", "hdr": ["basic dXNlcjpwYXNz"], "note": "Bearer", "msg": "the bearer of bad news"});
+        assert_eq!(redact(&mut v), 2);
+        assert_eq!(
+            v,
+            json!({"auth": "[REDACTED]", "hdr": ["[REDACTED]"], "note": "Bearer", "msg": "the bearer of bad news"})
+        );
+        // regression: found by the native smoke on a repo path `kho thử nghiệm`
+        // (slicing at byte 7 fell inside `ử`)
+        for text in ["kho thử nghiệm", "ửửửửửửửửửửử", "日本語のテキスト"]
+        {
+            let mut v = json!({ "path": text });
+            assert_eq!(redact(&mut v), 0);
+        }
+        assert!(is_credential("Bearer ✓✓✓"));
     }
 }

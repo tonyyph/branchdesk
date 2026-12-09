@@ -31,6 +31,7 @@ import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
+import { HttpView } from "./features/http/HttpView";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
 import { parseSession } from "./features/session/session";
@@ -340,10 +341,15 @@ export default function App() {
   const storeMessage = store.status === "unavailable" ? store.message : null;
 
   let main;
-  if (view === "live" && inv && store.status === "ready") {
+  if (view === "http" && store.status === "ready") {
+    main = (
+      <HttpView key={store.workspace.id} workspaceId={store.workspace.id} investigation={inv} onPinned={onPinned} onNoteSaved={onNoteSaved} />
+    );
+  } else if (view === "live" && inv && store.status === "ready") {
     main = (
       <LiveView
         key={inv.investigation.id}
+        workspaceId={store.workspace.id}
         investigation={inv}
         onPinned={onPinned}
         onNoteSaved={onNoteSaved}

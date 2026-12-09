@@ -546,7 +546,10 @@ fn upgrades_v3_to_v4_and_keeps_settings() {
         assert!(c.prepare("SELECT * FROM app_setting").is_err());
     }
     let mut s = Store::open_with(&dir.db(), det()).unwrap();
-    assert_eq!(migrations::user_version(s.conn()).unwrap(), 4);
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
     assert_eq!(
         s.git_snapshot("gs_1").unwrap().head_oid.as_deref(),
         Some("abc")
@@ -561,4 +564,154 @@ fn upgrades_v3_to_v4_and_keeps_settings() {
     s.set_setting("adb_path", None).unwrap();
     assert_eq!(s.setting("adb_path").unwrap(), None);
     assert!(s.set_setting("k", Some(&"x".repeat(5000))).is_err());
+}
+
+#[test]
+fn upgrades_v4_to_v5_and_stores_requests_sources_and_sends() {
+    use crate::storage::backend::{Header, HttpRequestDraft, NewExchange};
+    let dir = TempDir::new("v5");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 4).unwrap(), 4);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_v4', 'Local workspace', NULL, 1, 1);
+             INSERT INTO investigation VALUES ('inv_v4', 'ws_v4', 'Before v5', NULL, 1, 1, 1);
+             INSERT INTO app_setting VALUES ('adb_path', '/x/adb', 1);",
+        )
+        .unwrap();
+        assert!(c.prepare("SELECT * FROM http_request").is_err());
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(migrations::user_version(s.conn()).unwrap(), 5);
+    assert_eq!(s.setting("adb_path").unwrap().as_deref(), Some("/x/adb"));
+
+    // backend sources
+    let f = s
+        .add_backend_source("ws_v4", "file", "api log", "/tmp/api.jsonl", &[], None)
+        .unwrap();
+    let svc = s
+        .add_backend_source(
+            "ws_v4",
+            "service",
+            "api",
+            "/usr/bin/env",
+            &["node".into(), "server.js".into()],
+            Some("/tmp"),
+        )
+        .unwrap();
+    assert_eq!(svc.args, ["node", "server.js"]);
+    let svc = s
+        .update_backend_source(&svc.id, "api (dev)", &["node".into()], None)
+        .unwrap();
+    assert_eq!(
+        (svc.name.as_str(), svc.path.as_str(), svc.cwd),
+        ("api (dev)", "/usr/bin/env", None)
+    );
+    assert_eq!(s.backend_sources("ws_v4").unwrap().len(), 2);
+    assert!(
+        s.add_backend_source("ws_v4", "shell", "x", "/bin/sh", &[], None)
+            .is_err()
+    );
+    assert!(
+        s.add_backend_source("ws_v4", "service", "x", "/bin/sh", &["a\0b".into()], None)
+            .is_err()
+    );
+    s.delete_backend_source(&f.id).unwrap();
+
+    // saved request + validation
+    let draft = HttpRequestDraft {
+        name: "Refresh".into(),
+        method: "POST".into(),
+        url: "{{base_url}}/transactions/refresh".into(),
+        headers: vec![Header {
+            name: "Authorization".into(),
+            value: "Bearer {{token}}".into(),
+        }],
+        body: "{}".into(),
+        timeout_ms: 5000,
+        request_id_header: "X-Request-Id".into(),
+    };
+    let r = s.save_http_request("ws_v4", None, &draft).unwrap();
+    let mut d2 = draft.clone();
+    d2.method = "PATCH".into();
+    assert_eq!(
+        s.save_http_request("ws_v4", Some(&r.id), &d2)
+            .unwrap()
+            .draft
+            .method,
+        "PATCH"
+    );
+    for bad in [
+        HttpRequestDraft {
+            method: "TRACE".into(),
+            ..draft.clone()
+        },
+        HttpRequestDraft {
+            timeout_ms: 0,
+            ..draft.clone()
+        },
+        HttpRequestDraft {
+            headers: vec![Header {
+                name: "X Bad".into(),
+                value: "v".into(),
+            }],
+            ..draft.clone()
+        },
+        HttpRequestDraft {
+            headers: vec![Header {
+                name: "X".into(),
+                value: "a\r\nb".into(),
+            }],
+            ..draft.clone()
+        },
+        HttpRequestDraft {
+            name: " ".into(),
+            ..draft.clone()
+        },
+    ] {
+        assert!(s.save_http_request("ws_v4", None, &bad).is_err(), "{bad:?}");
+    }
+
+    // variables: plain values stored, secrets by name only
+    let mut vars = std::collections::BTreeMap::new();
+    vars.insert("base_url".to_owned(), "http://127.0.0.1:8080".to_owned());
+    let env = s
+        .save_http_env("ws_v4", "local", &vars, &["token".into()])
+        .unwrap();
+    assert_eq!(env.secret_names, ["token"]);
+    assert_eq!(s.http_env("ws_v4", "staging").unwrap().vars.len(), 0);
+    assert!(s.save_http_env("ws_v4", "prod", &vars, &[]).is_err());
+    assert!(
+        s.save_http_env("ws_v4", "local", &vars, &["base_url".into()])
+            .is_err()
+    );
+    assert!(
+        s.save_http_env("ws_v4", "local", &vars, &["bad name".into()])
+            .is_err()
+    );
+
+    // history: redacted again on write; survives the request's deletion
+    let x = s
+        .add_exchange(
+            "ws_v4",
+            NewExchange {
+                investigation_id: Some("inv_v4".into()),
+                request_id: Some(r.id.clone()),
+                env: "local".into(),
+                correlation_id: "bd-1".into(),
+                method: "POST".into(),
+                url: "http://127.0.0.1:8080/transactions/refresh".into(),
+                status: Some(200),
+                outcome: "response",
+                sent_at: 5,
+                duration_ms: 12,
+                data: json!({"request": {"headers": [{"name": "x", "value": "y"}], "body": {"password": "hunter2"}}}),
+            },
+        )
+        .unwrap();
+    assert!(!x.data.to_string().contains("hunter2"));
+    assert_eq!(s.exchanges_for_request(&r.id, 10).unwrap().len(), 1);
+    s.delete_http_request(&r.id).unwrap();
+    let kept = s.exchanges_by_correlation("inv_v4", "bd-1").unwrap();
+    assert_eq!((kept.len(), kept[0].request_id.clone()), (1, None));
 }

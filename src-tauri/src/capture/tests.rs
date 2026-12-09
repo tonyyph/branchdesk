@@ -813,3 +813,208 @@ fn backpressure_drops_are_counted_and_shown_as_a_gap() {
             .any(|i| i.kind == ItemKind::Gap && i.text.contains("dropped"))
     );
 }
+
+// ---- stage 09: file tail, service, configured fields --------------------------------
+
+use super::source::{ServiceSpec, TailSpec};
+
+fn tail_spec(path: &Path, from_start: bool) -> SourceSpec {
+    SourceSpec::Tail(TailSpec {
+        name: "api.jsonl".into(),
+        path: path.to_owned(),
+        from_start,
+        poll: Duration::from_millis(30),
+    })
+}
+
+fn texts(s: &Supervisor, id: &str) -> Vec<String> {
+    all_items(s, id).into_iter().map(|i| i.text).collect()
+}
+
+fn append(path: &Path, bytes: &[u8]) {
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    f.write_all(bytes).unwrap();
+    f.flush().unwrap();
+}
+
+#[test]
+fn tail_waits_for_unfinished_lines_and_says_truncate_and_rotate() {
+    let dir = tmpdir("tail");
+    let log = dir.join("api.jsonl");
+    append(&log, b"{\"old\":1}\n");
+    let s = sup();
+    let id = s.start(req("inv", tail_spec(&log, false))).unwrap().id;
+    wait_until(&s, &id, 5, "following", |i| i.last_seq >= 2);
+    assert!(
+        texts(&s, &id)
+            .iter()
+            .any(|t| t == "Following api.jsonl from its end (10 bytes already there are skipped)")
+    );
+
+    // a line written in two pieces is shown once, complete
+    append(&log, br#"{"request_id":"req_1","msg":"GET /tx","pass"#);
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(
+        !texts(&s, &id).iter().any(|t| t.contains("req_1")),
+        "unfinished line not shown yet"
+    );
+    append(&log, b"word\":\"x\"}\n{\"request_id\":\"req_2\"}\n");
+    let i = wait_until(&s, &id, 5, "two lines", |i| i.counters.accepted == 2);
+    assert_eq!((i.counters.partial, i.counters.dropped), (0, 0));
+    let items = all_items(&s, &id);
+    let first = items
+        .iter()
+        .find(|i| i.request_id.as_deref() == Some("req_1"))
+        .unwrap();
+    assert!(
+        first.text.contains("\"password\":\"[REDACTED]\""),
+        "{}",
+        first.text
+    );
+    assert!(
+        !texts(&s, &id).iter().any(|t| t.contains("old")),
+        "existing content skipped"
+    );
+
+    // truncate (copytruncate-style), then new lines
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&log)
+        .unwrap()
+        .set_len(0)
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    append(&log, b"{\"request_id\":\"req_3\"}\n");
+    wait_until(&s, &id, 5, "after truncate", |i| i.counters.accepted == 3);
+    assert!(
+        all_items(&s, &id)
+            .iter()
+            .any(|i| i.kind == ItemKind::Gap && i.text.starts_with("api.jsonl was truncated"))
+    );
+
+    // rotate: rename, the writer finishes the old file, a new file appears
+    std::fs::rename(&log, dir.join("api.jsonl.1")).unwrap();
+    append(&dir.join("api.jsonl.1"), b"{\"request_id\":\"req_4\"}\n");
+    std::thread::sleep(Duration::from_millis(100));
+    append(&log, b"{\"request_id\":\"req_5\"}\n");
+    wait_until(&s, &id, 5, "after rotate", |i| i.counters.accepted == 5);
+    let items = all_items(&s, &id);
+    let ids: Vec<&str> = items
+        .iter()
+        .filter_map(|i| i.request_id.as_deref())
+        .collect();
+    assert_eq!(
+        ids,
+        ["req_1", "req_2", "req_3", "req_4", "req_5"],
+        "in order, none lost or repeated"
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| i.text == "api.jsonl was rotated; reading the new file from the start")
+    );
+    let info = s.block_on(s.stop(&id)).unwrap();
+    assert_eq!((info.source_kind.as_str(), info.generation), ("file", 1));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn tail_waits_for_a_missing_file_and_reads_it_from_the_start() {
+    let dir = tmpdir("tail-missing");
+    let log = dir.join("later.jsonl");
+    let s = sup();
+    let id = s.start(req("inv", tail_spec(&log, false))).unwrap().id;
+    wait_until(&s, &id, 5, "waiting", |i| i.last_seq >= 1);
+    append(&log, b"{\"n\":1}\n{\"n\":2}\n");
+    wait_until(&s, &id, 5, "lines", |i| i.counters.accepted == 2);
+    let t = texts(&s, &id);
+    assert_eq!(t[0], "Source started (generation 1)");
+    assert_eq!(t[1], "api.jsonl does not exist yet; waiting for it");
+    assert_eq!(t[2], "api.jsonl appeared; reading it from the start");
+    s.block_on(s.stop(&id)).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_service_runs_in_its_folder_shows_stderr_and_is_not_restarted() {
+    let dir = tmpdir("svc");
+    let spec = SourceSpec::Service(ServiceSpec {
+        name: "api".into(),
+        executable: "/bin/sh".into(),
+        args: vec![
+            "-c".into(),
+            r#"echo "cwd=$(pwd -P)"; echo '{"request_id":"req_9","token":"abc"}'; echo 'warn: retry password=hunter2' >&2; exit 3"#.into(),
+        ],
+        cwd: Some(dir.clone()),
+    });
+    let s = sup();
+    let id = s.start(req("inv", spec)).unwrap().id;
+    let info = wait_until(&s, &id, 10, "exit", |i| i.state.is_final());
+    assert_eq!(
+        info.state,
+        CaptureState::Stopped {
+            reason: "the service exited (exit code 3)".into()
+        }
+    );
+    assert_eq!((info.generation, info.source_kind.as_str()), (1, "service"));
+    let items = all_items(&s, &id);
+    let real = std::fs::canonicalize(&dir).unwrap();
+    assert!(
+        items
+            .iter()
+            .any(|i| i.text == format!("cwd={}", real.display())),
+        "{items:?}"
+    );
+    let err = items
+        .iter()
+        .find(|i| i.stream.as_deref() == Some("stderr"))
+        .unwrap();
+    assert_eq!(err.text, "warn: retry password=[REDACTED]");
+    let json = items
+        .iter()
+        .find(|i| i.request_id.as_deref() == Some("req_9"))
+        .unwrap();
+    assert!(json.text.contains("\"token\":\"[REDACTED]\"") && json.stream.is_none());
+    assert!(
+        items
+            .iter()
+            .any(|i| i.kind == ItemKind::Gap && i.text.contains("does not run it again"))
+    );
+
+    // a folder that does not exist: refused, not run
+    let spec = SourceSpec::Service(ServiceSpec {
+        name: "api".into(),
+        executable: "/bin/echo".into(),
+        args: vec!["hi".into()],
+        cwd: Some(dir.join("nope")),
+    });
+    let id = s.start(req("inv", spec)).unwrap().id;
+    let info = wait_until(&s, &id, 5, "failed", |i| i.state.is_final());
+    assert!(
+        matches!(&info.state, CaptureState::Failed { message } if message.contains("does not exist")),
+        "{info:?}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn configured_fields_are_hidden_in_new_captures() {
+    let s = sup();
+    s.set_redact_fields(vec![" SSN ".into(), "".into(), "card_number".into()]);
+    let id = s
+        .start(req("inv", sh(r#"echo '{"user":{"ssn":"123-45","name":"ann"},"card_number":"4111"}'; echo 'plain ssn=123-45 ok'; sleep 5"#)))
+        .unwrap()
+        .id;
+    wait_until(&s, &id, 5, "lines", |i| i.counters.accepted == 2);
+    let t = texts(&s, &id).join("\n");
+    assert!(!t.contains("123-45") && !t.contains("4111"), "{t}");
+    assert!(
+        t.contains("\"name\":\"ann\"") && t.contains("plain ssn=[REDACTED] ok"),
+        "{t}"
+    );
+    s.block_on(s.stop(&id)).unwrap();
+}

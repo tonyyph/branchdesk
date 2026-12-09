@@ -763,3 +763,135 @@ describe("Android capture", () => {
     expect(await screen.findByRole("heading", { name: "Notes" })).toBeTruthy();
   });
 });
+
+describe("Backend and HTTP", () => {
+  async function openLive() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Live");
+    await screen.findByRole("heading", { name: "Live capture" });
+  }
+
+  function chooseSource(value: string) {
+    fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value } });
+  }
+
+  it("gate: a mobile request leads to its own backend line", async () => {
+    store.linesPerPoll = 6;
+    await openLive();
+    // backend: a log file chosen with the (native) picker
+    chooseSource("backend");
+    click("Add log file…");
+    expect(await screen.findByText("/Users/fixture/api/logs/api.jsonl")).toBeTruthy();
+    click("Start capture");
+    expect(await screen.findByText(/api\.jsonl, generation 1/)).toBeTruthy();
+    const log = screen.getByRole("log", { name: "Captured lines" });
+    await waitFor(() => expect(Number(log.getAttribute("data-lines"))).toBeGreaterThanOrEqual(6));
+
+    // mobile: a second capture while the backend one runs
+    click("New capture");
+    chooseSource("android");
+    fireEvent.click(await screen.findByLabelText(/Pixel_B \(emulator-5556\)/));
+    click("Start capture");
+    expect(await screen.findByText(/Pixel_B \(emulator-5556\) · all processes, generation 1/)).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Other captures of this investigation" }).textContent).toContain("api.jsonl (capturing)");
+    await waitFor(() => expect(Number(log.getAttribute("data-lines"))).toBeGreaterThanOrEqual(6));
+    click("Pause view");
+    fireEvent.click(within(log).getByText(/#3$/));
+    click("Find in all sources");
+    const panel = await screen.findByRole("region", { name: "Request req_3 in all sources" });
+    const mobile = within(panel).getByRole("region", { name: "Mobile: Pixel_B (emulator-5556) · all processes" });
+    const backend = within(panel).getByRole("region", { name: "Backend: api.jsonl" });
+    expect(within(mobile).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(backend).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(backend).getByText(/"request_id":"req_1"/).textContent).toContain("#3");
+    expect(within(panel).queryByText(/That is a guess/)).toBeNull();
+  });
+
+  it("only offers a hand-made link when the backend line has no shared id", async () => {
+    store.linesPerPoll = 4;
+    await openLive();
+    chooseSource("backend");
+    click("Add log file…");
+    await screen.findByText("/Users/fixture/api/logs/api.jsonl");
+    click("Start capture");
+    await screen.findByText(/api\.jsonl, generation 1/);
+    const log = screen.getByRole("log", { name: "Captured lines" });
+    await waitFor(() => expect(Number(log.getAttribute("data-lines"))).toBeGreaterThanOrEqual(4));
+    // the backend logged without ids
+    const back = store.captures[0];
+    if (!back) throw new Error("no backend capture");
+    back.items = back.items.map((i) => {
+      const copy = { ...i, text: `backend line ${i.seq} without id` };
+      delete copy.request_id;
+      return copy;
+    });
+    click("New capture");
+    chooseSource("android");
+    fireEvent.click(await screen.findByLabelText(/Pixel_B \(emulator-5556\)/));
+    click("Start capture");
+    await screen.findByText(/Pixel_B \(emulator-5556\) · all processes, generation 1/);
+    await waitFor(() => expect(Number(log.getAttribute("data-lines"))).toBeGreaterThanOrEqual(3));
+    click("Pause view");
+    fireEvent.click(within(log).getByText(/#2$/));
+    click("Find in all sources");
+    const panel = await screen.findByRole("region", { name: "Request req_2 in all sources" });
+    expect(within(panel).getByText(/No backend line carries req_2\. .* That is a guess, not a match/)).toBeTruthy();
+    const [linkBtn] = within(panel).getAllByRole("button", { name: "Link by hand" });
+    if (!linkBtn) throw new Error("no link button");
+    fireEvent.click(linkBtn);
+    expect(await within(panel).findByText(/^Pinned: Linked by hand: .*no shared id/)).toBeTruthy();
+    expect(store.evidence.some((e) => e.kind === "manual_link")).toBe(true);
+  });
+
+  it("sends a saved request once, asks before sending a POST again, keeps secrets out of view", async () => {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("HTTP");
+    await screen.findByRole("heading", { name: "HTTP requests" });
+    // variables: the secret only says it is set
+    const vars = screen.getByRole("complementary", { name: "Variables for local" });
+    expect((within(vars).getByLabelText("Variable 2 secret value") as HTMLInputElement).placeholder).toBe("stored in Keychain");
+    expect((within(vars).getByLabelText("Variable 2 secret value") as HTMLInputElement).value).toBe("");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Method" }), { target: { value: "POST" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "URL" }), { target: { value: "{{base_url}}/tx/refresh" } });
+    click("Add header");
+    fireEvent.change(screen.getByLabelText("Header 1 name"), { target: { value: "Authorization" } });
+    fireEvent.change(screen.getByLabelText("Header 1 value"), { target: { value: "Bearer {{token}}" } });
+    click("Send");
+    const result = await screen.findByRole("region", { name: "Response" });
+    expect(within(result).getByText("200 in 12 ms")).toBeTruthy();
+    expect(within(result).getByText(/"access_token": "\[REDACTED\]"/)).toBeTruthy();
+    expect(store.exchanges).toHaveLength(1);
+
+    click("Send");
+    expect(await screen.findByText(/This POST was sent before\. Sending it again may repeat its effect/)).toBeTruthy();
+    expect(store.exchanges).toHaveLength(1);
+    click("Don’t send");
+    click("Send");
+    await screen.findByText(/This POST was sent before/);
+    click("Send again anyway");
+    await waitFor(() => expect(store.exchanges).toHaveLength(2));
+    const history = await screen.findByRole("region", { name: "Sent before" });
+    expect(within(history).getAllByRole("listitem")).toHaveLength(2);
+    expect(store.exchanges[0]?.correlation_id).not.toBe(store.exchanges[1]?.correlation_id);
+
+    // a broken JSON answer is described, not hidden
+    store.httpStatus = 500;
+    click("Send");
+    await screen.findByText(/This POST was sent before/);
+    click("Send again anyway");
+    expect(await screen.findByText(/The response says JSON but is not valid JSON \(line 1, column 8: ends too early\)/)).toBeTruthy();
+
+    // hidden fields
+    fireEvent.change(screen.getByRole("textbox", { name: "Also hide these fields" }), { target: { value: "ssn, card_number" } });
+    click("Save hidden fields");
+    expect(await screen.findByText("Hidden fields saved (2).")).toBeTruthy();
+    expect(store.redactFields).toEqual(["ssn", "card_number"]);
+  });
+});

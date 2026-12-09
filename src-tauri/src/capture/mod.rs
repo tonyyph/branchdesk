@@ -125,6 +125,9 @@ pub struct LiveItem {
     /// Device log lines: what logcat said about the line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub log: Option<LogMeta>,
+    /// `stderr` for a service's error stream (stdout lines have none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -162,8 +165,62 @@ impl LiveItem {
             truncated: false,
             partial: false,
             log: None,
+            stream: None,
         }
     }
+}
+
+/// Hides configured fields in an item: JSON keys (any depth) and
+/// `field=value` / `field: value` in plain text.
+pub fn redact_fields(item: &mut LiveItem, fields: &[String]) {
+    if item.text.trim_start().starts_with('{') {
+        if let Ok(mut v) = serde_json::from_str::<Value>(&item.text) {
+            if hide_keys(&mut v, fields) {
+                item.text = v.to_string();
+            }
+            return;
+        }
+    }
+    let mut text = item.text.clone();
+    for f in fields {
+        for sep in ['=', ':'] {
+            let pat = format!("{f}{sep}");
+            let mut from = 0;
+            while let Some(pos) = text[from..].to_ascii_lowercase().find(&pat) {
+                let start = from + pos + pat.len();
+                let rest = &text[start..];
+                let end = rest.find([' ', ',', '&', ';', '"']).unwrap_or(rest.len());
+                text = format!("{}[REDACTED]{}", &text[..start], &rest[end..]);
+                from = start + "[REDACTED]".len();
+            }
+        }
+    }
+    item.text = text;
+}
+
+fn hide_keys(v: &mut Value, fields: &[String]) -> bool {
+    let mut changed = false;
+    match v {
+        Value::Object(map) => {
+            for (k, val) in map.iter_mut() {
+                if fields.iter().any(|f| f.eq_ignore_ascii_case(k)) {
+                    if val.as_str() != Some("[REDACTED]") && !val.is_null() {
+                        *val = Value::String("[REDACTED]".into());
+                        changed = true;
+                    }
+                } else {
+                    changed |= hide_keys(val, fields);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for i in items {
+                changed |= hide_keys(i, fields);
+            }
+        }
+        _ => {}
+    }
+    changed
 }
 
 pub fn now_ms() -> i64 {
@@ -192,8 +249,20 @@ pub fn to_item(raw: RawLine, generation: u32, at_ms: i64) -> LiveItem {
 /// is read as the line (so JSON messages get redacted and correlated).
 pub fn to_item_as(mut raw: RawLine, generation: u32, at_ms: i64, format: LineFormat) -> LiveItem {
     let mut log = None;
-    if format == LineFormat::Logcat {
+    if format != LineFormat::Plain {
         if let Some(rest) = raw.bytes.strip_prefix(source::MARKER) {
+            if let Some(line) = rest.strip_prefix(b"stderr ") {
+                let mut item = to_item_plain(
+                    RawLine {
+                        bytes: line.to_vec(),
+                        ..raw
+                    },
+                    generation,
+                    at_ms,
+                );
+                item.stream = Some("stderr".into());
+                return item;
+            }
             let text = String::from_utf8_lossy(rest).into_owned();
             let (kind, text) = text.split_once(' ').unwrap_or((text.as_str(), ""));
             let kind = if kind == "gap" {
@@ -205,7 +274,12 @@ pub fn to_item_as(mut raw: RawLine, generation: u32, at_ms: i64, format: LineFor
             item.at_ms = at_ms;
             return item;
         }
-        if let Some(l) = crate::sources::adb::parse_logcat(&raw.bytes) {
+        let parsed = if format == LineFormat::Logcat {
+            crate::sources::adb::parse_logcat(&raw.bytes)
+        } else {
+            None
+        };
+        if let Some(l) = parsed {
             log = Some(LogMeta {
                 device_ms: l.ms,
                 pid: l.pid,
@@ -300,6 +374,8 @@ pub struct CaptureInfo {
     pub owner: String,
     pub run_id: Option<String>,
     pub label: String,
+    /// `android`, `file`, `service`, `synthetic`, `process`.
+    pub source_kind: String,
     pub state: CaptureState,
     pub generation: u32,
     pub started_at_ms: i64,
@@ -326,6 +402,11 @@ pub struct Poll {
 
 struct Shared {
     format: LineFormat,
+    /// Field names the workspace asked to hide, on top of the built-in ones.
+    extra_redact: Arc<Vec<String>>,
+    /// Secret values Branchdesk knows (Keychain variables), shared by all
+    /// captures and updated while they run.
+    secret_values: Arc<Mutex<Vec<String>>>,
     state: CaptureState,
     generation: u32,
     ring: Ring,
@@ -341,6 +422,8 @@ impl Shared {
     fn new(limits: &Limits, recorder: Option<Recorder>) -> Self {
         Self {
             format: LineFormat::Plain,
+            extra_redact: Arc::new(Vec::new()),
+            secret_values: Arc::new(Mutex::new(Vec::new())),
             state: CaptureState::Starting,
             generation: 0,
             ring: Ring::new(limits.ring_items, limits.ring_bytes),
@@ -361,7 +444,19 @@ impl Shared {
                 self.counters.stale += 1;
                 continue;
             }
-            self.push(to_item_as(line, g, at, self.format));
+            let mut item = to_item_as(line, g, at, self.format);
+            if !self.extra_redact.is_empty() {
+                redact_fields(&mut item, &self.extra_redact);
+            }
+            {
+                let known = self.secret_values.lock().unwrap_or_else(|p| p.into_inner());
+                for v in known.iter() {
+                    if item.text.contains(v.as_str()) {
+                        item.text = item.text.replace(v.as_str(), "[REDACTED]");
+                    }
+                }
+            }
+            self.push(item);
         }
     }
 
@@ -404,6 +499,7 @@ struct Entry {
     owner: String,
     run_id: Option<String>,
     label: String,
+    source_kind: &'static str,
     started_at_ms: i64,
     shared: Arc<Mutex<Shared>>,
     ctl: mpsc::UnboundedSender<Control>,
@@ -422,6 +518,7 @@ impl Entry {
             owner: self.owner.clone(),
             run_id: self.run_id.clone(),
             label: self.label.clone(),
+            source_kind: self.source_kind.to_owned(),
             state: s.state.clone(),
             generation: s.generation,
             started_at_ms: self.started_at_ms,
@@ -485,6 +582,10 @@ pub struct StartRequest {
 
 pub struct Supervisor {
     rt: Option<tokio::runtime::Runtime>,
+    /// Configured fields to hide in new captures (see `set_redact_fields`).
+    redact_fields: Mutex<Arc<Vec<String>>>,
+    /// Known secret values, hidden in every capture (see `remember_secrets`).
+    secret_values: Arc<Mutex<Vec<String>>>,
     entries: Mutex<HashMap<String, Arc<Entry>>>,
     order: Mutex<Vec<String>>,
     counter: AtomicU64,
@@ -503,6 +604,8 @@ impl Supervisor {
             .build()?;
         Ok(Self {
             rt: Some(rt),
+            redact_fields: Mutex::new(Arc::new(Vec::new())),
+            secret_values: Arc::new(Mutex::new(Vec::new())),
             entries: Mutex::new(HashMap::new()),
             order: Mutex::new(Vec::new()),
             counter: AtomicU64::new(0),
@@ -561,6 +664,12 @@ impl Supervisor {
             .map(|t| Recorder::start(t.path, self.limits.record_max_bytes, t.opener));
         let mut sh = Shared::new(&self.limits, recorder);
         sh.format = req.spec.format();
+        sh.extra_redact = self
+            .redact_fields
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        sh.secret_values = self.secret_values.clone();
         let shared = Arc::new(Mutex::new(sh));
         let (ctl_tx, ctl_rx) = mpsc::unbounded_channel();
         let (done_tx, done_rx) = watch::channel(false);
@@ -569,6 +678,7 @@ impl Supervisor {
             owner: req.owner,
             run_id: req.run_id,
             label: req.spec.label(),
+            source_kind: req.spec.kind(),
             started_at_ms: now_ms(),
             shared: shared.clone(),
             ctl: ctl_tx,
@@ -713,6 +823,30 @@ impl Supervisor {
         Ok((items, e.info()))
     }
 
+    /// Lines read within `window_ms` of `at_ms` (Mac clock, comparable
+    /// across sources), nearest first, at most `max`.
+    pub fn near(
+        &self,
+        id: &str,
+        at_ms: i64,
+        window_ms: i64,
+        max: usize,
+    ) -> Result<(Vec<LiveItem>, CaptureInfo), CaptureError> {
+        let e = self.entry(id)?;
+        let mut items: Vec<LiveItem> = {
+            let s = lock(&e.shared);
+            s.ring
+                .iter()
+                .filter(|i| i.kind == ItemKind::Line && (i.at_ms - at_ms).abs() <= window_ms)
+                .cloned()
+                .collect()
+        };
+        items.sort_by_key(|i| ((i.at_ms - at_ms).abs(), i.seq));
+        items.truncate(max);
+        items.sort_by_key(|i| i.seq);
+        Ok((items, e.info()))
+    }
+
     /// Items `from..=to` still in the buffer.
     pub fn range(
         &self,
@@ -730,6 +864,29 @@ impl Supervisor {
                 .collect()
         };
         Ok((items, e.info()))
+    }
+
+    /// Field names to hide (JSON keys, `key=value` text) in captures started from now on.
+    pub fn set_redact_fields(&self, fields: Vec<String>) {
+        let clean: Vec<String> = fields
+            .into_iter()
+            .map(|f| f.trim().to_ascii_lowercase())
+            .filter(|f| !f.is_empty())
+            .collect();
+        *self.redact_fields.lock().unwrap_or_else(|p| p.into_inner()) = Arc::new(clean);
+    }
+
+    /// Secret values (from the Keychain) to hide wherever they show up in a
+    /// capture, running ones included. Kept in memory only.
+    pub fn remember_secrets(&self, values: impl IntoIterator<Item = String>) {
+        let mut known = self.secret_values.lock().unwrap_or_else(|p| p.into_inner());
+        for v in values {
+            if v.len() >= 4 && !known.contains(&v) && known.len() < 500 {
+                known.push(v);
+            }
+        }
+        // longest first, so a value containing another is hidden whole
+        known.sort_by_key(|v| std::cmp::Reverse(v.len()));
     }
 
     pub fn info(&self, id: &str) -> Result<CaptureInfo, CaptureError> {
@@ -963,7 +1120,7 @@ async fn run_capture(
                     format!("Could not start the source: {e}"),
                 );
                 restarts += 1;
-                if restarts > limits.max_restarts {
+                if restarts > limits.max_restarts || !spec.restartable() {
                     break 'gens CaptureState::Failed { message: e };
                 }
                 set_state(CaptureState::Reconnecting {
@@ -1072,6 +1229,18 @@ async fn run_capture(
                 }
                 restarts += 1;
                 let how = exit.map(|x| format!(" ({x})")).unwrap_or_default();
+                if !spec.restartable() {
+                    note(
+                        ItemKind::Gap,
+                        generation,
+                        format!(
+                            "The service exited{how}. Branchdesk does not run it again on its own; press Start to run it again."
+                        ),
+                    );
+                    break 'gens CaptureState::Stopped {
+                        reason: format!("the service exited{how}"),
+                    };
+                }
                 if restarts > limits.max_restarts {
                     let (text, reason) = if limits.max_restarts == 0 {
                         (

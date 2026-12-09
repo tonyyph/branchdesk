@@ -41,8 +41,32 @@ pub struct SyntheticSpec {
 #[derive(Debug, Clone)]
 pub enum SourceSpec {
     Synthetic(SyntheticSpec),
-    Process { label: String, argv: Vec<String> },
+    Process {
+        label: String,
+        argv: Vec<String>,
+    },
     Adb(AdbSpec),
+    /// A JSONL (or text) log file, followed as it grows.
+    Tail(TailSpec),
+    /// A program the user chose; runs only while the capture runs, never restarted.
+    Service(ServiceSpec),
+}
+
+#[derive(Debug, Clone)]
+pub struct TailSpec {
+    pub name: String,
+    pub path: PathBuf,
+    /// Read what the file already holds (default: only what is written from now on).
+    pub from_start: bool,
+    pub poll: Duration,
+}
+
+#[derive(Debug, Clone)]
+pub struct ServiceSpec {
+    pub name: String,
+    pub executable: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: Option<PathBuf>,
 }
 
 /// How the capture reads lines of a source.
@@ -51,6 +75,8 @@ pub enum LineFormat {
     Plain,
     /// `logcat -v epoch` lines and `@@branchdesk` markers from the filter.
     Logcat,
+    /// Plain lines and `@@branchdesk` markers (file tail, service).
+    Marked,
 }
 
 /// Marker lines the adb filter writes into its stream.
@@ -90,6 +116,8 @@ impl SourceSpec {
                 Profile::Faults => "Synthetic with faults".into(),
             },
             Self::Process { label, .. } => label.clone(),
+            Self::Tail(t) => t.name.clone(),
+            Self::Service(v) => v.name.clone(),
             Self::Adb(a) => {
                 let what = match (&a.package, &a.tag) {
                     (Some(p), Some(t)) => format!("{p}, tag {t}"),
@@ -105,8 +133,26 @@ impl SourceSpec {
     pub fn format(&self) -> LineFormat {
         match self {
             Self::Adb(_) => LineFormat::Logcat,
+            Self::Tail(_) | Self::Service(_) => LineFormat::Marked,
             _ => LineFormat::Plain,
         }
+    }
+
+    /// What kind of source this is, for the UI and for correlation
+    /// (`android` = mobile, `file` / `service` = backend).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Synthetic(_) => "synthetic",
+            Self::Process { .. } => "process",
+            Self::Adb(_) => "android",
+            Self::Tail(_) => "file",
+            Self::Service(_) => "service",
+        }
+    }
+
+    /// A service the user started is never run again on its own.
+    pub fn restartable(&self) -> bool {
+        !matches!(self, Self::Service(_))
     }
 
     /// Before (re)starting: is the source there at all? `Err` says why not
@@ -213,8 +259,19 @@ fn describe(st: std::process::ExitStatus) -> String {
 
 /// Starts a child in its own process group; stdout and stderr piped.
 fn spawn_child(argv: &[String]) -> Result<(OwnedChild, ChildStdout, Stream), String> {
+    spawn_child_in(argv, None)
+}
+
+fn spawn_child_in(
+    argv: &[String],
+    cwd: Option<&std::path::Path>,
+) -> Result<(OwnedChild, ChildStdout, Stream), String> {
     let (prog, args) = argv.split_first().ok_or("empty command")?;
-    let mut child = Command::new(prog)
+    let mut cmd = Command::new(prog);
+    if let Some(d) = cwd {
+        cmd.current_dir(d);
+    }
+    let mut child = cmd
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -232,6 +289,34 @@ fn spawn_child(argv: &[String]) -> Result<(OwnedChild, ChildStdout, Stream), Str
 pub async fn spawn(spec: &SourceSpec, generation: u32) -> Result<Spawned, String> {
     match spec {
         SourceSpec::Adb(a) => spawn_adb(a, generation).await,
+        SourceSpec::Tail(t) => {
+            let (reader, writer) = tokio::io::duplex(256 * 1024);
+            let generator = tokio::spawn(tail(t.clone(), writer));
+            Ok(Spawned {
+                stdout: Box::new(reader),
+                stderr: None,
+                child: None,
+                generator: Some(generator),
+            })
+        }
+        SourceSpec::Service(v) => {
+            let mut argv = vec![v.executable.display().to_string()];
+            argv.extend(v.args.iter().cloned());
+            if let Some(d) = &v.cwd {
+                if !d.is_dir() {
+                    return Err(format!("the working folder {} does not exist", d.display()));
+                }
+            }
+            let (child, stdout, stderr) = spawn_child_in(&argv, v.cwd.as_deref())?;
+            let (reader, writer) = tokio::io::duplex(256 * 1024);
+            let generator = tokio::spawn(merge_streams(stdout, stderr, writer));
+            Ok(Spawned {
+                stdout: Box::new(reader),
+                stderr: None,
+                child: Some(child),
+                generator: Some(generator),
+            })
+        }
         SourceSpec::Process { argv, .. } => {
             let (child, stdout, stderr) = spawn_child(argv)?;
             Ok(Spawned {
@@ -596,4 +681,259 @@ impl Filter {
         }
         Ok(())
     }
+}
+
+// ---- marked streams (tail, service) --------------------------------------------------
+
+async fn marker_line<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    kind: &str,
+    text: &str,
+) -> std::io::Result<()> {
+    let mut line = MARKER.to_vec();
+    line.extend_from_slice(kind.as_bytes());
+    line.push(b' ');
+    line.extend_from_slice(text.replace('\n', " ").as_bytes());
+    line.push(b'\n');
+    w.write_all(&line).await
+}
+
+/// stdout lines as they are, stderr lines marked, in arrival order.
+async fn merge_streams<W: AsyncWriteExt + Unpin>(stdout: ChildStdout, stderr: Stream, mut w: W) {
+    let mut out = tokio::io::BufReader::new(stdout);
+    let mut err = tokio::io::BufReader::new(stderr);
+    let (mut ob, mut eb) = (Vec::new(), Vec::new());
+    let (mut out_done, mut err_done) = (false, false);
+    while !(out_done && err_done) {
+        // read_until keeps partial bytes in the buffer if the other branch wins
+        tokio::select! {
+            n = out.read_until(b'\n', &mut ob), if !out_done => match n {
+                Ok(0) | Err(_) => {
+                    out_done = true;
+                    if !ob.is_empty() {
+                        // last line without a newline: the framer marks it partial
+                        if w.write_all(&ob).await.is_err() { return; }
+                        ob.clear();
+                    }
+                }
+                Ok(_) => {
+                    if w.write_all(&ob).await.is_err() { return; }
+                    ob.clear();
+                }
+            },
+            n = err.read_until(b'\n', &mut eb), if !err_done => match n {
+                Ok(0) | Err(_) => {
+                    err_done = true;
+                    if !eb.is_empty() {
+                        let t = String::from_utf8_lossy(&eb).into_owned();
+                        if marker_line(&mut w, "stderr", &t).await.is_err() { return; }
+                        eb.clear();
+                    }
+                }
+                Ok(_) => {
+                    let t = String::from_utf8_lossy(eb.strip_suffix(b"\n").unwrap_or(&eb)).into_owned();
+                    let t = t.strip_suffix('\r').unwrap_or(&t).to_owned();
+                    if marker_line(&mut w, "stderr", &t).await.is_err() { return; }
+                    eb.clear();
+                }
+            },
+        }
+    }
+}
+
+/// Longest unfinished line kept while waiting for its end.
+const TAIL_PENDING_MAX: usize = 1024 * 1024;
+/// Bytes read per poll at most.
+const TAIL_CHUNK: u64 = 1024 * 1024;
+
+#[cfg(unix)]
+fn file_id(m: &std::fs::Metadata) -> (u64, u64) {
+    use std::os::unix::fs::MetadataExt;
+    (m.dev(), m.ino())
+}
+
+struct Tailed {
+    file: std::fs::File,
+    id: (u64, u64),
+    offset: u64,
+}
+
+fn read_at(f: &std::fs::File, offset: u64, len: u64) -> std::io::Result<Vec<u8>> {
+    use std::os::unix::fs::FileExt;
+    let mut buf = vec![0u8; len as usize];
+    let n = f.read_at(&mut buf, offset)?;
+    buf.truncate(n);
+    Ok(buf)
+}
+
+/// Follows a file like `tail -F`: complete lines only (an unfinished line
+/// waits for its end), truncation and rotation said in words.
+async fn tail<W: AsyncWriteExt + Unpin>(spec: TailSpec, mut w: W) {
+    let _ = tail_loop(&spec, &mut w).await;
+}
+
+async fn tail_loop<W: AsyncWriteExt + Unpin>(spec: &TailSpec, w: &mut W) -> std::io::Result<()> {
+    let path = &spec.path;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut cur: Option<Tailed> = None;
+    let mut said_missing = false;
+    match std::fs::File::open(path).and_then(|f| f.metadata().map(|m| (f, m))) {
+        Ok((file, m)) => {
+            let offset = if spec.from_start { 0 } else { m.len() };
+            let text = if spec.from_start {
+                format!("Reading {} from the start", spec.name)
+            } else {
+                format!(
+                    "Following {} from its end ({} bytes already there are skipped)",
+                    spec.name,
+                    m.len()
+                )
+            };
+            marker_line(w, "lifecycle", &text).await?;
+            cur = Some(Tailed {
+                file,
+                id: file_id(&m),
+                offset,
+            });
+        }
+        Err(_) => {
+            marker_line(
+                w,
+                "lifecycle",
+                &format!("{} does not exist yet; waiting for it", spec.name),
+            )
+            .await?;
+            said_missing = true;
+        }
+    }
+    loop {
+        // drain what the current handle has
+        if let Some(t) = cur.as_mut() {
+            loop {
+                let len = t.file.metadata().map(|m| m.len()).unwrap_or(t.offset);
+                if len < t.offset {
+                    break; // handled below (truncate)
+                }
+                if len == t.offset {
+                    break;
+                }
+                let chunk = read_at(&t.file, t.offset, (len - t.offset).min(TAIL_CHUNK))?;
+                if chunk.is_empty() {
+                    break;
+                }
+                t.offset += chunk.len() as u64;
+                pending.extend_from_slice(&chunk);
+                emit_complete(&mut pending, w).await?;
+                if pending.len() > TAIL_PENDING_MAX {
+                    marker_line(
+                        w,
+                        "gap",
+                        &format!(
+                            "A line longer than {} bytes without an end was cut",
+                            TAIL_PENDING_MAX
+                        ),
+                    )
+                    .await?;
+                    pending.push(b'\n');
+                    w.write_all(&pending).await?;
+                    pending.clear();
+                }
+            }
+        }
+        tokio::time::sleep(spec.poll).await;
+        let at_path = std::fs::metadata(path);
+        match (&mut cur, at_path) {
+            (None, Ok(_)) => {
+                if let Ok(file) = std::fs::File::open(path) {
+                    let m = file.metadata()?;
+                    marker_line(
+                        w,
+                        "lifecycle",
+                        &format!("{} appeared; reading it from the start", spec.name),
+                    )
+                    .await?;
+                    cur = Some(Tailed {
+                        file,
+                        id: file_id(&m),
+                        offset: 0,
+                    });
+                    said_missing = false;
+                }
+            }
+            (None, Err(_)) => {}
+            (Some(_), Err(_)) => {
+                if !said_missing {
+                    marker_line(
+                        w,
+                        "lifecycle",
+                        &format!("{} was moved or deleted; waiting for a new file", spec.name),
+                    )
+                    .await?;
+                    said_missing = true;
+                }
+                // keep the old handle: a writer may still append to it until it reopens
+            }
+            (Some(t), Ok(m)) => {
+                if file_id(&m) != t.id {
+                    // rotated: the old handle was drained above; switch
+                    if !pending.is_empty() {
+                        marker_line(
+                            w,
+                            "gap",
+                            &format!("The rotated file ended with an unfinished line ({} bytes); it was dropped", pending.len()),
+                        )
+                        .await?;
+                        pending.clear();
+                    }
+                    if let Ok(file) = std::fs::File::open(path) {
+                        let m = file.metadata()?;
+                        marker_line(
+                            w,
+                            "lifecycle",
+                            &format!(
+                                "{} was rotated; reading the new file from the start",
+                                spec.name
+                            ),
+                        )
+                        .await?;
+                        cur = Some(Tailed {
+                            file,
+                            id: file_id(&m),
+                            offset: 0,
+                        });
+                        said_missing = false;
+                    }
+                } else if m.len() < t.offset {
+                    let dropped = pending.len();
+                    pending.clear();
+                    marker_line(
+                        w,
+                        "gap",
+                        &format!(
+                            "{} was truncated (now {} bytes, was read up to {}); reading again from the start. Lines written just before the cut may be missing{}.",
+                            spec.name,
+                            m.len(),
+                            t.offset,
+                            if dropped > 0 { format!("; an unfinished line ({dropped} bytes) was dropped") } else { String::new() }
+                        ),
+                    )
+                    .await?;
+                    t.offset = 0;
+                }
+            }
+        }
+    }
+}
+
+/// Writes every complete line of `pending` and keeps the unfinished rest.
+async fn emit_complete<W: AsyncWriteExt + Unpin>(
+    pending: &mut Vec<u8>,
+    w: &mut W,
+) -> std::io::Result<()> {
+    if let Some(last_nl) = pending.iter().rposition(|b| *b == b'\n') {
+        let rest = pending.split_off(last_nl + 1);
+        w.write_all(pending).await?;
+        *pending = rest;
+    }
+    Ok(())
 }

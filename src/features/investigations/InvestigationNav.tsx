@@ -22,6 +22,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "notes", label: "Notes" },
   { value: "git", label: "Git" },
   { value: "live", label: "Live" },
+  { value: "http", label: "HTTP" },
 ];
 
 function RenameForm({

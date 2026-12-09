@@ -117,10 +117,77 @@ CREATE TABLE app_setting (
 );
 "#;
 
-pub const MIGRATIONS: &[(i64, &str)] =
-    &[(1, V1_CORE), (2, V2_SESSION), (3, V3_GIT), (4, V4_SETTINGS)];
+/// v5 — backend sources (a log file to tail, a service to run; paths come
+/// from native pickers), saved HTTP requests, variable sets per environment
+/// (secret values live in the Keychain, only their names here) and the
+/// history of sends (sanitized before it is written).
+const V5_BACKEND: &str = r#"
+CREATE TABLE backend_source (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL CHECK (kind IN ('file', 'service')),
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    path          TEXT NOT NULL,
+    args          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(args)),
+    cwd           TEXT,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+);
+CREATE INDEX backend_source_by_workspace ON backend_source (workspace_id, created_at);
 
-pub const LATEST: i64 = 4;
+CREATE TABLE http_request (
+    id                 TEXT PRIMARY KEY,
+    workspace_id       TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    method             TEXT NOT NULL,
+    url                TEXT NOT NULL,
+    headers            TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(headers)),
+    body               TEXT NOT NULL DEFAULT '',
+    timeout_ms         INTEGER NOT NULL,
+    request_id_header  TEXT NOT NULL DEFAULT 'X-Request-Id',
+    created_at         INTEGER NOT NULL,
+    updated_at         INTEGER NOT NULL
+);
+CREATE INDEX http_request_by_workspace ON http_request (workspace_id, created_at);
+
+CREATE TABLE http_env (
+    workspace_id  TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL CHECK (name IN ('local', 'staging')),
+    vars          TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(vars)),
+    secret_names  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(secret_names)),
+    updated_at    INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, name)
+);
+
+CREATE TABLE http_exchange (
+    id                TEXT PRIMARY KEY,
+    workspace_id      TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    investigation_id  TEXT REFERENCES investigation(id) ON DELETE SET NULL,
+    request_id        TEXT REFERENCES http_request(id) ON DELETE SET NULL,
+    env               TEXT NOT NULL,
+    correlation_id    TEXT NOT NULL,
+    method            TEXT NOT NULL,
+    url               TEXT NOT NULL,
+    status            INTEGER,
+    outcome           TEXT NOT NULL CHECK (outcome IN ('response', 'timeout', 'cancelled', 'failed')),
+    sent_at           INTEGER NOT NULL,
+    duration_ms       INTEGER NOT NULL,
+    data              TEXT NOT NULL CHECK (json_valid(data))
+);
+CREATE INDEX http_exchange_by_request ON http_exchange (request_id, sent_at DESC);
+CREATE INDEX http_exchange_by_investigation ON http_exchange (investigation_id, sent_at DESC);
+CREATE INDEX http_exchange_by_correlation ON http_exchange (correlation_id);
+"#;
+
+pub const MIGRATIONS: &[(i64, &str)] = &[
+    (1, V1_CORE),
+    (2, V2_SESSION),
+    (3, V3_GIT),
+    (4, V4_SETTINGS),
+    (5, V5_BACKEND),
+];
+
+pub const LATEST: i64 = 5;
 
 pub fn user_version(conn: &Connection) -> Result<i64, StoreError> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

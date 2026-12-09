@@ -10,6 +10,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -177,6 +178,51 @@ function switchBranch() {
   put("src/sync.ts", "export const retries = 2;\n");
   console.log("smoke: switched the temp repo to fix/dedupe-merge with one new commit");
 }
+// ---- fake backend on 127.0.0.1: answers HTTP and writes a JSONL log ----
+// It also plays the server side of the fake phone: for every even request id
+// the app logs on emulator-5556, it logs a "handled" line with that id; odd
+// ids get no backend line (to check the near-in-time path).
+const backendLog = join(childDir, "api.jsonl");
+writeFileSync(backendLog, JSON.stringify({ level: "info", msg: "server started" }) + "\n");
+const appendLog = (o) => writeFileSync(backendLog, JSON.stringify({ ts: new Date().toISOString(), ...o }) + "\n", { flag: "a" });
+const hits = { post: 0 };
+const backend = createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    const rid = req.headers["x-request-id"] ?? "";
+    if (req.method === "POST" && req.url === "/tx/refresh") {
+      hits.post += 1;
+      appendLog({ level: "info", msg: "POST /tx/refresh 200", request_id: rid, operation: "refresh_transactions", step: "backend.handle", auth: req.headers.authorization ?? null });
+      res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": "sid=smoke" });
+      res.end(JSON.stringify({ ok: true, access_token: "smoke-issued-token", request_id: rid }));
+    } else if (req.url === "/bad-json") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end('{"a": 1,');
+    } else {
+      res.writeHead(404);
+      res.end("no");
+    }
+  });
+});
+await new Promise((r) => backend.listen(0, "127.0.0.1", r));
+const backendUrl = `http://127.0.0.1:${backend.address().port}`;
+let seenMobile = 0;
+const mirror = setInterval(() => {
+  const f = join(fakeAdbDir, "emulator-5556.log");
+  if (!existsSync(f)) return;
+  const lines = readFileSync(f, "utf8").split("\n");
+  for (const line of lines.slice(seenMobile)) {
+    const m = /"request_id":"(req_emulator-5556_(\d+))"/.exec(line);
+    if (m && Number(m[2]) % 2 === 0) appendLog({ level: "info", msg: "handled", request_id: m[1], step: "backend.handle" });
+  }
+  seenMobile = Math.max(seenMobile, lines.length - 1);
+}, 200);
+const keychainService = `dev.branchdesk.smoke.${process.pid}`;
+function keychainLeft() {
+  return spawnSync("security", ["find-generic-password", "-s", keychainService], { encoding: "utf8" }).status === 0;
+}
+
 // 1: fresh store, gate + note + layouts, then close the window like a user.
 // 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
 const PHASES = [1, 2, 3];
@@ -195,6 +241,9 @@ function runPhase(phase) {
         BRANCHDESK_SMOKE_CHILD: childScript,
         BRANCHDESK_ADB: fakeAdb,
         FAKE_ADB_DIR: fakeAdbDir,
+        BRANCHDESK_SMOKE_BACKEND_LOG: backendLog,
+        BRANCHDESK_SMOKE_BACKEND_URL: backendUrl,
+        BRANCHDESK_KEYCHAIN_SERVICE: keychainService,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -252,6 +301,16 @@ for (const phase of PHASES) {
   }
   console.log(`smoke: phase ${phase}: ${cats.started} adb logcat process(es) started so far, none left running`);
 }
+clearInterval(mirror);
+backend.close();
+console.log(`smoke: the fake backend got ${hits.post} POST /tx/refresh (2 expected: one send + one confirmed resend)`);
+if (ok && hits.post !== 2) ok = false;
+// the smoke's Keychain items were removed by the app in the last launch
+if (keychainLeft()) {
+  console.log(`smoke: Keychain items of ${keychainService} left behind → FAIL (removing them)`);
+  while (keychainLeft()) spawnSync("security", ["delete-generic-password", "-s", keychainService]);
+  ok = false;
+} else console.log(`smoke: no Keychain item of ${keychainService} left`);
 if (ok) {
   rmSync(dataDir, { recursive: true, force: true });
   rmSync(repoParent, { recursive: true, force: true });

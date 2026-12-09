@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 08 done → next is 09.** Last updated 2026-12-09.
-Stages 01–07 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a` on `master`). Stage 08 is uncommitted in the working tree.
+**Current stage: 09 done → next is 10.** Last updated 2026-12-09.
+Stages 01–08 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a`, `a67ad84` on `master`). Stage 09 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,8 +31,11 @@ Stages 01–07 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba8
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/08/` (earlier sets kept in `04/`–`07/`) | PASS, 14 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/09/` (earlier sets kept in `04/`–`08/`) | PASS, 16 shots |
+| `cargo test --manifest-path src-tauri/Cargo.toml --lib keychain_round_trip -- --ignored` | real login-Keychain round trip (own service name, item removed) | PASS |
 | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 09 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 42, cargo 113 unit (+1 ignored Keychain test, run separately: PASS) + 4 contract + 1 git flow + 2 capture flow + 1 android flow + 1 backend flow (fake HTTP server) + 2 kill/reopen, 1 ignored (device gate); `pnpm smoke` PASS 4 of 5 runs (see stage 09: 1 unexplained failure before diagnostics were added), `smoke:shots` PASS; 3 launches, no child process / adb logcat / smoke Keychain item left, the fake backend got exactly 2 POSTs.
 
 After stage 08 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 39, cargo 102 unit + 4 contract + 1 git flow + 2 capture flow + 1 android flow (fake adb) + 2 kill/reopen, 1 ignored (device gate); device gate run separately on 2 emulators: PASS (twice); `pnpm smoke` / `smoke:shots` PASS, 3 launches (38 + 8 + 4 checks incl. 14 shots), no child process and no adb logcat left after any launch.
 
@@ -257,6 +260,43 @@ Pending / not verified:
 - `pidof` polling costs one adb call every 2 s per app capture. Very chatty devices (system-wide capture) were not measured for throughput.
 - Orphan sweep after a hard crash and real sleep/wake (from stage 07) are still open; an adb logcat child left by a `kill -9` of Branchdesk would keep running until the device goes away.
 
+## Stage 09 — backend log, service, HTTP with correlation · done (gate passed against fakes; real backend pending)
+
+Storage: migration **v5** (`backend_source`, `http_request`, `http_env`, `http_exchange`) + upgrade test (v4 data kept, settings kept). Secret variable values are **not** in SQLite: `storage/secrets.rs` stores them in the **macOS login Keychain** (generic passwords, service `dev.branchdesk.desktop`, account `<workspace>/<env>/<name>`; `BRANCHDESK_KEYCHAIN_SERVICE` overrides it for the smoke). The WebView only learns whether a secret is set.
+
+Backend sources (`commands/backend.rs`, capture sources in `capture/source.rs`):
+- **Log file tail** (`file`): a file chosen with the native picker. Follows from its end (or from the start if asked). An unfinished line (partial write) waits for its end and is never shown cut. **Truncation** (size below the read offset, e.g. copytruncate) and **rotation** (inode change at the path) are detected every 100 ms and said in words; the rotated file is read to its end before switching; a file that does not exist yet is waited for.
+- **Service** (`service`): a program chosen with the native picker; name and arguments are edited in the UI, the working folder is chosen with the folder picker. It runs **only when the user presses Start**, in its own process group, stdout and stderr both in the capture (stderr marked); when it exits the capture stops and says so — **never restarted on its own**. A missing working folder is refused.
+- `CaptureInfo.source_kind` (`android` / `file` / `service` / …) decides the side in correlation (mobile / backend). Several captures can run in one investigation; the Live view switches between them ("Also capturing: …") and *New capture* opens the source picker without stopping the one shown.
+
+HTTP (`sources/http.rs`, `commands/http.rs`, view **HTTP**):
+- Saved requests per workspace (method, URL, headers, body, timeout, request id header), variables per environment **local / staging** (`{{name}}`; missing ones are named and nothing is sent).
+- **One attempt per click**: reqwest with `retry::never()` and no redirects followed (a 302 is shown as it is). A **POST / PATCH that was sent before is refused (`confirm_repeat`) until the user confirms** ("Send again anyway"); nothing is ever re-sent automatically. Timeout per request; **Cancel** (the exchange says the server may still have received it). Body preview up to 256 KiB (cut flagged).
+- Each send gets a new correlation id in the request id header (`X-Request-Id` by default; the user's own value wins). History keeps every send (sanitized).
+- **Redaction before disk and IPC**: `Authorization`, `Cookie`, `Set-Cookie`, API key headers; JSON secret keys; the workspace's **configured fields** ("Also hide these fields", stored as a setting, applied to HTTP and to captures started afterwards); URL passwords and secret-looking query parameters; and **every Keychain secret value wherever it appears** (request, response, error text, and live capture lines — the supervisor keeps known secret values in memory). Broken JSON is described (line/column), not hidden. Export does not exist yet (stage 13); the same redaction will apply there.
+
+Correlation (`correlate_request`): for one request id, every capture of the investigation (lines whose `request_id` matches or whose text contains it) grouped as Mobile / Backend / Other, plus HTTP sends with that correlation id. **When no backend line carries the id**, the backend lines read within 2 s of the anchor line are listed under a warning ("a guess, not a match") with **Link by hand**, which pins both lines as evidence `manual_link` (basis: time, delta ms, "no shared id"). From the HTTP view, *Find in captures* opens the same panel for a send.
+
+Two privacy bugs found and fixed this stage (regression tests added):
+- A backend log line `{"auth": "Bearer <token>"}` kept the token (`auth` is not a secret key name). `redact()` now also hides any string value shaped like `Bearer|Basic|Token|Digest <value>`, and known Keychain values are hidden in every capture.
+- The new credential check sliced strings by byte and **panicked on the smoke's repo path `kho thử nghiệm`** (found by the native smoke: the Git capture never answered and the UI waited). Fixed with checked slicing; Unicode regression test.
+
+Verified on this Mac:
+- Unit: HTTP templating, missing variables, header injection refused, secrets kept out of what is stored, bodies (JSON/invalid/binary/text/cut), URL redaction; tail (partial write shown once complete, truncate, rotate with the old file drained, missing file appears; ids in order, none lost or repeated); service (cwd honoured, stderr marked and redacted, exit → stopped, not restarted; missing folder refused); configured fields in JSON and `key=value` text; Keychain round trip on the real login keychain (ignored by default, run: PASS, item removed).
+- **`tests/backend_flow.rs` against a fake server on 127.0.0.1** (std TcpListener; counts hits per path): two sends of the same POST → second refused until confirmed → exactly 2 hits, 2 ids, each id finds only its own backend line + its exchange; tokens absent from exchanges, from the backend capture and from the SQLite file; **timeout** 300 ms → `timeout` in < 1.5 s and 1 hit (no retry); **cancel** after 200 ms → `cancelled`; **broken JSON** → `invalid_json` with position; **401**, **500** recorded with their bodies; **302** not followed; 1 MiB body cut at 256 KiB; **rotate** (server renames its log) → capture says so and the next line arrives; missing variable named. **Gate**: fake-adb phone requests `req_emulator-5556_N`, the backend logs ids 3..6: `req_…_4` → exactly its backend line (not 3 or 5); a request the backend never logged → only near-in-time lines, linked by hand as `manual_link`.
+- UI tests (3): gate through the Live view (backend + mobile captures side by side, *Find in all sources*); near-in-time link by hand; HTTP send, confirm before resending a POST, secret shown as "stored in Keychain", broken JSON described, hidden fields saved.
+- **Native smoke** (real `.app`; Node fake backend on 127.0.0.1 that also logs the fake phone's even request ids; real login Keychain with a smoke-only service name): backend log capture + Android capture at once; `req_emulator-5556_120` → 1 mobile line and its 1 backend line; `req_…_119` (never logged by the backend) → near-in-time lines, linked by hand; HTTP POST sent, resend refused until confirmed, then sent: **the fake backend received exactly 2 POSTs**; each send finds its backend line; the token never appears in the UI or the backend capture; after a restart the request and variables are back and the token is still in the Keychain (value never sent to the WebView); the last launch removes the smoke's Keychain item and the script confirms with `security find-generic-password` that none is left. Screenshots `docs/screenshots/09/` (`correlation.png`, `http.png` + set), reviewed.
+- Smoke reliability: 5 runs today, 4 PASS. The failing one (with screenshots) timed out waiting for the backend capture to start, before per-check diagnostics existed (`smoke_log` now prints each check as it ends, with its error); not reproduced in the 3 runs since.
+
+Pending / not verified:
+- **No real backend or real app**: the gate ran against fakes (fake adb phone + Node/Rust fake servers). "Click a real mobile request → its real backend event" needs an app that sends a request id to a backend that logs it (stage 12's demo app). Real log rotation tools (logrotate/newsyslog, copytruncate) were simulated by rename / `set_len(0)`.
+- Native file / folder / program pickers for backend sources were not driven (the smoke adds its file source over a smoke-only command); a **service** source was tested in Rust tests only, not natively from the UI.
+- Keychain access prompts: items written and read by the same unsigned build did not prompt; after a rebuild (new code signature) macOS may ask for access to items created by an earlier build — not observed, not tested. Signing is stage 16.
+- HTTPS was not exercised (all fakes are plain HTTP on loopback); TLS uses rustls with the platform verifier. No proxy support.
+- Correlation looks only at what is still in each capture's live buffer and at HTTP sends of the same investigation; recorded files are not searched yet. Near-in-time uses the Mac read time of each line, not device clocks.
+- A panic inside a Tauri command leaves its IPC call unanswered (the UI waits); found while fixing the Unicode bug. Panics are bugs, but a UI timeout per command is not implemented.
+- One smoke failure out of five is unexplained (see above).
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -267,6 +307,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 09
+## Next: stage 10
 
-Start from `docs/branchdesk-playbook.md` prompt 09 (backend log + HTTP). Hooks ready: `SourceSpec` + `LineFormat` for a new source kind (a JSONL tail or a user-chosen service), `capture_find` for request ids across a capture, `log_lines` evidence. Open from 08: physical-phone checks above; from 07: crash orphan sweep, real sleep/wake. Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 10 (iOS Simulator). Hooks ready: a new `SourceSpec` kind with `side()` = mobile in `commands/backend.rs` makes it take part in correlation; `LineFormat::Marked` + markers for lifecycle/gap lines; `remember_secrets` / configured fields apply to any capture. Open: real backend + app (stage 12), pickers natively, Keychain prompts after rebuilds (stage 16), physical Android (08), crash orphans / real sleep-wake (07). Blocker 1 (arm64 Rust) still open.

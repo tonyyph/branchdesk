@@ -6,7 +6,9 @@
 //! "Saved". Concurrent edits of a note are detected with a revision number
 //! (optimistic locking) instead of last-writer-wins.
 
+pub mod backend;
 pub mod migrations;
+pub mod secrets;
 #[cfg(test)]
 mod tests;
 

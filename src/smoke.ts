@@ -6,7 +6,13 @@ import {
   appVersion,
   captureList,
   capturePoll,
+  httpSaveEnv,
+  httpWorkspace,
+  smokeBackendSource,
+  smokeBackendUrl,
   smokeFakeAdb,
+  smokeKeychainCleanup,
+  smokeLog,
   captureSimulateWake,
   captureStart,
   captureStop,
@@ -142,11 +148,15 @@ function layoutProblems(): string[] {
 }
 
 async function check(name: string, fn: () => Promise<string>): Promise<SmokeCheck> {
+  void smokeLog(`start ${name}`);
+  let r: SmokeCheck;
   try {
-    return { name, ok: true, detail: await fn() };
+    r = { name, ok: true, detail: await fn() };
   } catch (e) {
-    return { name, ok: false, detail: e instanceof Error ? e.message : JSON.stringify(e) };
+    r = { name, ok: false, detail: e instanceof Error ? e.message : JSON.stringify(e) };
   }
+  void smokeLog(`${r.ok ? "PASS" : "FAIL"} ${name}${r.ok ? "" : ` — ${r.detail}`}`);
+  return r;
 }
 
 function expect(cond: boolean, msg: string): void {
@@ -306,6 +316,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   document.querySelector<HTMLInputElement>(`input[name=theme][value=${themeBefore}]`)?.click();
   await livePhaseOne(checks);
   await androidPhaseOne(checks);
+  await backendPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -345,6 +356,17 @@ async function phaseTwo(checks: SmokeCheck[]) {
     }),
   );
   checks.push(
+    await check("http.variables_and_history_after_restart", async () => {
+      const ws = (await workspaceOpen()).workspace.id;
+      const h = await httpWorkspace(ws);
+      const local = h.envs.find((e) => e.name === "local");
+      expect(local?.secrets.token === true, `token in Keychain after restart: ${JSON.stringify(local?.secrets)}`);
+      expect(!JSON.stringify(h).includes(SMOKE_TOKEN), "the secret value never reaches the WebView");
+      expect(h.requests.length === 1 && h.requests[0]?.method === "POST", `${h.requests.length} saved requests`);
+      return `saved request and variables restored; token still in the Keychain (value not sent to the WebView)`;
+    }),
+  );
+  checks.push(
     await check("close.pending_edit_typed", async () => {
       const box = await waitFor(noteBox);
       typeInto(box, EDIT_TEXT);
@@ -355,6 +377,15 @@ async function phaseTwo(checks: SmokeCheck[]) {
 }
 
 async function phaseThree(checks: SmokeCheck[]) {
+  checks.push(
+    await check("keychain.smoke_items_removed", async () => {
+      const ws = (await workspaceOpen()).workspace.id;
+      const n = await smokeKeychainCleanup(ws);
+      const local = (await httpWorkspace(ws)).envs.find((e) => e.name === "local");
+      expect(n >= 1 && local?.secrets.token === false, `removed ${n}; token set: ${String(local?.secrets.token)}`);
+      return `${n} Keychain item(s) of the smoke's own service removed (the script checks with \`security\`)`;
+    }),
+  );
   checks.push(
     await check("close.edit_flushed_to_db", async () => {
       const ws = await workspaceOpen();
@@ -795,4 +826,175 @@ async function shot(name: string, checks: SmokeCheck[]) {
   } catch (e) {
     checks.push({ name: `shot.${name}`, ok: false, detail: String(e) });
   }
+}
+
+// ---- backend log, correlation, HTTP (stage 09) ------------------------------------------
+
+const SMOKE_TOKEN = "smoke-not-a-real-token";
+
+function setInput(el: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function byLabel<T extends HTMLElement>(label: string): T | null {
+  return document.querySelector<T>(`[aria-label="${label}"]`);
+}
+
+async function startFromPicker(kind: string, pick: () => Promise<void>, expectLabel: string) {
+  buttonNamed("New capture")?.click();
+  const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"), 10_000, "source select");
+  setSelect(select, kind);
+  await pick();
+  const rec = document.querySelector<HTMLInputElement>(".live-page .toolbar input[type=checkbox]");
+  if (rec?.checked) rec.click();
+  const start = await waitFor(() => {
+    const b = buttonNamed("Start capture");
+    return b && !b.disabled ? b : null;
+  }, 10_000, "Start enabled");
+  start.click();
+  await waitFor(() => (textOf(".live-state").includes("Capturing") && textOf(".live-state").includes(expectLabel)) || null, 15_000, `capturing ${expectLabel}`).catch(
+    () => {
+      throw new Error(`not capturing ${expectLabel}: alert ${JSON.stringify(textOf(".live-page [role=alert]"))}, ${liveDiag()}`);
+    },
+  );
+}
+
+async function backendPhaseOne(checks: SmokeCheck[]) {
+  const ws = (await workspaceOpen()).workspace.id;
+  let backendId = "";
+  checks.push(
+    await check("backend.gate_mobile_request_to_its_backend_event", async () => {
+      const src = await smokeBackendSource(ws);
+      if (!src) throw new Error("no smoke backend source");
+      goTo("Live");
+      await startFromPicker(
+        "backend",
+        async () => {
+          const r = await waitFor(
+            () => [...document.querySelectorAll<HTMLInputElement>(".backend-picker input[type=radio]")].find((x) => x.value === src.id),
+            10_000,
+            "backend source listed",
+          );
+          r.click();
+        },
+        "api.jsonl (smoke)",
+      );
+      const inv = await currentInvestigation();
+      backendId = (await captureList(inv)).find((c) => c.source_kind === "file" && c.state.status === "running")?.id ?? "";
+      await startFromPicker(
+        "android",
+        async () => {
+          const radios = await waitFor(() => {
+            const r = [...document.querySelectorAll<HTMLInputElement>(".android-devices input[type=radio]")];
+            return r.length === 3 ? r : null;
+          }, 10_000, "devices");
+          radios[1]?.click();
+          const app = await waitFor(() => {
+            const sel = document.querySelectorAll<HTMLSelectElement>(".android-filter select")[0];
+            return sel && [...sel.options].some((o) => o.value === "com.example.ledger") ? sel : null;
+          }, 10_000, "apps");
+          setSelect(app, "com.example.ledger");
+        },
+        "Pixel_B (emulator-5556)",
+      );
+      expect(textOf(".live-switch").includes("api.jsonl (smoke) (capturing)"), `switcher: ${textOf(".live-switch")}`);
+      // wait until the backend has logged some of the phone's requests
+      const backendIds = async () =>
+        new Set((await capturePoll(backendId, 0, 5000)).items.map((i) => i.request_id).filter((x): x is string => !!x));
+      let handled = new Set<string>();
+      const deadline = performance.now() + 15_000;
+      while (handled.size < 3 && performance.now() < deadline) {
+        handled = await backendIds();
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      expect(handled.size >= 3, `backend handled ${handled.size} mobile requests`);
+      buttonNamed("Pause view")?.click();
+      const rows = [...document.querySelectorAll<HTMLElement>(".live-list .live-row")];
+      const idOf = (r: HTMLElement) => /"request_id":"(req_emulator-5556_\d+)"/.exec(r.textContent ?? "")?.[1];
+      const even = rows.find((r) => {
+        const id = idOf(r);
+        return id !== undefined && handled.has(id);
+      });
+      const odd = rows.find((r) => {
+        const id = idOf(r);
+        return id !== undefined && Number(id.split("_").at(-1)) % 2 === 1;
+      });
+      if (!even || !odd) throw new Error(`rows: even ${String(!!even)}, odd ${String(!!odd)}`);
+      const rid = idOf(even) ?? "";
+      even.click();
+      (await waitFor(() => buttonNamed("Find in all sources"), 5000, "find button")).click();
+      const panel = await waitFor(() => byLabel(`Request ${rid} in all sources`), 5000, "correlation panel");
+      const back = await waitFor(() => panel.querySelector(`[aria-label="Backend: api.jsonl (smoke)"]`), 5000, "backend group");
+      const mob = panel.querySelector(`[aria-label^="Mobile: Pixel_B (emulator-5556)"]`);
+      const backLines = back.querySelectorAll("li");
+      expect(backLines.length === 1 && (backLines[0]?.textContent ?? "").includes(rid), `backend lines: ${back.textContent}`);
+      expect(mob?.querySelectorAll("li").length === 1, "one mobile line");
+      expect(!panel.textContent?.includes("That is a guess"), "no time guess when the id matches");
+      await shot("correlation", checks);
+
+      // a request the backend never logged: near in time only, linked by hand
+      const lone = idOf(odd) ?? "";
+      buttonNamed("Close")?.click();
+      odd.click();
+      (await waitFor(() => buttonNamed("Find in all sources"), 5000, "find button 2")).click();
+      const p2 = await waitFor(() => byLabel(`Request ${lone} in all sources`), 5000, "panel 2");
+      await waitFor(() => p2.textContent?.includes("That is a guess, not a match") || null, 5000, "guess text");
+      const link = [...p2.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Link by hand");
+      if (!link) throw new Error("no Link by hand button");
+      link.click();
+      await waitFor(() => p2.textContent?.includes("Pinned: Linked by hand") || null, 5000, "linked");
+      return `${rid}: 1 mobile line, its 1 backend line (not a neighbour's); ${lone}: no backend id, near-in-time lines offered and linked by hand`;
+    }),
+  );
+  checks.push(
+    await check("http.send_once_confirm_resend_secret_hidden", async () => {
+      const url = await smokeBackendUrl();
+      if (!url) throw new Error("no smoke backend url");
+      await httpSaveEnv(ws, "local", { base_url: url }, [{ name: "token", value: SMOKE_TOKEN }]);
+      goTo("HTTP");
+      await waitFor(() => (textOf(".toolbar-title") === "HTTP requests" && byLabel("URL")) || null, 10_000, "HTTP view");
+      const secret = await waitFor(() => byLabel<HTMLInputElement>("Variable 2 secret value"), 5000, "secret row");
+      expect(secret.placeholder === "stored in Keychain" && secret.value === "", "secret shown as stored, never its value");
+      const method = byLabel<HTMLSelectElement>("Method");
+      if (method) setSelect(method, "POST");
+      const urlBox = byLabel<HTMLInputElement>("URL");
+      if (urlBox) setInput(urlBox, "{{base_url}}/tx/refresh");
+      buttonNamed("Add header")?.click();
+      const hn = await waitFor(() => byLabel<HTMLInputElement>("Header 1 name"), 5000, "header row");
+      setInput(hn, "Authorization");
+      const hv = byLabel<HTMLInputElement>("Header 1 value");
+      if (hv) setInput(hv, "Bearer {{token}}");
+      buttonNamed("Send")?.click();
+      const res = await waitFor(() => byLabel("Response"), 10_000, "response");
+      await waitFor(() => res.textContent?.includes("200 in") || null, 10_000, "200");
+      expect(!res.textContent?.includes("smoke-issued-token") && res.textContent?.includes("[REDACTED]") === true, "response secrets hidden");
+      buttonNamed("Send")?.click();
+      await waitFor(() => document.body.textContent?.includes("This POST was sent before") || null, 5000, "confirm prompt");
+      buttonNamed("Send again anyway")?.click();
+      const hist = await waitFor(() => {
+        const h = byLabel("Sent before");
+        return h && h.querySelectorAll("li").length === 2 ? h : null;
+      }, 10_000, "two sends in history");
+      const cids = [...hist.querySelectorAll("li .mono")].map((e) => e.textContent ?? "");
+      expect(new Set(cids).size === 2, `two ids: ${cids.join(", ")}`);
+      buttonNamed("Find in captures")?.click();
+      const cid = cids[0] ?? "";
+      const panel = await waitFor(() => byLabel(`Request ${cid} in all sources`), 10_000, "http correlation");
+      await waitFor(() => panel.querySelector(`[aria-label="Backend: api.jsonl (smoke)"]`)?.querySelectorAll("li").length === 1 || null, 10_000, "backend line of the send");
+      expect(panel.querySelector(`[aria-label="HTTP sends"]`)?.querySelectorAll("li").length === 1, "its HTTP send");
+      const backendText = (await capturePoll(backendId, 0, 5000)).items.map((i) => i.text).join("\n");
+      expect(!backendText.includes(SMOKE_TOKEN) && !document.body.textContent?.includes(SMOKE_TOKEN), "the token is hidden in the backend log and the UI");
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      await shot("http", checks);
+      // stop both captures
+      const inv = await currentInvestigation();
+      for (const c of await captureList(inv)) {
+        if (c.state.status !== "stopped" && c.state.status !== "failed") await captureStop(c.id);
+      }
+      return `POST sent, resend refused until confirmed, then sent again: 2 ids, each with its backend line; token kept in the Keychain and hidden everywhere`;
+    }),
+  );
 }

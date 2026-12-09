@@ -1,9 +1,11 @@
 //! Thin Tauri commands: validate input, call domain/adapters, map to DTOs.
 
 pub mod android;
+pub mod backend;
 pub mod capture;
 pub mod dto;
 pub mod git;
+pub mod http;
 pub mod workspace;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -286,6 +288,16 @@ pub fn smoke_repo() -> Option<String> {
         return None;
     }
     std::env::var("BRANCHDESK_SMOKE_REPO").ok()
+}
+
+/// Smoke only: one progress line as soon as a check ends, so a launch that
+/// hangs still shows how far it got.
+#[tauri::command]
+pub fn smoke_log(line: String) {
+    if SMOKE.load(Ordering::Relaxed) {
+        let line: String = line.chars().filter(|c| !c.is_control()).take(600).collect();
+        println!("BRANCHDESK_SMOKE PROGRESS {line}");
+    }
 }
 
 /// Smoke only: drives the fake adb (`src-tauri/tests/fake-adb/adb`) the

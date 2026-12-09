@@ -7,6 +7,11 @@ import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
 import type {
+  BackendSource,
+  HttpEnvDto,
+  HttpExchange,
+  HttpRequestDef,
+  HttpRequestDraft,
   AndroidDevice,
   AndroidStatus,
   CaptureInfo,
@@ -68,6 +73,18 @@ export class FakeStore {
   /** Which golden snapshot the next capture returns (simulates the repo changing). */
   nextGitState = 0;
   captures: FakeCapture[] = [];
+  backendSources: BackendSource[] = [];
+  /** What the native file picker "chooses" next (null: cancelled). */
+  nextPickedFile: string | null = "/Users/fixture/api/logs/api.jsonl";
+  redactFields: string[] = [];
+  httpRequests: HttpRequestDef[] = [];
+  httpEnvs: Record<string, HttpEnvDto> = {
+    local: { name: "local", vars: { base_url: "http://127.0.0.1:8080" }, secrets: { token: true } },
+    staging: { name: "staging", vars: {}, secrets: {} },
+  };
+  exchanges: HttpExchange[] = [];
+  /** Status the fake server answers with. */
+  httpStatus = 200;
   /** Lines each poll adds to a running fake capture. */
   linesPerPoll = 40;
   /** Recording status a fake capture reports while running. */
@@ -315,7 +332,10 @@ export class FakeStore {
           if (!device) throw { code: "device_not_found", message: `${source.serial} is not connected. Refresh the device list.` };
           if (device.problem) throw { code: "device_not_ready", message: `${device.avd ?? "Android device"} (${device.serial}) is ${device.problem}` };
         }
-        const label = device
+        const backendSrc = source.kind === "backend" ? this.backendSources.find((b) => b.id === (source as { source_id?: string }).source_id) : undefined;
+        const label = backendSrc
+          ? backendSrc.name
+          : device
           ? `${device.avd ?? "Android device"} (${device.serial}) · ${source.package ?? "all processes"}`
           : source.profile === "faults"
             ? "Synthetic with faults"
@@ -338,6 +358,7 @@ export class FakeStore {
           run_id: runId,
           label,
           state: { status: "running" },
+          source_kind: backendSrc ? "file" : device ? "android" : "synthetic",
           started_at_ms: Date.now(),
           counters: { ...CAPTURE.info.counters, received: 0, accepted: 0, gaps: 0, partial: 0, bytes_in: 0 },
           retained: 0,
@@ -370,6 +391,151 @@ export class FakeStore {
             .filter((c) => c.info.owner === a.investigationId && c.info.state.status === "running")
             .map((c) => this.stopCapture(c.info.id).capture),
         );
+      case "backend_sources":
+        return v(this.backendSources);
+      case "backend_choose_file": {
+        if (!this.nextPickedFile) return v(null);
+        const t = this.now();
+        const src: BackendSource = {
+          id: this.id("src"),
+          workspace_id: String(a.workspaceId),
+          kind: "file",
+          name: this.nextPickedFile.split("/").at(-1) ?? "log",
+          path: this.nextPickedFile,
+          args: [],
+          cwd: null,
+          created_at: t,
+          updated_at: t,
+        };
+        this.backendSources.push(src);
+        return v(src);
+      }
+      case "backend_delete_source":
+        this.backendSources = this.backendSources.filter((x) => x.id !== a.sourceId);
+        return v(null);
+      case "redact_fields_get":
+        return v(this.redactFields);
+      case "redact_fields_set":
+        this.redactFields = (a.fields as string[]).map((f) => f.trim()).filter(Boolean);
+        return v(this.redactFields);
+      case "correlate_request": {
+        const rid = String(a.requestId);
+        const matches = this.captures
+          .filter((c) => c.info.owner === a.investigationId)
+          .map((c) => ({
+            capture_id: c.info.id,
+            label: c.info.label,
+            source_kind: c.info.source_kind,
+            side: c.info.source_kind === "android" ? "mobile" : c.info.source_kind === "file" ? "backend" : "other",
+            items: c.items.filter((i) => i.request_id === rid),
+          }))
+          .filter((g) => g.items.length > 0);
+        const backendFound = matches.some((m) => m.side === "backend");
+        const near =
+          backendFound || !a.anchor
+            ? []
+            : this.captures
+                .filter((c) => c.info.owner === a.investigationId && c.info.source_kind === "file")
+                .map((c) => ({ capture_id: c.info.id, label: c.info.label, source_kind: "file", side: "backend", items: c.items.slice(0, 2) }))
+                .filter((g) => g.items.length > 0);
+        return v({
+          dto_version: 1,
+          request_id: rid,
+          matches,
+          exchanges: this.exchanges.filter((x) => x.correlation_id === rid),
+          near_in_time: near,
+          window_ms: 2000,
+        });
+      }
+      case "pin_manual_link": {
+        const t = this.now();
+        const ev: Evidence = {
+          id: this.id("ev"),
+          investigation_id: String(a.investigationId),
+          kind: "manual_link",
+          title: "Linked by hand: mobile ↔ backend (40 ms apart, no shared id)",
+          snapshot: { schema: 1, basis: "time" },
+          provenance: { a: a.a, b: a.b },
+          live_ref: null,
+          created_at: t,
+        };
+        this.evidence.push(ev);
+        const note = typeof a.noteBody === "string" ? this.newNote(ev.investigation_id, ev.id, a.noteBody, t) : null;
+        return v({ dto_version: 1, evidence: ev, note });
+      }
+      case "http_workspace":
+        return v({
+          dto_version: 1,
+          requests: this.httpRequests,
+          envs: [this.httpEnvs.local, this.httpEnvs.staging],
+          redact_fields: this.redactFields,
+        });
+      case "http_save_request": {
+        const d = a.draft as HttpRequestDraft;
+        if (!d.name.trim()) throw { code: "invalid", message: "give the request a name (at most 200 characters)" };
+        const t = this.now();
+        const existing = this.httpRequests.find((r) => r.id === a.id);
+        const r: HttpRequestDef = { ...d, id: existing?.id ?? this.id("req"), workspace_id: String(a.workspaceId), created_at: existing?.created_at ?? t, updated_at: t };
+        this.httpRequests = existing ? this.httpRequests.map((x) => (x.id === r.id ? r : x)) : [...this.httpRequests, r];
+        return v(r);
+      }
+      case "http_delete_request":
+        this.httpRequests = this.httpRequests.filter((r) => r.id !== a.id);
+        return v(null);
+      case "http_save_env": {
+        const secrets: Record<string, boolean> = {};
+        for (const sec of a.secrets as { name: string; value: string | null }[]) {
+          secrets[sec.name] = sec.value !== null || (this.httpEnvs[String(a.env)]?.secrets[sec.name] ?? false);
+        }
+        const e: HttpEnvDto = { name: a.env as "local" | "staging", vars: a.vars as Record<string, string>, secrets };
+        this.httpEnvs[String(a.env)] = e;
+        return v(e);
+      }
+      case "http_send": {
+        const r = a.request as { request_id: string; env: string; confirm_repeat: boolean; investigation_id: string | null };
+        const def = this.httpRequests.find((x) => x.id === r.request_id);
+        if (!def) throw { code: "not_found", message: "request not found" };
+        const before = this.exchanges.filter((x) => x.request_id === def.id).length;
+        if ((def.method === "POST" || def.method === "PATCH") && before > 0 && !r.confirm_repeat) {
+          throw {
+            code: "confirm_repeat",
+            message: `This ${def.method} was sent before. Sending it again may repeat its effect (for example a second transaction). Confirm to send it again.`,
+          };
+        }
+        const cid = `bd-${String(this.exchanges.length + 1).padStart(16, "0")}`;
+        const x: HttpExchange = {
+          id: this.id("hx"),
+          workspace_id: def.workspace_id,
+          investigation_id: r.investigation_id,
+          request_id: def.id,
+          env: r.env,
+          correlation_id: cid,
+          method: def.method,
+          url: def.url.replace("{{base_url}}", "http://127.0.0.1:8080"),
+          status: this.httpStatus,
+          outcome: "response",
+          sent_at: Date.now(),
+          duration_ms: 12,
+          data: {
+            request: { url: "", headers: [{ name: "Authorization", value: "[REDACTED]" }], body: { kind: "empty" }, body_bytes: 0 },
+            response: {
+              status: this.httpStatus,
+              headers: [{ name: "content-type", value: "application/json" }],
+              body: this.httpStatus === 200 ? { kind: "json", json: { ok: true, access_token: "[REDACTED]" } } : { kind: "invalid_json", error: "line 1, column 8: ends too early", text: '{"a": 1,' },
+              bytes_read: 40,
+              declared_length: 40,
+              truncated: false,
+            },
+            error: null,
+          },
+        };
+        this.exchanges.unshift(x);
+        return v({ dto_version: 1, exchange: x });
+      }
+      case "http_history":
+        return v(this.exchanges.filter((x) => x.request_id === a.requestId));
+      case "http_cancel":
+        return v(false);
       case "capture_find": {
         const c = this.captures.find((x) => x.info.id === a.captureId);
         if (!c) throw { code: "capture_not_found", message: "this capture does not exist" };

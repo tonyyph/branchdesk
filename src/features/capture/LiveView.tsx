@@ -5,18 +5,23 @@ import {
   capturePoll,
   captureStart,
   captureStop,
+  correlateRequest,
   isCommandError,
   isFinal,
   pinCaptureLines,
 } from "../../ipc/contract";
-import type { CaptureInfo, CaptureSource, InvestigationDto, LiveItem, Note, PinDto } from "../../ipc/contract";
+import type { CaptureInfo, CaptureSource, Correlation, InvestigationDto, LineRef, LiveItem, Note, PinDto } from "../../ipc/contract";
 import { NoteEditor } from "../notes/NoteEditor";
 import { AndroidPicker } from "./AndroidPicker";
 import type { AndroidChoice } from "./AndroidPicker";
+import { BackendPicker } from "./BackendPicker";
+import type { BackendChoice } from "./BackendPicker";
+import { CorrelationPanel } from "./CorrelationPanel";
 import { liveMetrics, recordFrame } from "./metrics";
 import "./live.css";
 
 interface Props {
+  workspaceId: string;
   investigation: InvestigationDto;
   /** A capture started or stopped: the investigation's runs changed. */
   onRunsChanged(): void;
@@ -41,6 +46,7 @@ const SOURCES: {
   source: CaptureSource | null;
 }[] = [
   { value: ANDROID, label: "Android device (adb)", source: null },
+  { value: "backend", label: "Backend log or service", source: null },
   {
     value: "steady",
     label: "Synthetic, 500 lines/s",
@@ -129,10 +135,25 @@ const LEVEL: Record<string, string> = {
 
 type ViewItem = LiveItem | { kind: "skipped"; seq: number; count: number };
 
-export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }: Props) {
+const STATE_WORD: Record<CaptureInfo["state"]["status"], string> = {
+  starting: "starting",
+  running: "capturing",
+  reconnecting: "reconnecting",
+  stopping: "stopping",
+  stopped: "stopped",
+  failed: "failed",
+};
+
+export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, onNoteSaved }: Props) {
   const invId = investigation.investigation.id;
   const [sourceKey, setSourceKey] = useState("steady");
   const [android, setAndroid] = useState<AndroidChoice | null>(null);
+  const [backend, setBackend] = useState<BackendChoice | null>(null);
+  const onBackend = useCallback((c: BackendChoice | null) => setBackend(c), []);
+  /** Showing the source picker to start another capture. */
+  const [composing, setComposing] = useState(false);
+  const [captures, setCaptures] = useState<CaptureInfo[]>([]);
+  const [corr, setCorr] = useState<{ c: Correlation; anchor: LineRef | null } | null>(null);
   const onAndroid = useCallback((c: AndroidChoice | null) => setAndroid(c), []);
   /** First and last selected seq (shift-click extends). */
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
@@ -167,6 +188,7 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
     let live = true;
     captureList(invId).then(
       (all) => {
+        if (live) setCaptures(all);
         const running = [...all].reverse().find((c) => !isFinal(c.state));
         if (live && running) {
           after.current = Math.max(0, running.last_seq - VIEW_MAX);
@@ -179,6 +201,27 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
       live = false;
     };
   }, [invId]);
+
+  // the investigation's other captures, for the switcher
+  useEffect(() => {
+    const t = setInterval(() => {
+      captureList(invId).then(setCaptures, () => undefined);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [invId]);
+
+  function view(cap: CaptureInfo) {
+    after.current = Math.max(0, cap.last_seq - VIEW_MAX);
+    setItems([]);
+    setRange(null);
+    setFilter(null);
+    setPinned(null);
+    setCorr(null);
+    setUnseen(0);
+    setFollow(true);
+    followRef.current = true;
+    setInfo(cap);
+  }
 
   // pull batches while a capture is attached: one state update per poll
   const captureId = info?.id ?? null;
@@ -278,7 +321,9 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
               package: android.package,
               tag: android.tag,
             }
-          : SOURCES.find((s) => s.value === sourceKey)?.source;
+          : sourceKey === "backend"
+            ? backend && { kind: "backend", source_id: backend.sourceId, from_start: backend.fromStart }
+            : SOURCES.find((s) => s.value === sourceKey)?.source;
       if (!src) return;
       const i = await captureStart(invId, src, record);
       after.current = 0;
@@ -289,12 +334,24 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
       setUnseen(0);
       setFollow(true);
       followRef.current = true;
+      setCorr(null);
       setInfo(i);
+      setComposing(false);
+      captureList(invId).then(setCaptures, () => undefined);
       onRunsChanged();
     } catch (e) {
       setError(message(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function findEverywhere(requestId: string, anchor: LineRef | null) {
+    setError(null);
+    try {
+      setCorr({ c: await correlateRequest(invId, requestId, anchor), anchor });
+    } catch (e) {
+      setError(message(e));
     }
   }
 
@@ -305,6 +362,7 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
     try {
       const r = await captureStop(info.id);
       setInfo(r.capture);
+      captureList(invId).then(setCaptures, () => undefined);
       onRunsChanged();
     } catch (e) {
       setError(message(e));
@@ -353,17 +411,19 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
   const picked = range ? shown.filter((i): i is LiveItem => i.kind !== "skipped" && inRange(i.seq)) : [];
   const sel = picked.length === 1 ? picked[0] : undefined;
   const c = info?.counters;
-  const canStart = sourceKey !== ANDROID || android !== null;
+  const canStart = sourceKey === ANDROID ? android !== null : sourceKey === "backend" ? backend !== null : true;
+  const showNew = composing || !running;
+  const others = captures.filter((x) => x.id !== info?.id && !isFinal(x.state));
 
   return (
     <div className="page live-page">
       <header className="toolbar">
         <h1 className="toolbar-title">Live capture</h1>
-        {!running && (
+        {showNew ? (
           <>
             <label className="pick">
               <span>Source</span>
-              <select value={sourceKey} disabled={running || busy} onChange={(e) => setSourceKey(e.target.value)}>
+              <select value={sourceKey} disabled={busy} onChange={(e) => setSourceKey(e.target.value)}>
                 {SOURCES.map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}
@@ -372,28 +432,47 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
               </select>
             </label>
             <label className="check">
-              <input type="checkbox" checked={record} disabled={running || busy} onChange={(e) => setRecord(e.target.checked)} />
+              <input type="checkbox" checked={record} disabled={busy} onChange={(e) => setRecord(e.target.checked)} />
               Record to disk
             </label>
+            {running && (
+              <button type="button" className="btn-secondary" disabled={busy} onClick={() => setComposing(false)}>
+                Cancel
+              </button>
+            )}
+            <button type="button" className="btn-primary" disabled={busy || !canStart} onClick={() => void start()}>
+              Start capture
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setComposing(true)}>
+              New capture
+            </button>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => void stop()}>
+              {busy ? "Stopping…" : "Stop capture"}
+            </button>
           </>
         )}
-        {running ? (
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void stop()}>
-            {busy ? "Stopping…" : "Stop capture"}
-          </button>
-        ) : (
-          <button type="button" className="btn-primary" disabled={busy || !canStart} onClick={() => void start()}>
-            Start capture
-          </button>
-        )}
       </header>
-      {sourceKey === ANDROID && !running && <AndroidPicker disabled={busy} onChange={onAndroid} />}
+      {showNew && sourceKey === ANDROID && <AndroidPicker disabled={busy} onChange={onAndroid} />}
+      {showNew && sourceKey === "backend" && <BackendPicker workspaceId={workspaceId} disabled={busy} onChange={onBackend} />}
 
       <section className="live-body" aria-label="Live capture">
         {error && (
           <p className="note-msg note-msg-error" role="alert">
             {error}
           </p>
+        )}
+        {others.length > 0 && (
+          <nav className="live-switch small" aria-label="Other captures of this investigation">
+            <span className="muted">Also capturing:</span>
+            {others.map((x) => (
+              <button key={x.id} type="button" className="btn-link small" onClick={() => view(x)}>
+                {x.label} ({STATE_WORD[x.state.status]})
+              </button>
+            ))}
+          </nav>
         )}
         {info ? (
           <div className="live-status" role="status" aria-live="polite" aria-atomic="false">
@@ -535,6 +614,7 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
                     </span>
                   )}
                   {it.log && <span className="live-tag mono">{it.log.tag}</span>}
+                  {it.stream === "stderr" && <span className="live-flag">stderr</span>}
                   {it.kind === "gap" && <span className="live-kind">⚠ Gap</span>}
                   {it.kind === "lifecycle" && <span className="live-kind">Source</span>}
                   {it.operation && (
@@ -590,6 +670,15 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
                   Show request {sel.request_id}
                 </button>
               )}
+              {sel?.request_id && info && (
+                <button
+                  type="button"
+                  className="btn-secondary small"
+                  onClick={() => void findEverywhere(sel.request_id ?? "", { capture_id: info.id, seq: sel.seq })}
+                >
+                  Find in all sources
+                </button>
+              )}
             </div>
             {pinError && (
               <p className="note-msg note-msg-error" role="alert">
@@ -598,6 +687,16 @@ export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }
             )}
             {pinned?.note && <NoteEditor note={pinned.note} onSaved={onNoteSaved} autoFocus />}
           </section>
+        )}
+        {corr && (
+          <CorrelationPanel
+            investigationId={invId}
+            correlation={corr.c}
+            anchor={corr.anchor}
+            onClose={() => setCorr(null)}
+            onPinned={onPinned}
+            onNoteSaved={onNoteSaved}
+          />
         )}
       </section>
     </div>

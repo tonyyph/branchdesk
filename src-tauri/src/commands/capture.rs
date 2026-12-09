@@ -55,6 +55,12 @@ pub enum SourceRequest {
         package: Option<String>,
         tag: Option<String>,
     },
+    /// A saved backend source: a log file to tail or a service to run.
+    Backend {
+        source_id: String,
+        #[serde(default)]
+        from_start: bool,
+    },
     /// Native smoke only: a shell script the smoke harness wrote
     /// (`BRANCHDESK_SMOKE_CHILD`), to check child cleanup for real.
     SmokeProcess,
@@ -78,6 +84,10 @@ pub fn resolve(req: &SourceRequest, smoke: bool) -> Result<SourceSpec, CommandEr
                 lines_before_exit: Some(500),
             }))
         }
+        SourceRequest::Backend { .. } => Err(CommandError {
+            code: "invalid",
+            message: "backend sources are resolved with the store".into(),
+        }),
         SourceRequest::Android { .. } => Err(CommandError {
             code: "invalid",
             message: "Android sources are resolved with the device list".into(),
@@ -169,16 +179,19 @@ pub fn start(
             label: format!("Live: {}", spec.label()),
             role: None,
             persistence: Persistence::Temporary,
-            origin: json!({"kind": "capture", "source": spec.label(), "recording": record}),
+            origin: json!({"kind": "capture", "source": spec.label(), "source_kind": spec.kind(), "recording": record}),
             event_count: 0,
             sources: vec![RunSource {
                 source_id: match &spec {
                     SourceSpec::Synthetic(_) => "synthetic".into(),
                     SourceSpec::Process { .. } => "process".into(),
                     SourceSpec::Adb(a) => format!("android:{}", a.serial),
+                    SourceSpec::Tail(t) => format!("file:{}", t.name),
+                    SourceSpec::Service(v) => format!("service:{}", v.name),
                 },
                 kind: match &spec {
                     SourceSpec::Adb(_) => "mobile".into(),
+                    SourceSpec::Tail(_) | SourceSpec::Service(_) => "backend".into(),
                     _ => "tool".into(),
                 },
                 event_count: 0,
@@ -251,7 +264,13 @@ pub async fn capture_start(
 ) -> Result<CaptureDto, CommandError> {
     let configured = store.with(super::android::chosen)?;
     let smoke = super::SMOKE.load(std::sync::atomic::Ordering::Relaxed);
-    let spec = resolve_request(&source, configured, smoke).await?;
+    let spec = match &source {
+        SourceRequest::Backend {
+            source_id,
+            from_start,
+        } => store.with(|s| super::backend::resolve_source(s, source_id, *from_start))?,
+        other => resolve_request(other, configured, smoke).await?,
+    };
     let info = store.with(|s| start(s, &host, &investigation_id, spec, record))?;
     // Git context at run start, off the IPC path (stage 06 adapter, read-only)
     if let Some(run_id) = info.run_id.clone() {

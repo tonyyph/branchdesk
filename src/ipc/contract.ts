@@ -500,6 +500,8 @@ export interface LiveItem {
   partial?: boolean;
   /** Device log lines: what logcat said about the line. */
   log?: LogMeta;
+  /** "stderr" for a service's error stream. */
+  stream?: string;
 }
 
 export interface LogMeta {
@@ -546,6 +548,7 @@ export interface CaptureInfo {
   owner: string;
   run_id: string | null;
   label: string;
+  source_kind: "android" | "file" | "service" | "synthetic" | "process";
   state: CaptureStatus;
   generation: number;
   started_at_ms: number;
@@ -570,6 +573,7 @@ export interface CapturePoll {
 export type CaptureSource =
   | { kind: "synthetic"; profile: "steady" | "faults"; rate_per_sec: number }
   | { kind: "android"; serial: string; package: string | null; tag: string | null }
+  | { kind: "backend"; source_id: string; from_start: boolean }
   | { kind: "smoke_process" };
 
 export function isFinal(s: CaptureStatus): boolean {
@@ -687,6 +691,196 @@ export function deviceName(d: AndroidDevice): string {
   return `${d.avd ?? d.model ?? "Android device"} (${d.serial})`;
 }
 
+// ---- backend sources, correlation, HTTP (DTO v1, commands/{backend,http}.rs) ----------
+
+export interface BackendSource {
+  id: string;
+  workspace_id: string;
+  kind: "file" | "service";
+  name: string;
+  /** Chosen with a native picker. */
+  path: string;
+  args: string[];
+  cwd: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export function backendSources(workspaceId: string): Promise<BackendSource[]> {
+  return invoke<BackendSource[]>("backend_sources", { workspaceId });
+}
+/** Native file picker; null when cancelled. */
+export function backendChooseFile(workspaceId: string): Promise<BackendSource | null> {
+  return invoke<BackendSource | null>("backend_choose_file", { workspaceId });
+}
+/** Native picker for the program; null when cancelled. */
+export function backendChooseService(workspaceId: string): Promise<BackendSource | null> {
+  return invoke<BackendSource | null>("backend_choose_service", { workspaceId });
+}
+export function backendChooseCwd(sourceId: string): Promise<BackendSource | null> {
+  return invoke<BackendSource | null>("backend_choose_cwd", { sourceId });
+}
+export function backendUpdateSource(sourceId: string, name: string, args: string[]): Promise<BackendSource> {
+  return invoke<BackendSource>("backend_update_source", { sourceId, name, args });
+}
+export function backendDeleteSource(sourceId: string): Promise<void> {
+  return invoke("backend_delete_source", { sourceId });
+}
+export function smokeBackendUrl(): Promise<string | null> {
+  return invoke<string | null>("smoke_backend_url");
+}
+export function smokeBackendSource(workspaceId: string): Promise<BackendSource | null> {
+  return invoke<BackendSource | null>("smoke_backend_source", { workspaceId });
+}
+
+export function redactFieldsGet(): Promise<string[]> {
+  return invoke<string[]>("redact_fields_get");
+}
+export function redactFieldsSet(fields: string[]): Promise<string[]> {
+  return invoke<string[]>("redact_fields_set", { fields });
+}
+
+export interface LineRef {
+  capture_id: string;
+  seq: number;
+}
+
+export interface SourceLines {
+  capture_id: string;
+  label: string;
+  source_kind: CaptureInfo["source_kind"];
+  side: "mobile" | "backend" | "other";
+  items: LiveItem[];
+}
+
+export interface HttpExchange {
+  id: string;
+  workspace_id: string;
+  investigation_id: string | null;
+  request_id: string | null;
+  env: string;
+  correlation_id: string;
+  method: string;
+  url: string;
+  status: number | null;
+  outcome: "response" | "timeout" | "cancelled" | "failed";
+  sent_at: number;
+  duration_ms: number;
+  data: {
+    request: { url: string; headers: { name: string; value: string }[]; body: HttpBody; body_bytes: number };
+    response: null | {
+      status: number;
+      headers: { name: string; value: string }[];
+      body: HttpBody;
+      bytes_read: number;
+      declared_length: number | null;
+      truncated: boolean;
+    };
+    error: string | null;
+  };
+}
+
+export type HttpBody =
+  | { kind: "empty" }
+  | { kind: "json"; json: unknown }
+  | { kind: "invalid_json"; error: string; text: string }
+  | { kind: "json_truncated" | "text"; text: string }
+  | { kind: "binary"; bytes: number };
+
+export interface Correlation {
+  dto_version: number;
+  request_id: string;
+  matches: SourceLines[];
+  exchanges: HttpExchange[];
+  /** Only when no backend line carries the id: backend lines close in time. */
+  near_in_time: SourceLines[];
+  window_ms: number;
+}
+
+/** Every capture of the investigation and the HTTP sends with this request id. */
+export async function correlateRequest(investigationId: string, requestId: string, anchor: LineRef | null): Promise<Correlation> {
+  return assertVersion(await invoke<Correlation>("correlate_request", { investigationId, requestId, anchor }));
+}
+
+/** Pins two lines linked by hand (close in time, no shared id). */
+export async function pinManualLink(investigationId: string, a: LineRef, b: LineRef, noteBody: string | null): Promise<PinDto> {
+  return assertVersion(await invoke<PinDto>("pin_manual_link", { investigationId, a, b, noteBody }));
+}
+
+export interface HttpHeader {
+  name: string;
+  value: string;
+}
+
+export interface HttpRequestDraft {
+  name: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+  url: string;
+  headers: HttpHeader[];
+  body: string;
+  timeout_ms: number;
+  request_id_header: string;
+}
+
+export interface HttpRequestDef extends HttpRequestDraft {
+  id: string;
+  workspace_id: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface HttpEnvDto {
+  name: "local" | "staging";
+  vars: Record<string, string>;
+  /** Secret variable → whether the Keychain holds a value (never the value). */
+  secrets: Record<string, boolean>;
+}
+
+export interface HttpWorkspace {
+  dto_version: number;
+  requests: HttpRequestDef[];
+  envs: HttpEnvDto[];
+  redact_fields: string[];
+}
+
+export async function httpWorkspace(workspaceId: string): Promise<HttpWorkspace> {
+  return assertVersion(await invoke<HttpWorkspace>("http_workspace", { workspaceId }));
+}
+export function httpSaveRequest(workspaceId: string, id: string | null, draft: HttpRequestDraft): Promise<HttpRequestDef> {
+  return invoke<HttpRequestDef>("http_save_request", { workspaceId, id, draft });
+}
+export function httpDeleteRequest(id: string): Promise<void> {
+  return invoke("http_delete_request", { id });
+}
+/** `secrets[].value` null keeps the Keychain value. */
+export function httpSaveEnv(
+  workspaceId: string,
+  env: "local" | "staging",
+  vars: Record<string, string>,
+  secrets: { name: string; value: string | null }[],
+): Promise<HttpEnvDto> {
+  return invoke<HttpEnvDto>("http_save_env", { workspaceId, env, vars, secrets });
+}
+export async function httpSend(request: {
+  workspace_id: string;
+  investigation_id: string | null;
+  request_id: string;
+  env: "local" | "staging";
+  send_id: string;
+  confirm_repeat: boolean;
+}): Promise<HttpExchange> {
+  return assertVersion(await invoke<{ dto_version: number; exchange: HttpExchange }>("http_send", { request })).exchange;
+}
+export function httpCancel(sendId: string): Promise<boolean> {
+  return invoke<boolean>("http_cancel", { sendId });
+}
+export function httpHistory(requestId: string): Promise<HttpExchange[]> {
+  return invoke<HttpExchange[]>("http_history", { requestId });
+}
+export function smokeKeychainCleanup(workspaceId: string): Promise<number> {
+  return invoke<number>("smoke_keychain_cleanup", { workspaceId });
+}
+
 export function captureSimulateWake(): Promise<void> {
   return invoke("capture_simulate_wake");
 }
@@ -724,6 +918,10 @@ export function smokePhase(): Promise<number> {
 
 export function smokeRepo(): Promise<string | null> {
   return invoke<string | null>("smoke_repo");
+}
+
+export function smokeLog(line: string): Promise<void> {
+  return invoke("smoke_log", { line });
 }
 
 export function smokeFakeAdb(action: "restart" | "unplug" | "replug", serial: string): Promise<void> {

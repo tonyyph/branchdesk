@@ -1,0 +1,129 @@
+/* ---- HTTP view (stage 09) ---- */
+.http-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+.http-page .toolbar-title {
+  flex: 1 0 auto;
+}
+.http-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 280px;
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  min-width: 0;
+  overflow: auto;
+}
+@media (max-width: 1180px) {
+  .http-layout {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+  .http-vars {
+    grid-column: 1 / -1;
+  }
+}
+.http-list ul,
+.http-history ul,
+.http-headers-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.http-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-s);
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.http-item.is-selected {
+  background: var(--accent-soft);
+}
+.http-method {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.http-main,
+.http-vars {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.http-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.http-url,
+.http-grow {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.http-headers {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.http-body-edit textarea,
+.backend-args textarea {
+  width: 100%;
+  min-width: 0;
+}
+.http-body-edit,
+.http-fields {
+  display: grid;
+  gap: var(--space-1);
+}
+.http-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--warning-bg);
+}
+.http-confirm p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.http-result,
+.corr-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.http-body {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+.http-var {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--space-1);
+  align-items: center;
+}
+.http-var .check,
+.http-var .btn-link {
+  justify-self: start;
+}

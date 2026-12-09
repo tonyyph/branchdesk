@@ -23,6 +23,7 @@
     "retained": 5,
     "retained_bytes": 782,
     "run_id": "run_golden",
+    "source_kind": "process",
     "started_at_ms": 1765184400000,
     "state": {
       "reason": "the source ended",
