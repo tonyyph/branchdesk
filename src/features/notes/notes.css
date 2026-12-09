@@ -207,3 +207,9 @@
   max-height: 16em;
   overflow: auto;
 }
+
+.db-evidence pre {
+  margin: var(--space-1) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

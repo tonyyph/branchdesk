@@ -179,15 +179,45 @@ CREATE INDEX http_exchange_by_investigation ON http_exchange (investigation_id, 
 CREATE INDEX http_exchange_by_correlation ON http_exchange (correlation_id);
 "#;
 
+/// v6 — connection profiles for the user's own databases (never this
+/// store) and saved, parameterized queries. Passwords live in the Keychain.
+const V6_DATABASES: &str = r#"
+CREATE TABLE db_profile (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    kind          TEXT NOT NULL CHECK (kind IN ('postgres', 'sqlite')),
+    env           TEXT NOT NULL CHECK (env IN ('local', 'staging')),
+    config        TEXT NOT NULL CHECK (json_valid(config)),
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+);
+CREATE INDEX db_profile_by_workspace ON db_profile (workspace_id, created_at);
+
+CREATE TABLE db_query (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    sql           TEXT NOT NULL CHECK (length(sql) BETWEEN 1 AND 100000),
+    params        TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(params)),
+    row_cap       INTEGER NOT NULL,
+    timeout_ms    INTEGER NOT NULL,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+);
+CREATE INDEX db_query_by_workspace ON db_query (workspace_id, created_at);
+"#;
+
 pub const MIGRATIONS: &[(i64, &str)] = &[
     (1, V1_CORE),
     (2, V2_SESSION),
     (3, V3_GIT),
     (4, V4_SETTINGS),
     (5, V5_BACKEND),
+    (6, V6_DATABASES),
 ];
 
-pub const LATEST: i64 = 5;
+pub const LATEST: i64 = 6;
 
 pub fn user_version(conn: &Connection) -> Result<i64, StoreError> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

@@ -12,6 +12,10 @@ import {
   smokeBackendUrl,
   smokeFakeAdb,
   smokeFakeSimctl,
+  dbWorkspace,
+  smokeDbCleanup,
+  smokeDbPostgres,
+  smokeDbSqlite,
   smokeKeychainCleanup,
   smokeLog,
   captureSimulateWake,
@@ -292,9 +296,12 @@ export async function runSmokeIfRequested(): Promise<void> {
   for (const l of layouts) {
     checks.push(
       await check(`layout.${l.name}`, async () => {
+        void smokeLog(`layout ${l.name}: resizing`);
         await smokeLayout(l.w, l.h, l.zoom);
+        void smokeLog(`layout ${l.name}: resized`);
         document.querySelector<HTMLInputElement>(`input[name=theme][value=${l.theme}]`)?.click();
         await settle();
+        void smokeLog(`layout ${l.name}: settled`);
         const problems = layoutProblems();
         const drawer = getComputedStyle(await waitFor(() => document.querySelector("aside.inspector"))).position === "absolute";
         const expectDrawer = window.innerWidth < 1080;
@@ -319,6 +326,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   await androidPhaseOne(checks);
   await backendPhaseOne(checks);
   await iosPhaseOne(checks);
+  await dbPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -375,6 +383,17 @@ async function phaseTwo(checks: SmokeCheck[]) {
     }),
   );
   checks.push(
+    await check("db.profiles_and_queries_after_restart", async () => {
+      const ws = (await workspaceOpen()).workspace.id;
+      const w = await dbWorkspace(ws);
+      const pgp = w.profiles.find((p) => p.config.kind === "postgres");
+      expect(pgp?.has_password === true, "the password is still in the Keychain");
+      expect(!JSON.stringify(w).includes("reader-not-a-real-password"), "the password never reaches the WebView");
+      expect(w.queries.some((q) => q.name === "Transaction of a request"), "saved query restored");
+      return `${w.profiles.length} connections (password in the Keychain, not sent to the WebView), ${w.queries.length} saved query`;
+    }),
+  );
+  checks.push(
     await check("close.pending_edit_typed", async () => {
       const box = await waitFor(noteBox);
       typeInto(box, EDIT_TEXT);
@@ -388,9 +407,10 @@ async function phaseThree(checks: SmokeCheck[]) {
   checks.push(
     await check("keychain.smoke_items_removed", async () => {
       const ws = (await workspaceOpen()).workspace.id;
-      const n = await smokeKeychainCleanup(ws);
+      const n = (await smokeKeychainCleanup(ws)) + (await smokeDbCleanup(ws));
       const local = (await httpWorkspace(ws)).envs.find((e) => e.name === "local");
-      expect(n >= 1 && local?.secrets.token === false, `removed ${n}; token set: ${String(local?.secrets.token)}`);
+      const pgp = (await dbWorkspace(ws)).profiles.find((p) => p.config.kind === "postgres");
+      expect(n >= 2 && local?.secrets.token === false && pgp?.has_password === false, `removed ${n}; token set: ${String(local?.secrets.token)}; db password: ${String(pgp?.has_password)}`);
       return `${n} Keychain item(s) of the smoke's own service removed (the script checks with \`security\`)`;
     }),
   );
@@ -436,8 +456,12 @@ async function phaseThree(checks: SmokeCheck[]) {
     await check("store.search_workspace", async () => {
       const ws = await workspaceOpen();
       const hits = await workspaceSearch(ws.workspace.id, "LOCAL_7F3A");
-      expect(hits.length === 1 && hits[0]?.title === "refresh_transactions cache.merge", JSON.stringify(hits));
-      return `1 hit: note on ${hits[0]?.title}`;
+      const titles = hits.map((h) => h.title).sort();
+      expect(
+        JSON.stringify(titles) === JSON.stringify(["1 row × 7 columns from Transaction of a request (local)", "refresh_transactions cache.merge"]),
+        JSON.stringify(titles),
+      );
+      return `2 hits: the note on the compare row and the note on the pinned DB row`;
     }),
   );
 }
@@ -1139,4 +1163,131 @@ async function waitForAsync(probe: () => Promise<boolean>, timeoutMs: number, wh
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error(`timed out: ${what}`);
+}
+
+// ---- the user's databases (stage 11) -----------------------------------------------------
+
+const GATE_SQL =
+  "SELECT t.id, t.client_ref, t.status, t.amount, t.merchant, t.note, t.created_at, t.receipt, t.card_token FROM payment_requests r JOIN transactions t ON t.id = r.transaction_id WHERE r.request_id = :request_id";
+
+function setTextArea(el: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  setter?.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function labelled<T extends HTMLElement>(root: ParentNode, text: string): T | null {
+  const label = [...root.querySelectorAll("label")].find((l) => l.querySelector("span")?.textContent === text);
+  return (label?.querySelector("input, select, textarea") as T | null) ?? null;
+}
+
+async function runAndWait(buttonPrefix: string): Promise<HTMLElement> {
+  const b = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.startsWith(buttonPrefix) && !x.disabled), 10_000, `button ${buttonPrefix}`);
+  const before = byLabel("Result");
+  b.click();
+  // the previous result stays until this run answers: wait for a new one, or an error
+  return waitFor(
+    () => {
+      const r = byLabel("Result");
+      if (r && r !== before) return r;
+      const alert = document.querySelector<HTMLElement>(".db-page [role=alert]");
+      return alert && alert.textContent ? alert : null;
+    },
+    15_000,
+    "result or error",
+  );
+}
+
+async function dbPhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("db.gate_one_record_for_two_ui_rows", async () => {
+      const pgc = await smokeDbPostgres();
+      if (!pgc) throw new Error("no smoke PostgreSQL");
+      goTo("Databases");
+      await waitFor(() => (textOf(".toolbar-title") === "Databases" ? true : null), 10_000, "Databases view");
+      buttonNamed("Add PostgreSQL")?.click();
+      const conn = await waitFor(() => byLabel("Connection"), 5000, "connection editor");
+      const set = (label: string, v: string) => {
+        const el = labelled<HTMLInputElement>(conn, label);
+        if (!el) throw new Error(`no field ${label}`);
+        setInput(el, v);
+      };
+      set("Name", "Ledger (smoke)");
+      set("Host", pgc.host);
+      set("Port", String(pgc.port));
+      set("Database", pgc.database);
+      set("User", pgc.user);
+      set("Password", pgc.password);
+      buttonNamed("Save connection")?.click();
+      await waitFor(() => (textOf(".db-profile").includes("password in Keychain") ? true : null), 10_000, "saved");
+      buttonNamed("Test connection")?.click();
+      await waitFor(() => (textOf(".db-tested").includes("Connected: PostgreSQL 16") ? true : null), 15_000, "connected");
+      expect(textOf(".db-tested").includes("as branchdesk_reader") && textOf(".db-tested").includes("transactions"), textOf(".db-tested").slice(0, 200));
+
+      const q = byLabel("Saved query");
+      if (!q) throw new Error("no query editor");
+      const nameBox = labelled<HTMLInputElement>(q, "Query name");
+      if (nameBox) setInput(nameBox, "Transaction of a request");
+      const sqlBox = q.querySelector<HTMLTextAreaElement>("textarea");
+      if (sqlBox) setTextArea(sqlBox, GATE_SQL);
+      const pname = byLabel<HTMLInputElement>("Parameter 1 name");
+      if (pname) setInput(pname, "request_id");
+      const fill = await waitFor(() => byLabel<HTMLSelectElement>("Fill :request_id from a request id"), 5000, "request id picker");
+      expect([...fill.options].some((o) => o.value === "req_6c2d1a88"), "the bad run's request id is offered");
+      setSelect(fill, "req_6c2d1a88");
+      const res = await runAndWait("Run on Ledger (smoke)");
+      if (res.getAttribute("role") === "alert") throw new Error(`query failed: ${res.textContent}`);
+      const body = res.textContent ?? "";
+      expect(body.includes("1 row") && body.includes("tx_1001") && body.includes("125000.00"), body.slice(0, 300));
+      expect(res.querySelector("[title='empty text, not NULL']") !== null, "note is empty text, not NULL");
+      expect(body.includes("6,614 characters, first 4,096 kept"), "long receipt previewed");
+      expect(body.includes("[REDACTED]") && !body.includes("card_tok_fake"), "secret column hidden");
+      // the bad run's list had two "Demo Coffee 125.000 ₫" rows; the database has this one
+      (res.querySelector<HTMLInputElement>("input[aria-label='Row 1']") as HTMLInputElement).click();
+      (res.querySelector<HTMLInputElement>("input[aria-label='Column receipt']") as HTMLInputElement).click();
+      (res.querySelector<HTMLInputElement>("input[aria-label='Column card_token']") as HTMLInputElement).click();
+      await new Promise((r) => setTimeout(r, 50));
+      const pinBtn = [...res.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Pin 1 row"));
+      if (!pinBtn) throw new Error("no pin button");
+      pinBtn.click();
+      await waitFor(() => (res.textContent?.includes("Pinned: 1 row × 7 columns from Transaction of a request (local)") ? true : null), 5000, "pinned");
+      const note = await waitFor(() => res.querySelector<HTMLTextAreaElement>("textarea"), 5000, "note box");
+      typeInto(note, "DB has one tx_1001 for req_6c2d1a88; the bad run listed two Demo Coffee rows (local_7f3a + tx_1001)");
+      await shot("db-gate", checks);
+
+      // a write is refused by the database
+      if (sqlBox) setTextArea(sqlBox, "DELETE FROM transactions WHERE id = :request_id");
+      const err = await runAndWait("Run on Ledger (smoke)");
+      const msg = err.getAttribute("role") === "alert" ? (err.textContent ?? "") : textOf(".db-page [role=alert]");
+      expect(msg.includes("read-only transaction") || msg.includes("permission denied"), `write: ${msg}`);
+      if (sqlBox) setTextArea(sqlBox, GATE_SQL);
+      buttonNamed("Save query")?.click();
+      await waitFor(() => (buttonNamed("Saved") ? true : null), 5000, "query saved");
+      return "Test connection as branchdesk_reader; req_6c2d1a88 → 1 row tx_1001 (125000.00, note empty not NULL, long receipt previewed, card_token hidden); pinned 1 row × 7 columns with a note; DELETE refused by the database";
+    }),
+  );
+  checks.push(
+    await check("db.sqlite_fixture_same_answer", async () => {
+      const ws = (await workspaceOpen()).workspace.id;
+      const p = await smokeDbSqlite(ws);
+      if (!p) throw new Error("no smoke SQLite");
+      goTo("Notes");
+      await waitFor(() => (textOf(".toolbar-title") !== "Databases" ? true : null), 5000, "left Databases");
+      goTo("Databases");
+      const item = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".http-list button")].find((b) => b.textContent?.includes(p.name)), 10_000, "sqlite profile listed");
+      item.click();
+      const qItem = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".http-list button")].find((b) => b.textContent === "Transaction of a request"), 5000, "saved query listed");
+      qItem.click();
+      const v = await waitFor(() => byLabel<HTMLInputElement>("Value of :request_id"), 5000, "value box");
+      setInput(v, "req_6c2d1a88");
+      const res = await runAndWait(`Run on ${p.name}`);
+      if (res.getAttribute("role") === "alert") throw new Error(`query failed: ${res.textContent}`);
+      const body = res.textContent ?? "";
+      expect(body.includes("1 row") && body.includes("tx_1001"), body.slice(0, 200));
+      expect(body.includes("(read only)") || textOf(".db-profile").includes("(read only)"), "opened read only");
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      return `${p.name} opened read only: same query → 1 row tx_1001`;
+    }),
+  );
 }

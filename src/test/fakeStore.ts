@@ -7,6 +7,10 @@ import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
 import type {
+  DbProfile,
+  DbResult,
+  QueryDraft,
+  SavedQuery,
   IosStatus,
   BackendSource,
   HttpEnvDto,
@@ -86,6 +90,12 @@ export class FakeStore {
   exchanges: HttpExchange[] = [];
   /** Status the fake server answers with. */
   httpStatus = 200;
+  dbProfiles: DbProfile[] = [];
+  dbQueries: SavedQuery[] = [];
+  /** Kept results by run token (pins read from here, like Rust). */
+  dbRuns = new Map<string, { result: DbResult; profile: DbProfile; query: SavedQuery; values: string[]; at: number }>();
+  /** Error code db_run fails with, if set. */
+  dbRunError: { code: string; message: string } | null = null;
   ios: IosStatus = {
     dto_version: 1,
     xcode: { developer_dir: "/Applications/Xcode.app/Contents/Developer", found_by: "xcode-select" },
@@ -583,6 +593,138 @@ export class FakeStore {
           title: `${lines.length} ${lines.length === 1 ? "line" : "lines"} from ${c.info.label}`,
           snapshot: { schema: 1, source: c.info.label, lines },
           provenance: { capture_id: c.info.id, from_seq: a.fromSeq, to_seq: a.toSeq },
+          live_ref: null,
+          created_at: t,
+        };
+        this.evidence.push(ev);
+        const note = typeof a.noteBody === "string" ? this.newNote(ev.investigation_id, ev.id, a.noteBody, t) : null;
+        return v({ dto_version: 1, evidence: ev, note });
+      }
+      case "db_workspace":
+        return v({ dto_version: 1, profiles: this.dbProfiles, queries: this.dbQueries });
+      case "db_choose_sqlite": {
+        const t = this.now();
+        const p: DbProfile = {
+          id: this.id("db"),
+          workspace_id: String(a.workspaceId),
+          name: "ledger.sqlite",
+          env: "local",
+          config: { kind: "sqlite", path: "/Users/fixture/data/ledger.sqlite" },
+          created_at: t,
+          updated_at: t,
+          has_password: false,
+        };
+        this.dbProfiles.push(p);
+        return v(p);
+      }
+      case "db_save_profile": {
+        const input = a.profile as { id: string | null; name: string; env: "local" | "staging"; config: DbProfile["config"]; password: string | null };
+        if (input.config.kind === "postgres" && input.config.sslmode === "disable" && !["127.0.0.1", "localhost"].includes(input.config.host)) {
+          throw { code: "invalid", message: `${input.config.host} is not this Mac: use TLS (verify-full) so the password and the data are not sent in clear` };
+        }
+        const t = this.now();
+        const old = this.dbProfiles.find((x) => x.id === input.id);
+        const p: DbProfile = {
+          id: old?.id ?? this.id("db"),
+          workspace_id: String(a.workspaceId),
+          name: input.name,
+          env: input.env,
+          config: old?.config.kind === "sqlite" ? old.config : input.config,
+          created_at: old?.created_at ?? t,
+          updated_at: t,
+          has_password: input.password !== null ? input.password !== "" : (old?.has_password ?? false),
+        };
+        this.dbProfiles = old ? this.dbProfiles.map((x) => (x.id === p.id ? p : x)) : [...this.dbProfiles, p];
+        return v(p);
+      }
+      case "db_delete_profile":
+        this.dbProfiles = this.dbProfiles.filter((x) => x.id !== a.id);
+        return v(null);
+      case "db_test":
+        return v({
+          dto_version: 1,
+          info: { version: "PostgreSQL 16.15 (Homebrew)", user: "branchdesk_reader", database: "ledger", writable_tables: 0, warnings: [] },
+          tables: [
+            { schema: "public", name: "payment_requests", columns: [["request_id", "text"], ["transaction_id", "text"]] },
+            { schema: "public", name: "transactions", columns: [["id", "text"], ["amount", "numeric"], ["note", "text"]] },
+          ],
+        });
+      case "db_save_query": {
+        const d = a.draft as QueryDraft;
+        if (!d.name.trim()) throw { code: "invalid", message: "give the query a name (at most 200 characters)" };
+        const t = this.now();
+        const old = this.dbQueries.find((x) => x.id === a.id);
+        const q: SavedQuery = { ...d, id: old?.id ?? this.id("q"), workspace_id: String(a.workspaceId), created_at: old?.created_at ?? t, updated_at: t };
+        this.dbQueries = old ? this.dbQueries.map((x) => (x.id === q.id ? q : x)) : [...this.dbQueries, q];
+        return v(q);
+      }
+      case "db_delete_query":
+        this.dbQueries = this.dbQueries.filter((x) => x.id !== a.id);
+        return v(null);
+      case "db_request_ids":
+        return v(["req_6c2d1a88", "req_3e8c0d71", "req_0b7e4f12"]);
+      case "db_cancel":
+        return v(false);
+      case "db_run": {
+        if (this.dbRunError) throw this.dbRunError;
+        const profile = this.dbProfiles.find((x) => x.id === a.profileId);
+        const query = this.dbQueries.find((x) => x.id === a.queryId);
+        if (!profile || !query) throw { code: "not_found", message: "not found" };
+        const values = a.values as string[];
+        const hit = values[0] === "req_6c2d1a88" || values[0] === "cr_55";
+        const result: DbResult = {
+          columns: [
+            { name: "id", db_type: "text", hidden: false },
+            { name: "amount", db_type: "numeric", hidden: false },
+            { name: "note", db_type: "text", hidden: false },
+            { name: "merchant", db_type: "text", hidden: false },
+            { name: "created_at", db_type: "timestamptz", hidden: false },
+            { name: "receipt", db_type: "text", hidden: false },
+            { name: "card_token", db_type: "text", hidden: true },
+          ],
+          rows: hit
+            ? [
+                [
+                  { kind: "text", value: "tx_1001" },
+                  { kind: "decimal", value: "125000.00" },
+                  { kind: "text", value: "" },
+                  { kind: "null" },
+                  { kind: "timestamp", value: "2026-12-08 02:00:00.125000Z" },
+                  { kind: "text", value: "Receipt 1001: line item; ", full_len: 6614 },
+                  { kind: "redacted", value: "[REDACTED]" },
+                ],
+              ]
+            : [],
+          truncated: false,
+          row_cap: query.row_cap,
+          elapsed_ms: 4,
+        };
+        const at = Date.now();
+        this.dbRuns.set(String(a.token), { result, profile, query, values, at });
+        return v({ dto_version: 1, token: a.token, executed_at: at, env: profile.env, profile_name: profile.name, result });
+      }
+      case "pin_db_rows": {
+        const run = this.dbRuns.get(String(a.token));
+        if (!run) throw { code: "not_found", message: "that result is no longer kept; run the query again" };
+        const rows = a.rows as number[];
+        const columns = a.columns as number[];
+        const t = this.now();
+        const ev: Evidence = {
+          id: this.id("ev"),
+          investigation_id: String(a.investigationId),
+          kind: "db_rows",
+          title: `${rows.length} ${rows.length === 1 ? "row" : "rows"} × ${columns.length} columns from ${run.query.name} (${run.profile.env})`,
+          snapshot: {
+            schema: 1,
+            database: { name: run.profile.name, kind: run.profile.config.kind, env: run.profile.env },
+            query: { name: run.query.name, template: run.query.sql, params: run.query.params.map((p, i) => ({ name: p.name, type: p.type, value: run.values[i] })) },
+            executed_at: run.at,
+            columns: columns.map((c) => run.result.columns[c]),
+            rows: rows.map((r) => columns.map((c) => run.result.rows[r]?.[c])),
+            result_rows: run.result.rows.length,
+            result_truncated: false,
+          },
+          provenance: { run: a.token },
           live_ref: null,
           created_at: t,
         };

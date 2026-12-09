@@ -33,6 +33,7 @@ import { GitView } from "./features/git/GitView";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
 import { HttpView } from "./features/http/HttpView";
+import { DatabaseView } from "./features/database/DatabaseView";
 import { RecordedRuns, recordedRuns } from "./features/compare/RecordedRuns";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
@@ -346,7 +347,11 @@ export default function App() {
   const storeMessage = store.status === "unavailable" ? store.message : null;
 
   let main;
-  if (view === "http" && store.status === "ready") {
+  if (view === "db" && store.status === "ready") {
+    main = (
+      <DatabaseView key={store.workspace.id} workspaceId={store.workspace.id} investigation={inv} onPinned={onPinned} onNoteSaved={onNoteSaved} />
+    );
+  } else if (view === "http" && store.status === "ready") {
     main = (
       <HttpView key={store.workspace.id} workspaceId={store.workspace.id} investigation={inv} onPinned={onPinned} onNoteSaved={onNoteSaved} />
     );

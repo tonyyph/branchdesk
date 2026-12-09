@@ -3,6 +3,7 @@
 pub mod android;
 pub mod backend;
 pub mod capture;
+pub mod databases;
 pub mod dto;
 pub mod git;
 pub mod http;

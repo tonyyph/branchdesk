@@ -7,6 +7,7 @@
 //! (optimistic locking) instead of last-writer-wins.
 
 pub mod backend;
+pub mod databases;
 pub mod migrations;
 pub mod secrets;
 #[cfg(test)]

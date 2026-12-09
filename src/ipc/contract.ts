@@ -931,6 +931,136 @@ export function smokeKeychainCleanup(workspaceId: string): Promise<number> {
   return invoke<number>("smoke_keychain_cleanup", { workspaceId });
 }
 
+// ---- external databases (DTO v1, commands/databases.rs) ----------------------------
+
+export type DbConfig =
+  | { kind: "postgres"; host: string; port: number; database: string; user: string; sslmode: "disable" | "verify-full" }
+  | { kind: "sqlite"; path: string };
+
+export interface DbProfile {
+  id: string;
+  workspace_id: string;
+  name: string;
+  env: "local" | "staging";
+  config: DbConfig;
+  created_at: number;
+  updated_at: number;
+  /** The Keychain holds a password (never the password). */
+  has_password: boolean;
+}
+
+export type ParamType = "text" | "int" | "bigint" | "numeric" | "bool" | "timestamp" | "date" | "uuid";
+
+export interface QueryDraft {
+  name: string;
+  /** With `:name` placeholders. */
+  sql: string;
+  params: { name: string; type: ParamType }[];
+  row_cap: number;
+  timeout_ms: number;
+}
+
+export interface SavedQuery extends QueryDraft {
+  id: string;
+  workspace_id: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DbCell {
+  kind: "null" | "bool" | "int" | "float" | "decimal" | "text" | "timestamp" | "date" | "time" | "uuid" | "json" | "bytes" | "other" | "redacted";
+  value?: string;
+  /** Full length when the value was cut to a preview. */
+  full_len?: number;
+  db_type?: string;
+}
+
+export interface DbColumn {
+  name: string;
+  db_type: string;
+  hidden: boolean;
+}
+
+export interface DbResult {
+  columns: DbColumn[];
+  rows: DbCell[][];
+  truncated: boolean;
+  row_cap: number;
+  elapsed_ms: number;
+}
+
+export interface DbRun {
+  dto_version: number;
+  token: string;
+  executed_at: number;
+  env: string;
+  profile_name: string;
+  result: DbResult;
+}
+
+export interface DbServerInfo {
+  version: string;
+  user: string | null;
+  database: string | null;
+  writable_tables: number | null;
+  warnings: string[];
+}
+
+export interface DbTable {
+  schema: string | null;
+  name: string;
+  columns: [string, string][];
+}
+
+export async function dbWorkspace(workspaceId: string): Promise<{ profiles: DbProfile[]; queries: SavedQuery[] }> {
+  return assertVersion(await invoke<{ dto_version: number; profiles: DbProfile[]; queries: SavedQuery[] }>("db_workspace", { workspaceId }));
+}
+/** `password`: null keeps the Keychain value, "" removes it. */
+export function dbSaveProfile(
+  workspaceId: string,
+  profile: { id: string | null; name: string; env: string; config: DbConfig; password: string | null },
+): Promise<DbProfile> {
+  return invoke<DbProfile>("db_save_profile", { workspaceId, profile });
+}
+/** Native file picker; null when cancelled. */
+export function dbChooseSqlite(workspaceId: string, env: string): Promise<DbProfile | null> {
+  return invoke<DbProfile | null>("db_choose_sqlite", { workspaceId, env });
+}
+export function dbDeleteProfile(id: string): Promise<void> {
+  return invoke("db_delete_profile", { id });
+}
+export async function dbTest(profileId: string): Promise<{ info: DbServerInfo; tables: DbTable[] }> {
+  return assertVersion(await invoke<{ dto_version: number; info: DbServerInfo; tables: DbTable[] }>("db_test", { profileId }));
+}
+export function dbSaveQuery(workspaceId: string, id: string | null, draft: QueryDraft): Promise<SavedQuery> {
+  return invoke<SavedQuery>("db_save_query", { workspaceId, id, draft });
+}
+export function dbDeleteQuery(id: string): Promise<void> {
+  return invoke("db_delete_query", { id });
+}
+/** Runs a saved query: only from an explicit Run. */
+export async function dbRun(token: string, profileId: string, queryId: string, values: string[]): Promise<DbRun> {
+  return assertVersion(await invoke<DbRun>("db_run", { token, profileId, queryId, values }));
+}
+export function dbCancel(token: string): Promise<boolean> {
+  return invoke<boolean>("db_cancel", { token });
+}
+export function dbRequestIds(investigationId: string): Promise<string[]> {
+  return invoke<string[]>("db_request_ids", { investigationId });
+}
+export async function pinDbRows(investigationId: string, token: string, rows: number[], columns: number[], noteBody: string | null): Promise<PinDto> {
+  return assertVersion(await invoke<PinDto>("pin_db_rows", { investigationId, token, rows, columns, noteBody }));
+}
+export function smokeDbSqlite(workspaceId: string): Promise<DbProfile | null> {
+  return invoke<DbProfile | null>("smoke_db_sqlite", { workspaceId });
+}
+export function smokeDbPostgres(): Promise<{ host: string; port: number; database: string; user: string; password: string } | null> {
+  return invoke("smoke_db_postgres");
+}
+export function smokeDbCleanup(workspaceId: string): Promise<number> {
+  return invoke<number>("smoke_db_cleanup", { workspaceId });
+}
+
 export function captureSimulateWake(): Promise<void> {
   return invoke("capture_simulate_wake");
 }

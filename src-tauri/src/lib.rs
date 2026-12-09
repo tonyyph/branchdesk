@@ -40,6 +40,7 @@ pub fn run() {
             }
             app.manage(capture_host);
             app.manage(commands::http::HttpHost::keychain());
+            app.manage(commands::databases::DbHost::keychain(&data_dir));
             // keep the window above others so smoke screenshots show the app
             if commands::SMOKE.load(Ordering::Relaxed) {
                 if let Some(w) = app.get_webview_window("main") {
@@ -101,6 +102,20 @@ pub fn run() {
             commands::ios::ios_status,
             commands::ios::ios_apps,
             commands::recorded::compare_recorded_runs,
+            commands::databases::db_workspace,
+            commands::databases::db_save_profile,
+            commands::databases::db_choose_sqlite,
+            commands::databases::db_delete_profile,
+            commands::databases::db_test,
+            commands::databases::db_save_query,
+            commands::databases::db_delete_query,
+            commands::databases::db_run,
+            commands::databases::db_cancel,
+            commands::databases::db_request_ids,
+            commands::databases::pin_db_rows,
+            commands::databases::smoke_db_sqlite,
+            commands::databases::smoke_db_postgres,
+            commands::databases::smoke_db_cleanup,
             commands::backend::redact_fields_get,
             commands::backend::redact_fields_set,
             commands::backend::backend_sources,

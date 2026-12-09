@@ -582,7 +582,10 @@ fn upgrades_v4_to_v5_and_stores_requests_sources_and_sends() {
         assert!(c.prepare("SELECT * FROM http_request").is_err());
     }
     let mut s = Store::open_with(&dir.db(), det()).unwrap();
-    assert_eq!(migrations::user_version(s.conn()).unwrap(), 5);
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
     assert_eq!(s.setting("adb_path").unwrap().as_deref(), Some("/x/adb"));
 
     // backend sources
@@ -714,4 +717,104 @@ fn upgrades_v4_to_v5_and_stores_requests_sources_and_sends() {
     s.delete_http_request(&r.id).unwrap();
     let kept = s.exchanges_by_correlation("inv_v4", "bd-1").unwrap();
     assert_eq!((kept.len(), kept[0].request_id.clone()), (1, None));
+}
+
+#[test]
+fn upgrades_v5_to_v6_and_stores_db_profiles_and_queries() {
+    use crate::sources::sql::{DbConfig, Param, ParamType};
+    use crate::storage::databases::QueryDraft;
+    let dir = TempDir::new("v6");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 5).unwrap(), 5);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_v5', 'Local workspace', NULL, 1, 1);
+             INSERT INTO http_request VALUES ('req_1', 'ws_v5', 'Refresh', 'GET', 'http://x', '[]', '', 1000, 'X-Request-Id', 1, 1);",
+        )
+        .unwrap();
+        assert!(c.prepare("SELECT * FROM db_profile").is_err());
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(migrations::user_version(s.conn()).unwrap(), 6);
+    assert_eq!(s.http_request("req_1").unwrap().draft.name, "Refresh");
+
+    let pg = DbConfig::Postgres {
+        host: "127.0.0.1".into(),
+        port: 5432,
+        database: "ledger".into(),
+        user: "reader".into(),
+        sslmode: "disable".into(),
+    };
+    let p = s
+        .save_db_profile("ws_v5", None, "Ledger (local)", "local", &pg)
+        .unwrap();
+    assert_eq!(p.config, pg);
+    let staging = DbConfig::Postgres {
+        host: "db.staging.example".into(),
+        port: 5432,
+        database: "ledger".into(),
+        user: "reader".into(),
+        sslmode: "disable".into(),
+    };
+    assert!(
+        s.save_db_profile("ws_v5", None, "Staging", "staging", &staging)
+            .unwrap_err()
+            .to_string()
+            .contains("use TLS")
+    );
+    assert!(s.save_db_profile("ws_v5", None, "x", "prod", &pg).is_err());
+    let lite = s
+        .save_db_profile(
+            "ws_v5",
+            None,
+            "Ledger file",
+            "local",
+            &DbConfig::Sqlite {
+                path: "/tmp/ledger.sqlite".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(s.db_profiles("ws_v5").unwrap().len(), 2);
+    s.delete_db_profile(&lite.id).unwrap();
+
+    let d = QueryDraft {
+        name: "Transaction of a request".into(),
+        sql: "SELECT * FROM payment_requests WHERE request_id = :request_id".into(),
+        params: vec![Param {
+            name: "request_id".into(),
+            ty: ParamType::Text,
+        }],
+        row_cap: 500,
+        timeout_ms: 5000,
+    };
+    let q = s.save_db_query("ws_v5", None, &d).unwrap();
+    assert_eq!(s.db_query(&q.id).unwrap().draft, d);
+    for bad in [
+        QueryDraft {
+            sql: "SELECT :other".into(),
+            ..d.clone()
+        },
+        QueryDraft {
+            params: vec![],
+            ..d.clone()
+        },
+        QueryDraft {
+            row_cap: 0,
+            ..d.clone()
+        },
+        QueryDraft {
+            timeout_ms: 10,
+            ..d.clone()
+        },
+        QueryDraft {
+            params: vec![d.params[0].clone(), d.params[0].clone()],
+            ..d.clone()
+        },
+    ] {
+        assert!(s.save_db_query("ws_v5", None, &bad).is_err(), "{bad:?}");
+    }
+    drop(s);
+    let s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(s.db_queries("ws_v5").unwrap().len(), 1);
+    assert_eq!(s.db_profiles("ws_v5").unwrap()[0].name, "Ledger (local)");
 }

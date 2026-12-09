@@ -14,6 +14,7 @@ account, no server.
 | Backend log | a file your backend writes (JSON lines) | Live → Backend → **Add log file…** |
 | Backend service | the program that runs your backend | Live → Backend → **Add service…**; it runs only while you capture |
 | HTTP requests | the URL of your backend | HTTP view; secrets go to the macOS Keychain |
+| Your database | PostgreSQL (a role that can only read) or an SQLite file | Databases view; the password goes to the Keychain; Branchdesk only reads |
 
 ## iOS: what is supported
 
@@ -44,3 +45,17 @@ account, no server.
 3. Runs → **Recorded live runs** → choose baseline and candidate → **Compare
    these runs**. The two mobile sources are paired; the same Compare screen as
    the sample shows the first difference.
+
+## Databases: what Branchdesk does and does not do
+
+- Reads only. PostgreSQL: use a role without write rights (a superuser is
+  refused): `CREATE ROLE branchdesk_reader LOGIN PASSWORD '…'; GRANT
+  pg_read_all_data TO branchdesk_reader;`. Every query runs in a read-only
+  transaction with a time limit and a row limit and is rolled back. SQLite
+  files are opened read only.
+- Queries run only when you press Run. Parameters (`:request_id`) are sent
+  separately from the SQL; you can fill them from request ids captured in the
+  investigation.
+- TLS is required for databases that are not on this Mac.
+- Pinned rows keep the values as returned (secret columns hidden), with the
+  query, its parameter values, the time and the environment.

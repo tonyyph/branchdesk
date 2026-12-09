@@ -259,6 +259,44 @@ function keychainLeft() {
   return spawnSync("security", ["find-generic-password", "-s", keychainService], { encoding: "utf8" }).status === 0;
 }
 
+// ---- the user's databases: a throw-away PostgreSQL cluster and an SQLite file ----
+const pgBin = ["/opt/homebrew/bin", "/usr/local/bin", process.env.BRANCHDESK_PG_BIN ?? ""].find((d) => d && existsSync(join(d, "initdb")));
+if (!pgBin) {
+  console.error("smoke: PostgreSQL server binaries not found (Homebrew postgresql, or BRANCHDESK_PG_BIN)");
+  process.exit(2);
+}
+const pgDir = join(childDir, "pg");
+const pgPort = 20000 + Math.floor(Math.random() * 20000);
+const pgReaderPassword = "reader-not-a-real-password";
+const pg = (prog, args, env = {}) => {
+  const r = spawnSync(join(pgBin, prog), args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C", ...env } });
+  if (r.status !== 0) throw new Error(`${prog} ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+writeFileSync(join(childDir, "pgpw"), "admin-not-a-real-password\n");
+pg("initdb", ["-D", join(pgDir, "data"), "-U", "bd_admin", "--pwfile", join(childDir, "pgpw"), "--auth=scram-sha-256", "-E", "UTF8", "--no-instructions"]);
+pg("pg_ctl", ["-D", join(pgDir, "data"), "-l", join(pgDir, "log"), "-w", "-o", `-p ${pgPort} -k ${pgDir} -c listen_addresses=127.0.0.1`, "start"]);
+const psql = (db, sql) =>
+  pg("psql", ["-h", "127.0.0.1", "-p", String(pgPort), "-U", "bd_admin", "-d", db, "-v", "ON_ERROR_STOP=1", "-At", "-c", sql], { PGPASSWORD: "admin-not-a-real-password" });
+psql("postgres", "CREATE DATABASE ledger;");
+pg("psql", ["-h", "127.0.0.1", "-p", String(pgPort), "-U", "bd_admin", "-d", "ledger", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(ROOT, "fixtures/foreground-duplicate-tx/v1/db/seed.postgres.sql")], {
+  PGPASSWORD: "admin-not-a-real-password",
+});
+psql(
+  "ledger",
+  `CREATE ROLE branchdesk_reader LOGIN PASSWORD '${pgReaderPassword}'; GRANT USAGE ON SCHEMA public TO branchdesk_reader; GRANT SELECT ON ALL TABLES IN SCHEMA public TO branchdesk_reader;`,
+);
+const pgState = () => psql("ledger", "SELECT count(*) || ':' || string_agg(id || '/' || status || '/' || amount, ',' ORDER BY id) FROM transactions");
+const pgBefore = pgState();
+const sqliteFile = join(childDir, "ledger.sqlite");
+{
+  const r = spawnSync("/usr/bin/sqlite3", [sqliteFile], { input: readFileSync(join(ROOT, "fixtures/foreground-duplicate-tx/v1/db/seed.sqlite.sql"), "utf8"), encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`sqlite3: ${r.stderr}`);
+}
+const sqliteDigest = () => createHash("sha256").update(readFileSync(sqliteFile)).digest("hex");
+const sqliteBefore = sqliteDigest();
+console.log(`smoke: throw-away PostgreSQL on 127.0.0.1:${pgPort} (${pgBefore}); SQLite fixture ${sqliteBefore.slice(0, 12)}`);
+
 // 1: fresh store, gate + note + layouts, then close the window like a user.
 // 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
 const PHASES = [1, 2, 3];
@@ -279,6 +317,9 @@ function runPhase(phase) {
         FAKE_ADB_DIR: fakeAdbDir,
         BRANCHDESK_SMOKE_BACKEND_LOG: backendLog,
         BRANCHDESK_SIMCTL: fakeSimctl,
+        BRANCHDESK_SMOKE_SQLITE: sqliteFile,
+        BRANCHDESK_SMOKE_PG_PORT: String(pgPort),
+        BRANCHDESK_SMOKE_PG_PASSWORD: pgReaderPassword,
         FAKE_SIMCTL_DIR: fakeSimDir,
         BRANCHDESK_SMOKE_BACKEND_URL: backendUrl,
         BRANCHDESK_KEYCHAIN_SERVICE: keychainService,
@@ -347,6 +388,15 @@ for (const phase of PHASES) {
   }
   console.log(`smoke: phase ${phase}: ${streams.started} simctl log stream(s) started so far, none left running`);
 }
+// the user's databases were only read
+const pgAfter = pgState();
+const pgSessions = psql("ledger", "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'branchdesk'");
+console.log(`smoke: PostgreSQL ${pgAfter === pgBefore ? "unchanged" : "CHANGED"} (${pgAfter}); ${pgSessions} Branchdesk session(s) left open`);
+if (pgAfter !== pgBefore || pgSessions !== "0") ok = false;
+const sqliteAfter = sqliteDigest();
+console.log(`smoke: SQLite fixture ${sqliteAfter === sqliteBefore ? "byte-for-byte unchanged" : "CHANGED"}`);
+if (sqliteAfter !== sqliteBefore) ok = false;
+spawnSync(join(pgBin, "pg_ctl"), ["-D", join(pgDir, "data"), "-m", "immediate", "-w", "stop"]);
 clearInterval(mirror);
 backend.close();
 console.log(`smoke: the fake backend got ${hits.post} POST /tx/refresh (2 expected: one send + one confirmed resend)`);

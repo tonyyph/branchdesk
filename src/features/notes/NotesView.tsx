@@ -14,8 +14,11 @@ import { STATUS, changeSummary } from "../compare/format";
 import { HunkText, fileStat, headLabel } from "../git/DiffText";
 import "../git/git.css";
 import { NoteEditor } from "./NoteEditor";
+import { CellView } from "../database/DatabaseView";
+import type { DbCell } from "../../ipc/contract";
 import { formatWhen } from "./time";
 import "./notes.css";
+import "../database/database.css";
 
 interface Props {
   workspaceId: string;
@@ -91,8 +94,56 @@ function LogSnapshotLines({ evidence }: { evidence: Evidence }) {
   );
 }
 
+interface DbRowsSnapshot {
+  database: { name: string; kind: string; env: string };
+  query: { name: string; template: string; params: { name: string; value: string }[] };
+  executed_at: number;
+  columns: { name: string }[];
+  rows: DbCell[][];
+  result_rows: number;
+}
+
+/** Pinned database rows, with the query that produced them. */
+function DbRowsSnapshotView({ evidence }: { evidence: Evidence }) {
+  const s = evidence.snapshot as unknown as DbRowsSnapshot;
+  return (
+    <div className="db-evidence">
+      <p className="snapshot-line small muted">
+        {s.database.name} ({s.database.kind}, {s.database.env}), ran {formatWhen(s.executed_at)}
+        {s.query.params.length > 0 && `, ${s.query.params.map((p) => `:${p.name} = ${p.value}`).join(", ")}`}; {s.rows.length} of {s.result_rows} rows
+      </p>
+      <pre className="mono small">{s.query.template}</pre>
+      <table className="db-grid">
+        <thead>
+          <tr>
+            {s.columns.map((c) => (
+              <th key={c.name} className="mono">
+                {c.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {s.rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((cell, k) => (
+                <td key={k}>
+                  <CellView cell={cell} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** The pinned snapshot, read from the store: no run or buffer needed. */
 function Snapshot({ evidence }: { evidence: Evidence }) {
+  if (evidence.kind === "db_rows" && Array.isArray((evidence.snapshot as { rows?: unknown }).rows)) {
+    return <DbRowsSnapshotView evidence={evidence} />;
+  }
   if (isGit(evidence)) return <GitSnapshotLines evidence={evidence} />;
   if (isLogLines(evidence)) return <LogSnapshotLines evidence={evidence} />;
   if (!isCompareRow(evidence)) return null;

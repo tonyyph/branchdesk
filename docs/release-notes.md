@@ -19,6 +19,10 @@ release (stage 16) states only what was tested.
   program you choose, run only while you capture; HTTP requests with
   variables, secrets in the macOS Keychain.
 
+- **Databases (read only)**: PostgreSQL (tested with 16.15; non-superuser
+  role required; TLS required off this Mac) and SQLite files; saved queries
+  with bound parameters; typed results; pins of chosen rows.
+
 ### Known limits
 
 - Unified-log events logged while a simulator was shut down cannot be
@@ -26,4 +30,6 @@ release (stage 16) states only what was tested.
 - Comparing recorded live runs uses lines that carry `operation` and `step`;
   other lines are counted and left out. Pins and notes on rows of a recorded
   comparison are not available yet.
+- Databases: MySQL is not supported; some PostgreSQL types (arrays,
+  intervals, ranges…) are shown by type name only; no custom CA for TLS yet.
 - See docs/status.md for everything that is still pending.

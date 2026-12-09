@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 10 done → next is 11.** Last updated 2026-12-09.
-Stages 01–09 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a`, `a67ad84`, `bcc1a8b` on `master`). Stage 10 is uncommitted in the working tree.
+**Current stage: 11 done → next is 12.** Last updated 2026-12-09.
+Stages 01–10 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a`, `a67ad84`, `bcc1a8b`, `d42eb9a` on `master`). Stage 11 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,10 +31,12 @@ Stages 01–09 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba8
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/10/` (earlier sets kept in `04/`–`09/`) | PASS, 18 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/11/` (earlier sets kept in `04/`–`10/`); needs Homebrew PostgreSQL (`initdb`, `pg_ctl`) for its throw-away cluster | PASS, 19 shots |
 | `BRANCHDESK_IOS_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_GATE_SERIAL=<adb serial> cargo test --manifest-path src-tauri/Cargo.toml --test ios_device -- --ignored --nocapture` | iOS Simulator gate on a real simulator (shuts it down and boots it again) + a real Android run, compared | PASS (see stage 10) |
 | `cargo test --manifest-path src-tauri/Cargo.toml --lib keychain_round_trip -- --ignored` | real login-Keychain round trip (own service name, item removed) | PASS |
 | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 11 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 49; cargo 127 unit + 4 contract + 1 git flow + 2 capture flow + 1 android flow + 1 backend flow + 1 ios flow + 1 cross-platform compare + 1 db flow + 2 kill/reopen, plus **sql_postgres (a throw-away PostgreSQL 16.15 cluster)** and db_flow (SQLite fixture), ignored: Keychain, Android gate, iOS gate; `pnpm smoke` PASS 4 runs in a row after fixes (+ `smoke:shots` PASS twice): the user's PostgreSQL and SQLite unchanged after every run, no Branchdesk session left open, no Keychain item left.
 
 After stage 10 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 46, cargo 120 unit + 4 contract + 1 git flow + 2 capture flow + 1 android flow + 1 backend flow + 1 ios flow + 1 cross-platform compare + 2 kill/reopen, 3 ignored (Keychain, Android device gate, iOS device gate — the iOS gate run separately: PASS); `pnpm smoke` PASS 3 of 3 runs + `smoke:shots` PASS (3 launches, no child / logcat / simctl stream / Keychain item left).
 
@@ -337,6 +339,36 @@ Pending / not verified:
 - Pins / notes on rows of a recorded comparison are not wired (the pin anchor is sample-based); the recorded pair is not restored with the session after a restart.
 - Comparisons of recorded runs read the whole recording into memory (512 MiB limit per recording); large recordings were not measured.
 
+## Stage 11 — parameterized SQL on the user's databases · done (gate passed on PostgreSQL and SQLite fixtures)
+
+Separation from the internal store: external databases live in `src-tauri/src/sources/sql/` with their own connections; an SQLite profile inside Branchdesk's data directory is refused (`internal_db`). Migration **v6** (`db_profile`, `db_query`) + upgrade test. Passwords are in the **Keychain** (`<workspace>/db/<profile>`); the WebView only learns `has_password`. SQLite files come only from the native picker (renaming a profile keeps the picked path, whatever the WebView sends).
+
+Read only, enforced at each layer:
+- **PostgreSQL** (`tokio-postgres` 0.7.19): the profile's role must not be a superuser (refused with a `CREATE ROLE … GRANT pg_read_all_data` hint); `Test connection` reports server, user, database and how many tables the role could change (warning if > 0). Every run: new session with `default_transaction_read_only=on`, `BEGIN READ ONLY`, `SET LOCAL statement_timeout / lock_timeout / idle_in_transaction_session_timeout`, one prepared statement (several statements refused), row cap read from a stream, client-side timeout, **Cancel** (server-side cancel request), always `ROLLBACK`. TLS: `disable` only for this Mac (localhost / 127.0.0.1 / ::1 / socket), `verify-full` otherwise (rustls + webpki roots); `require`/`prefer` not offered.
+- **SQLite**: `file:…?mode=ro` + `SQLITE_OPEN_READ_ONLY` + `PRAGMA query_only`, one statement, row cap, timeout and Cancel through a progress handler (interrupt).
+- **Parameters**: saved queries use `:name` with a declared type (text, int, bigint, numeric, bool, timestamp, date, uuid). Rust rewrites them outside strings, quoted identifiers, comments, `$tag$` quotes and `::` casts into `$n::text::<type>` (PostgreSQL) or `?n` (SQLite) and binds the values; every placeholder must be declared and every declared parameter used. Values are checked against their type. **A query only runs when the user presses Run**; a parameter can be filled from the request ids of the investigation (live captures + the sample's runs).
+- **Typed results**: NULL vs empty text (shown `NULL` vs `""`), int (as text, exact), float, **decimal as exact text** (PostgreSQL NUMERIC decoded from binary, incl. NaN), timestamps (with / without zone, ±infinity), date, time, UUID, JSON/JSONB, bytes (hex + length), other types named with their size. Long values: 4,096 characters kept with the full length; the grid shows the first 120 with the length. Schema browser: tables and columns (≤ 500 tables).
+- **Sanitized before anything is kept**: columns named like secrets or configured in "Also hide these fields" are hidden, JSON values redacted structurally, `Bearer …` values hidden; the pin goes through the store's redaction again.
+- **Pin**: chosen rows × columns of a result Branchdesk kept server-side (the WebView sends indexes, not values), with the query template, parameter values, execution time, environment and connection (no password) → evidence `db_rows` + note; Notes shows it as a small table.
+
+Fixture (hand-written): `fixtures/foreground-duplicate-tx/v1/db/` — `seed.postgres.sql`, `seed.sqlite.sql`, README. After the runs, the backend DB holds **one** transaction `tx_1001` for `client_ref cr_55`, while the bad run's list rendered two "Demo Coffee 125.000 ₫" rows (`local_7f3a` + `tx_1001`). Edge cases: NULL vs empty note, numeric(14,2), timestamptz with ms, a 6,614-character receipt, `meta.provider.api_key`, a `card_token` column, a UUID.
+
+Verified on this Mac (PostgreSQL 16.15 Homebrew; SQLite 3.x bundled):
+- Unit: placeholder rewriting (strings, `--` and `/* */` comments, `$$`/`$tag$`, `::casts`, repeated names, undeclared / unused, `12:30`), value checks, TLS rule, NUMERIC binary decoding (incl. negative weights, NaN) and timestamps (checked against Python), redaction (NULL stays NULL, empty stays empty); SQLite on a real file: types, NULL vs empty, long preview, bound values (an injection string finds nothing), DELETE / INSERT / CREATE / `PRAGMA query_only=OFF` all refused, two statements refused, row cap, **timeout and Cancel interrupt a runaway recursive CTE**, the file unchanged, internal store / missing / non-database files refused, schema.
+- **`tests/sql_postgres.rs` on a throw-away cluster** (initdb + pg_ctl in a temp dir, own port, seeded from the fixture, roles `branchdesk_reader` (SELECT) and `app_writer` (INSERT/UPDATE/DELETE)): reader connects (0 writable tables, no warning), **superuser refused**, **wrong password → auth_failed**, unknown database and a closed port → connect_failed in < 4 s; writer gets the "may change N tables" warning. **Gate: `req_6c2d1a88` → exactly 1 row `tx_1001`, amount `125000.00` (decimal), note `""` (not NULL), created_at `2026-12-08 02:00:00.125000Z`**; `cr_55` → 1 row (card_token hidden, api_key redacted, receipt previewed, UUID); `req_3e8c0d71` → 0 rows; an injection value → 0 rows. Exact decimals (20 digits + 6), NaN, infinity, bytea, inet (other), NULL vs `''`. **Writes refused for both roles** (DELETE, INSERT, CREATE, UPDATE after a `SET SESSION … READ WRITE` attempt). Row cap. **Timeout** 300 ms on `pg_sleep(5)` → `timeout` in < 2 s. **Cancel** → `cancelled` in < 2 s and the query is gone from `pg_stat_activity`. **Session closed mid-query** (`pg_terminate_backend`) → `session_closed`. Data unchanged at the end. The cluster is stopped and removed.
+- `tests/db_flow.rs` (SQLite fixture, below IPC): picked file → profile, internal store refused, no path from the WebView, password only in the secret store (not in the store file), request ids from the sample's runs include `req_6c2d1a88`, gate → 1 row, pin of 1 row × 4 columns with template, values, time, environment and note; unknown result token / out-of-range row refused.
+- UI tests (3): gate through the Databases view (password → "in Keychain", Test connection, fill `:request_id` from the run, Run, NULL vs `""`, decimal, long value, hidden column, pin, shown in Notes); TLS refused for a staging host and a refused write explained; SQLite only through the picker.
+- **Native smoke**: the script starts a throw-away PostgreSQL (seeded, read-only role) and builds the SQLite fixture with `sqlite3`. In the app: Add PostgreSQL → password to the Keychain → Test connection as `branchdesk_reader` → saved query with `:request_id` filled from the bad run → **1 row tx_1001** (decimal, empty note, long receipt previewed, card_token hidden) → pin 1 row × 7 columns + note; a DELETE is refused by the database; the SQLite profile gives the same answer read only. After restart: profiles, query and the password in the Keychain are back (never sent to the WebView); the last launch removes the smoke's Keychain items. **After all launches the script checks: PostgreSQL rows unchanged, no `branchdesk` session open, the SQLite file byte-for-byte unchanged.** Screenshots `docs/screenshots/11/` (`db-gate.png` + set), reviewed (a long value stretched its row; fixed: the grid shows 120 characters and the length).
+
+Smoke notes: two runs hung in the first layout check (no check reported; the next run, with per-step logs added, did not hang and 4 runs since passed). Cause not found; the step logs (`layout …: resizing / resized / settled`) stay so a recurrence shows which await stops.
+
+Pending / not verified:
+- No staging / remote PostgreSQL: TLS `verify-full` is built (rustls, webpki roots) but no TLS server was tried; certificates signed by a private CA are not trusted (no custom CA option yet).
+- MySQL and other engines: not in scope. PostgreSQL types not decoded (arrays, ranges, intervals, money, inet…) are shown as "other" with their size.
+- NULL as a parameter value is not offered (an empty value binds empty text).
+- Pinned rows keep the 4,096-character preview of long values, not the full value.
+- The hang seen twice in the smoke layout check (above).
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -347,6 +379,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 11
+## Next: stage 12
 
-Start from `docs/branchdesk-playbook.md` prompt 11 (parameterized SQL). Hooks: settings table (v4), Keychain secrets (`storage/secrets.rs`), redaction of configured fields, evidence pins. Open: real app + backend (stage 12), pins on recorded comparisons, physical Android (08), crash orphans / real sleep-wake (07), Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 12 (React Native helper + end-to-end demo). Hooks: request ids flow from mobile captures into SQL parameters and HTTP correlation; the DB fixture and the backend fake can seed the demo. Open: TLS against a real remote DB, pins on recorded comparisons (10), physical Android (08), crash orphans / real sleep-wake (07), Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.

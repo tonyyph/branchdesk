@@ -1016,3 +1016,79 @@ describe("Live view switching", () => {
     expect(screen.queryByText(/Synthetic, 500 lines\/s, generation 1/)).toBeNull();
   });
 });
+
+describe("Databases", () => {
+  async function openDb() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Databases");
+    return screen.findByRole("heading", { name: "Databases" });
+  }
+
+  it("gate: a request id from the run finds one DB record although the list showed two rows; pins it", async () => {
+    await openDb();
+    click("Add PostgreSQL");
+    const conn = screen.getByRole("region", { name: "Connection" });
+    fireEvent.change(within(conn).getByLabelText("Database"), { target: { value: "ledger" } });
+    fireEvent.change(within(conn).getByLabelText("User"), { target: { value: "branchdesk_reader" } });
+    fireEvent.change(within(conn).getByLabelText("Password"), { target: { value: "reader-not-a-real-password" } });
+    click("Save connection");
+    expect(await screen.findByText(/password in Keychain/)).toBeTruthy();
+    expect(store.dbProfiles[0]?.has_password).toBe(true);
+    expect(JSON.stringify(store.dbProfiles)).not.toContain("reader-not-a-real-password");
+    click("Test connection");
+    expect(await screen.findByText(/Connected: PostgreSQL 16\.15/)).toBeTruthy();
+    expect(screen.getByText("transactions")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Query name" }), { target: { value: "Transaction of a request" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /SQL/ }), {
+      target: { value: "SELECT t.* FROM payment_requests r JOIN transactions t ON t.id = r.transaction_id WHERE r.request_id = :request_id" },
+    });
+    fireEvent.change(screen.getByLabelText("Parameter 1 name"), { target: { value: "request_id" } });
+    const fill = await screen.findByRole("combobox", { name: "Fill :request_id from a request id" });
+    fireEvent.change(fill, { target: { value: "req_6c2d1a88" } });
+    expect((screen.getByLabelText("Value of :request_id") as HTMLInputElement).value).toBe("req_6c2d1a88");
+    expect(invoke).not.toHaveBeenCalledWith("db_run", expect.anything());
+    click(/^Run on Ledger \(local\)/);
+    const result = await screen.findByRole("region", { name: "Result" });
+    expect(within(result).getByText("1 row")).toBeTruthy();
+    expect(within(result).getByText("NULL")).toBeTruthy();
+    expect(within(result).getByTitle("empty text, not NULL")).toBeTruthy();
+    expect(within(result).getByText("125000.00")).toBeTruthy();
+    expect(within(result).getByText(/6,614 characters, first 4,096 kept/)).toBeTruthy();
+    expect(within(result).getByText("[REDACTED]")).toBeTruthy();
+    fireEvent.click(within(result).getByLabelText("Row 1"));
+    fireEvent.click(within(result).getByLabelText("Column receipt"));
+    click("Pin 1 row × 6 columns");
+    expect(await within(result).findByText(/^Pinned: 1 row × 6 columns from Transaction of a request \(local\)/)).toBeTruthy();
+    const ev = store.evidence.find((e) => e.kind === "db_rows");
+    expect((ev?.snapshot as { query: { params: { value: string }[] } }).query.params[0]?.value).toBe("req_6c2d1a88");
+    click("Notes");
+    expect(await screen.findByText(/:request_id = req_6c2d1a88/)).toBeTruthy();
+  });
+
+  it("explains failures and keeps a staging password off the wire", async () => {
+    store.dbRunError = { code: "write_refused", message: "refused: queries run in a read-only transaction (cannot execute DELETE in a read-only transaction)" };
+    await openDb();
+    click("Add PostgreSQL");
+    const conn = screen.getByRole("region", { name: "Connection" });
+    fireEvent.change(within(conn).getByLabelText("Host"), { target: { value: "db.staging.example" } });
+    fireEvent.change(within(conn).getByLabelText("Environment"), { target: { value: "staging" } });
+    click("Save connection");
+    expect(await screen.findByText(/use TLS \(verify-full\)/)).toBeTruthy();
+    fireEvent.change(within(conn).getByLabelText("TLS"), { target: { value: "verify-full" } });
+    click("Save connection");
+    await waitFor(() => expect(store.dbProfiles).toHaveLength(1));
+    fireEvent.change(screen.getByRole("textbox", { name: /SQL/ }), { target: { value: "DELETE FROM transactions WHERE client_ref = :client_ref" } });
+    click(/^Run on /);
+    expect(await screen.findByText(/cannot execute DELETE in a read-only transaction/)).toBeTruthy();
+  });
+
+  it("adds an SQLite file with the picker only", async () => {
+    await openDb();
+    click("Add SQLite file…");
+    expect(await screen.findByText(/\/Users\/fixture\/data\/ledger\.sqlite \(read only\)/)).toBeTruthy();
+  });
+});
