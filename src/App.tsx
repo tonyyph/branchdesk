@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   appVersion,
+  captureStopInvestigation,
   investigationCreate,
   investigationOpen,
   investigationRename,
@@ -29,6 +30,7 @@ import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
 import { GitStrip } from "./features/git/GitStrip";
+import { LiveView } from "./features/capture/LiveView";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
 import { parseSession } from "./features/session/session";
@@ -106,8 +108,16 @@ export default function App() {
     appVersion().then(setVersion, (e: unknown) => setVersionError(errorMessage(e)));
   }, []);
 
+  // live captures belong to one investigation; opening another one stops them
+  const shownId = useRef<string | null>(null);
+
   /** Shows an opened investigation; `restore` reapplies a saved session. */
   const show = useCallback(async (dto: InvestigationDto, restore?: SessionState) => {
+    const previous = shownId.current;
+    if (previous && previous !== dto.investigation.id) {
+      captureStopInvestigation(previous).catch(() => undefined);
+    }
+    shownId.current = dto.investigation.id;
     setInv(dto);
     setInvError(null);
     const sampleId = sampleIdOf(dto.investigation);
@@ -330,7 +340,21 @@ export default function App() {
   const storeMessage = store.status === "unavailable" ? store.message : null;
 
   let main;
-  if (view === "git" && inv && store.status === "ready") {
+  if (view === "live" && inv && store.status === "ready") {
+    main = (
+      <LiveView
+        key={inv.investigation.id}
+        investigation={inv}
+        onRunsChanged={() => {
+          const id = inv.investigation.id;
+          investigationOpen(id).then(
+            (dto) => setInv((cur) => (cur && cur.investigation.id === id ? dto : cur)),
+            () => undefined,
+          );
+        }}
+      />
+    );
+  } else if (view === "git" && inv && store.status === "ready") {
     main = (
       <GitView
         key={inv.investigation.id}

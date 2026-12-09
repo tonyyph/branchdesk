@@ -554,3 +554,96 @@ describe("Git context", () => {
     expect(await screen.findByText("These runs have no Git context.")).toBeTruthy();
   });
 });
+
+describe("Live capture", () => {
+  async function openLive() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Live");
+    return screen.findByRole("heading", { name: "Live capture" });
+  }
+
+  const lines = () => Number(screen.getByRole("log", { name: "Captured lines" }).getAttribute("data-lines"));
+
+  it("gate: lines arrive in batches, pausing the view keeps capturing, stop keeps the recorded run", async () => {
+    const { liveMetrics } = await import("./features/capture/metrics");
+    store.workspace.root_path = "/Users/fixture/acme-ledger"; // Git view lists runs once a repo is set
+    await openLive();
+    expect(screen.getByRole("heading", { name: "Watch a source as it runs" })).toBeTruthy();
+    liveMetrics.reset();
+    click("Start capture");
+    expect(await screen.findByText("Capturing")).toBeTruthy();
+    await waitFor(() => expect(lines()).toBeGreaterThanOrEqual(200), { timeout: 3000 });
+    // one commit per poll batch, never one per line
+    expect(liveMetrics.commits).toBeLessThan(liveMetrics.lines / 10);
+    expect(screen.getByTestId("live-counters").textContent).toMatch(/Received \d/);
+    expect(screen.getByText(/^Recording to disk:/)).toBeTruthy();
+
+    click("Pause view");
+    const before = store.captures[0]?.items.length ?? 0;
+    await waitFor(() => expect(screen.getByText(/View paused, capture continues: [\d,]+ new lines/)).toBeTruthy(), {
+      timeout: 3000,
+    });
+    expect(store.captures[0]?.items.length ?? 0).toBeGreaterThan(before);
+    click("Follow live");
+    expect(screen.getByRole("button", { name: "Pause view" })).toBeTruthy();
+
+    click("Stop capture");
+    expect(await screen.findByText("Stopped")).toBeTruthy();
+    expect(await screen.findByText(/^Recorded [\d,]+ lines/)).toBeTruthy();
+    const run = store.runs.find((r) => r.label.startsWith("Live:"));
+    expect(run?.persistence).toBe("recorded");
+    // the investigation now lists the run (e.g. in Git)
+    click("Git");
+    expect(await screen.findByText("Live: Synthetic, 500 lines/s")).toBeTruthy();
+  });
+
+  it("opening another investigation stops its captures", async () => {
+    await openLive();
+    click("Start capture");
+    await screen.findByText("Capturing");
+    click("New");
+    await waitFor(() => expect(store.captures[0]?.info.state.status).toBe("stopped"));
+  });
+
+  it("says in words what is unusual: gaps, malformed lines, disk full", async () => {
+    store.recordingStatus = "disk_full";
+    store.linesPerPoll = 0;
+    await openLive();
+    click("Start capture");
+    await screen.findByText("Capturing");
+    const cap = store.captures[0];
+    if (!cap) throw new Error("no capture");
+    const golden = (await import("../src-tauri/tests/golden/capture_poll.v1.json")).default as { items: object[] };
+    cap.items.push(...golden.items.map((i, k) => ({ ...(i as object), seq: k + 1, at_ms: Date.now() }) as never));
+    cap.perPoll = 1; // next poll also updates the recording status
+    expect(await screen.findByText(/^Disk full: the recording stopped/)).toBeTruthy();
+    expect(await screen.findByText("no line end")).toBeTruthy();
+    expect(screen.getByText("⚠ Gap")).toBeTruthy();
+    const log = screen.getByRole("log", { name: "Captured lines" });
+    expect(log.textContent).toContain("plain line with token=[REDACTED]");
+    const [row] = within(log).getAllByText(/"request_id":"req_1"/);
+    if (!row) throw new Error("no event row");
+    fireEvent.click(row);
+    expect(within(screen.getByRole("region", { name: "Selected line" })).getByText(/request req_1/)).toBeTruthy();
+  });
+
+  it("a running capture is shown again after switching views and after a restart", async () => {
+    await openLive();
+    click("Start capture");
+    await screen.findByText("Capturing");
+    click("Notes");
+    await screen.findByRole("heading", { name: "Notes" });
+    click("Live");
+    expect(await screen.findByText("Capturing")).toBeTruthy();
+    await waitFor(() => expect(lines()).toBeGreaterThan(0), { timeout: 3000 });
+
+    await waitFor(() => expect(store.session).toMatchObject({ view: "live" }));
+    cleanup();
+    closeHandlers.clear();
+    render(<App />);
+    expect(await screen.findByText("Capturing")).toBeTruthy();
+  });
+});

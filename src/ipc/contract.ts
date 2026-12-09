@@ -481,6 +481,118 @@ export async function pinGitChange(
   );
 }
 
+// ---- live capture (DTO v1, commands/capture.rs) -------------------------------
+// Golden: src-tauri/tests/golden/capture_poll.v1.json
+
+export interface LiveItem {
+  seq: number;
+  generation: number;
+  /** Wall clock (ms) when Rust read the bytes. */
+  at_ms: number;
+  kind: "line" | "gap" | "lifecycle";
+  /** Sanitized. */
+  text: string;
+  operation?: string;
+  step?: string;
+  request_id?: string;
+  invalid_utf8?: boolean;
+  truncated?: boolean;
+  partial?: boolean;
+}
+
+export type CaptureStatus =
+  | { status: "starting" }
+  | { status: "running" }
+  | { status: "reconnecting"; attempt: number }
+  | { status: "stopping" }
+  | { status: "stopped"; reason: string }
+  | { status: "failed"; message: string };
+
+export interface CaptureCounters {
+  received: number;
+  accepted: number;
+  dropped: number;
+  stale: number;
+  gaps: number;
+  invalid_utf8: number;
+  truncated: number;
+  partial: number;
+  bytes_in: number;
+}
+
+export interface Recording {
+  status: "recording" | "limit_reached" | "disk_full" | "failed" | "finished";
+  file: string;
+  bytes: number;
+  limit_bytes: number;
+  lines: number;
+  dropped: number;
+  message: string | null;
+}
+
+export interface CaptureInfo {
+  id: string;
+  owner: string;
+  run_id: string | null;
+  label: string;
+  state: CaptureStatus;
+  generation: number;
+  started_at_ms: number;
+  counters: CaptureCounters;
+  retained: number;
+  retained_bytes: number;
+  evicted: number;
+  last_seq: number;
+  rate: number;
+  recording: Recording | null;
+  stderr_tail: string[];
+}
+
+export interface CapturePoll {
+  dto_version: number;
+  items: LiveItem[];
+  /** Items after `afterSeq` that left the Rust buffer before this poll. */
+  missed: number;
+  info: CaptureInfo;
+}
+
+export type CaptureSource =
+  | { kind: "synthetic"; profile: "steady" | "faults"; rate_per_sec: number }
+  | { kind: "smoke_process" };
+
+export function isFinal(s: CaptureStatus): boolean {
+  return s.status === "stopped" || s.status === "failed";
+}
+
+export async function captureStart(investigationId: string, source: CaptureSource, record: boolean): Promise<CaptureInfo> {
+  return assertVersion(
+    await invoke<CaptureInfo & { dto_version: number }>("capture_start", { investigationId, source, record }),
+  );
+}
+
+export async function captureStop(captureId: string): Promise<{ capture: CaptureInfo; run: StoredRun | null }> {
+  return assertVersion(
+    await invoke<{ dto_version: number; capture: CaptureInfo; run: StoredRun | null }>("capture_stop", { captureId }),
+  );
+}
+
+export function captureStopInvestigation(investigationId: string): Promise<CaptureInfo[]> {
+  return invoke<CaptureInfo[]>("capture_stop_investigation", { investigationId });
+}
+
+/** Lines after `afterSeq` (at most `max`), plus the capture's state and counters. */
+export async function capturePoll(captureId: string, afterSeq: number, max: number): Promise<CapturePoll> {
+  return assertVersion(await invoke<CapturePoll>("capture_poll", { captureId, afterSeq, max }));
+}
+
+export function captureList(investigationId: string): Promise<CaptureInfo[]> {
+  return invoke<CaptureInfo[]>("capture_list", { investigationId });
+}
+
+export function captureSimulateWake(): Promise<void> {
+  return invoke("capture_simulate_wake");
+}
+
 export function windowCloseReady(): Promise<void> {
   return invoke("window_close_ready");
 }

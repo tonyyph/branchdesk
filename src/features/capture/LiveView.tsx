@@ -1,0 +1,439 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  captureList,
+  capturePoll,
+  captureStart,
+  captureStop,
+  isCommandError,
+  isFinal,
+} from "../../ipc/contract";
+import type { CaptureInfo, CaptureSource, InvestigationDto, LiveItem } from "../../ipc/contract";
+import { liveMetrics, recordFrame } from "./metrics";
+import "./live.css";
+
+interface Props {
+  investigation: InvestigationDto;
+  /** A capture started or stopped: the investigation's runs changed. */
+  onRunsChanged(): void;
+}
+
+/** Lines kept in the view; Rust keeps more (see the buffer counter). */
+export const VIEW_MAX = 5000;
+const POLL_MS = 100;
+const POLL_MAX = 2000;
+const ROW_PX = 22;
+const OVERSCAN = 20;
+
+const SOURCES: { value: string; label: string; source: CaptureSource }[] = [
+  {
+    value: "steady",
+    label: "Synthetic, 500 lines/s",
+    source: { kind: "synthetic", profile: "steady", rate_per_sec: 500 },
+  },
+  {
+    value: "faults",
+    label: "Synthetic with faults",
+    source: { kind: "synthetic", profile: "faults", rate_per_sec: 200 },
+  },
+];
+
+function message(e: unknown): string {
+  if (isCommandError(e)) return e.message;
+  return e instanceof Error ? e.message : String(e);
+}
+
+const nf = new Intl.NumberFormat("en-US");
+
+function bytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function clock(ms: number): string {
+  const d = new Date(ms);
+  return `${d.toLocaleTimeString("en-GB", { hour12: false })}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+}
+
+function stateText(info: CaptureInfo): string {
+  const s = info.state;
+  switch (s.status) {
+    case "starting":
+      return "Starting…";
+    case "running":
+      return "Capturing";
+    case "reconnecting":
+      return `Source ended, reconnecting (attempt ${s.attempt})`;
+    case "stopping":
+      return "Stopping…";
+    case "stopped":
+      return s.reason === "stopped" ? "Stopped" : `Stopped: ${s.reason}`;
+    case "failed":
+      return `Failed: ${s.message}`;
+  }
+}
+
+function recordingText(info: CaptureInfo): string {
+  const r = info.recording;
+  if (!r) return "Not recording: this run is discarded when Branchdesk restarts.";
+  const size = `${bytes(r.bytes)} of ${bytes(r.limit_bytes)}`;
+  const behind = r.dropped > 0 ? ` ${nf.format(r.dropped)} lines not recorded.` : "";
+  switch (r.status) {
+    case "recording":
+      return `Recording to disk: ${size}.${behind}`;
+    case "finished":
+      return `Recorded ${nf.format(r.lines)} lines (${bytes(r.bytes)}).${behind}`;
+    case "limit_reached":
+      return `Recording limit reached at ${bytes(r.bytes)}; the rest is live only.${behind}`;
+    case "disk_full":
+      return `Disk full: the recording stopped at ${bytes(r.bytes)}. The live view continues.${behind}`;
+    case "failed":
+      return `Recording failed: ${r.message ?? "write error"}. The live view continues.`;
+  }
+}
+
+/** Short words for what is unusual about a line. */
+function flags(i: LiveItem): string[] {
+  const out: string[] = [];
+  if (i.invalid_utf8) out.push("invalid UTF-8");
+  if (i.truncated) out.push("cut at 64 KB");
+  if (i.partial) out.push("no line end");
+  return out;
+}
+
+type ViewItem = LiveItem | { kind: "skipped"; seq: number; count: number };
+
+export function LiveView({ investigation, onRunsChanged }: Props) {
+  const invId = investigation.investigation.id;
+  const [sourceKey, setSourceKey] = useState("steady");
+  const [record, setRecord] = useState(true);
+  const [info, setInfo] = useState<CaptureInfo | null>(null);
+  const [items, setItems] = useState<ViewItem[]>([]);
+  const [follow, setFollow] = useState(true);
+  const [unseen, setUnseen] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [scroll, setScroll] = useState({ top: 0, height: 400 });
+  const after = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
+  const fresh = useRef<number[]>([]);
+  const followRef = useRef(follow);
+  useEffect(() => {
+    followRef.current = follow;
+  }, [follow]);
+
+  // reattach to a capture of this investigation that is still running
+  useEffect(() => {
+    let live = true;
+    captureList(invId).then(
+      (all) => {
+        const running = [...all].reverse().find((c) => !isFinal(c.state));
+        if (live && running) {
+          after.current = Math.max(0, running.last_seq - VIEW_MAX);
+          setInfo(running);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [invId]);
+
+  // pull batches while a capture is attached: one state update per poll
+  const captureId = info?.id ?? null;
+  const ended = info ? isFinal(info.state) : true;
+  useEffect(() => {
+    if (!captureId) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      let full: boolean;
+      try {
+        const p = await capturePoll(captureId, after.current, POLL_MAX);
+        if (!live) return;
+        full = p.items.length >= POLL_MAX;
+        const last = p.items.at(-1);
+        if (last) after.current = last.seq;
+        if (p.items.length > 0 || p.missed > 0) {
+          const add: ViewItem[] = p.missed > 0 ? [{ kind: "skipped", seq: after.current, count: p.missed }] : [];
+          add.push(...p.items);
+          fresh.current.push(...p.items.filter((i) => i.kind === "line").map((i) => i.at_ms));
+          liveMetrics.lines += p.items.length;
+          setItems((prev) => {
+            const next = prev.concat(add);
+            return next.length > VIEW_MAX ? next.slice(next.length - VIEW_MAX) : next;
+          });
+          if (!followRef.current) setUnseen((n) => n + p.items.length);
+        }
+        setInfo(p.info);
+        if (isFinal(p.info.state) && p.items.length === 0) return; // drained
+      } catch (e) {
+        if (!live) return;
+        setError(message(e));
+        return;
+      }
+      timer = setTimeout(() => void tick(), full ? 0 : POLL_MS);
+    };
+    void tick();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [captureId]);
+
+  // after each commit: keep following, and measure read → frame
+  useLayoutEffect(() => {
+    liveMetrics.commits += 1;
+    const el = list.current;
+    if (el && followRef.current) el.scrollTop = el.scrollHeight;
+    const batch = fresh.current;
+    fresh.current = [];
+    if (batch.length) requestAnimationFrame(() => recordFrame(batch));
+  }, [items]);
+
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setScroll((s) => ({ ...s, height: el.clientHeight || s.height })));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  function onScroll() {
+    const el = list.current;
+    if (!el) return;
+    setScroll({ top: el.scrollTop, height: el.clientHeight });
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < ROW_PX * 2;
+    if (atBottom !== followRef.current) {
+      setFollow(atBottom);
+      followRef.current = atBottom;
+      if (atBottom) setUnseen(0);
+    }
+  }
+
+  function followLive() {
+    setFollow(true);
+    followRef.current = true;
+    setUnseen(0);
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+
+  function pauseView() {
+    setFollow(false);
+    followRef.current = false;
+  }
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const src = SOURCES.find((s) => s.value === sourceKey)?.source;
+      if (!src) return;
+      const i = await captureStart(invId, src, record);
+      after.current = 0;
+      setItems([]);
+      setSelected(null);
+      setUnseen(0);
+      setFollow(true);
+      followRef.current = true;
+      setInfo(i);
+      onRunsChanged();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stop() {
+    if (!info) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await captureStop(info.id);
+      setInfo(r.capture);
+      onRunsChanged();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const running = info !== null && !ended;
+  const first = Math.max(0, Math.floor(scroll.top / ROW_PX) - OVERSCAN);
+  const last = Math.min(items.length, Math.ceil((scroll.top + scroll.height) / ROW_PX) + OVERSCAN);
+  const visible = items.slice(first, last);
+  const sel = selected === null ? undefined : items.find((i) => i.seq === selected && i.kind !== "skipped");
+  const c = info?.counters;
+
+  return (
+    <div className="page live-page">
+      <header className="toolbar">
+        <h1 className="toolbar-title">Live capture</h1>
+        <label className="pick">
+          <span>Source</span>
+          <select value={sourceKey} disabled={running || busy} onChange={(e) => setSourceKey(e.target.value)}>
+            {SOURCES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={record} disabled={running || busy} onChange={(e) => setRecord(e.target.checked)} />
+          Record to disk
+        </label>
+        {running ? (
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void stop()}>
+            {busy ? "Stopping…" : "Stop capture"}
+          </button>
+        ) : (
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>
+            Start capture
+          </button>
+        )}
+      </header>
+
+      <section className="live-body" aria-label="Live capture">
+        {error && (
+          <p className="note-msg note-msg-error" role="alert">
+            {error}
+          </p>
+        )}
+        {info ? (
+          <div className="live-status" role="status" aria-live="polite" aria-atomic="false">
+            <p className="live-state">
+              <span className={`live-dot live-${info.state.status}`} aria-hidden="true" />
+              <strong>{stateText(info)}</strong>
+              <span className="muted">
+                {info.label}, generation {info.generation}
+                {running && `, ${nf.format(Math.round(info.rate))} lines/s`}
+              </span>
+            </p>
+            {c && (
+              <p className="live-counters small" data-testid="live-counters">
+                <span>Received {nf.format(c.received)}</span>
+                <span>
+                  In buffer {nf.format(info.retained)} ({bytes(info.retained_bytes)})
+                  {info.evicted > 0 && `, ${nf.format(info.evicted)} older lines evicted`}
+                </span>
+                <span className={c.dropped > 0 ? "warn" : undefined}>Dropped {nf.format(c.dropped)}</span>
+                <span className={c.gaps > 0 ? "warn" : undefined}>Gaps {nf.format(c.gaps)}</span>
+                {c.invalid_utf8 + c.truncated + c.partial > 0 && (
+                  <span>
+                    Malformed {nf.format(c.invalid_utf8)} invalid UTF-8, {nf.format(c.truncated)} cut, {nf.format(c.partial)} without
+                    line end
+                  </span>
+                )}
+              </p>
+            )}
+            <p className={`small ${info.recording && ["disk_full", "failed"].includes(info.recording.status) ? "warn" : "muted"}`}>
+              {recordingText(info)}
+            </p>
+            {info.stderr_tail.length > 0 && (
+              <details className="small">
+                <summary>Source messages ({info.stderr_tail.length})</summary>
+                <pre className="mono">{info.stderr_tail.join("\n")}</pre>
+              </details>
+            )}
+          </div>
+        ) : (
+          <div className="empty">
+            <h2>Watch a source as it runs</h2>
+            <p className="muted">
+              Lines stream in as they arrive. Scroll up to read while capture continues; <strong>Stop capture</strong> ends
+              the source. With <strong>Record to disk</strong> the run is kept in this investigation. Device sources arrive
+              next; the synthetic sources exercise the same pipeline.
+            </p>
+          </div>
+        )}
+
+        {info && (
+          <div className="live-view-bar">
+            {follow ? (
+              <button type="button" className="btn-secondary small" onClick={pauseView}>
+                Pause view
+              </button>
+            ) : (
+              <>
+                <span className="small" role="status">
+                  View paused{running ? ", capture continues" : ""}
+                  {unseen > 0 && `: ${nf.format(unseen)} new lines`}
+                </span>
+                <button type="button" className="btn-secondary small" onClick={followLive}>
+                  Follow live
+                </button>
+              </>
+            )}
+            <span className="muted small">
+              Showing the last {nf.format(items.length)} lines{items.length >= VIEW_MAX ? " (view limit)" : ""}
+            </span>
+          </div>
+        )}
+
+        <div
+          ref={list}
+          className="live-list"
+          role="log"
+          aria-label="Captured lines"
+          tabIndex={0}
+          onScroll={onScroll}
+          data-lines={items.length}
+          hidden={!info}
+        >
+          <div style={{ height: items.length * ROW_PX, position: "relative" }}>
+            {visible.map((it, k) => {
+              const top = (first + k) * ROW_PX;
+              if (it.kind === "skipped") {
+                return (
+                  <div key={`skip-${it.seq}`} className="live-row live-gap" style={{ top }}>
+                    <span className="live-kind">Skipped</span>
+                    <span>{nf.format(it.count)} lines left the buffer before the view read them</span>
+                  </div>
+                );
+              }
+              const f = flags(it);
+              return (
+                <div
+                  key={it.seq}
+                  className={`live-row live-${it.kind}${selected === it.seq ? " is-selected" : ""}`}
+                  style={{ top }}
+                  onClick={() => setSelected(it.seq)}
+                >
+                  <span className="live-seq mono">{it.seq}</span>
+                  <span className="live-time mono">{clock(it.at_ms)}</span>
+                  {it.kind === "gap" && <span className="live-kind">⚠ Gap</span>}
+                  {it.kind === "lifecycle" && <span className="live-kind">Source</span>}
+                  {it.operation && (
+                    <span className="live-op mono">
+                      {it.operation} {it.step}
+                    </span>
+                  )}
+                  {f.length > 0 && <span className="live-flag">{f.join(", ")}</span>}
+                  <span className="live-text mono">{it.text}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {sel && sel.kind !== "skipped" && (
+          <section className="live-detail" aria-label="Selected line">
+            <p className="small muted">
+              Line {sel.seq}, generation {sel.generation}, read {clock(sel.at_ms)}
+              {sel.request_id && `, request ${sel.request_id}`}
+              {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}
+            </p>
+            <pre className="mono">{sel.text}</pre>
+          </section>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,75 @@
+{
+  "dto_version": 1,
+  "info": {
+    "counters": {
+      "accepted": 3,
+      "bytes_in": 190,
+      "dropped": 0,
+      "gaps": 1,
+      "invalid_utf8": 0,
+      "partial": 1,
+      "received": 3,
+      "stale": 0,
+      "truncated": 0
+    },
+    "evicted": 0,
+    "generation": 1,
+    "id": "cap_golden",
+    "label": "Fixture process",
+    "last_seq": 5,
+    "owner": "inv_golden",
+    "rate": 0.0,
+    "recording": null,
+    "retained": 5,
+    "retained_bytes": 782,
+    "run_id": "run_golden",
+    "started_at_ms": 1765184400000,
+    "state": {
+      "reason": "the source ended",
+      "status": "stopped"
+    },
+    "stderr_tail": []
+  },
+  "items": [
+    {
+      "at_ms": 1765184400100,
+      "generation": 1,
+      "kind": "lifecycle",
+      "seq": 1,
+      "text": "Source started (generation 1, pid 4242)"
+    },
+    {
+      "at_ms": 1765184400100,
+      "generation": 1,
+      "kind": "line",
+      "operation": "refresh_transactions",
+      "request_id": "req_1",
+      "seq": 2,
+      "step": "http.request",
+      "text": "{\"correlation\":{\"request_id\":\"req_1\"},\"operation\":\"refresh_transactions\",\"payload\":{\"authorization\":\"[REDACTED]\"},\"schema_version\":1,\"step\":\"http.request\"}"
+    },
+    {
+      "at_ms": 1765184400100,
+      "generation": 1,
+      "kind": "line",
+      "seq": 3,
+      "text": "plain line with token=[REDACTED]"
+    },
+    {
+      "at_ms": 1765184400100,
+      "generation": 1,
+      "kind": "line",
+      "partial": true,
+      "seq": 4,
+      "text": "partial"
+    },
+    {
+      "at_ms": 1765184400100,
+      "generation": 1,
+      "kind": "gap",
+      "seq": 5,
+      "text": "The source ended (exit code 0)."
+    }
+  ],
+  "missed": 0
+}

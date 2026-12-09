@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 06 done → next is 07.** Last updated 2026-12-08 (day 1).
-Stages 01–05 are committed (`482bb7d`, `5e6ed99`, `4c3df27` on `master`). Stage 06 is uncommitted in the working tree.
+**Current stage: 07 done → next is 08.** Last updated 2026-12-08 (day 1).
+Stages 01–06 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f` on `master`). Stage 07 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,7 +31,9 @@ Stages 01–05 are committed (`482bb7d`, `5e6ed99`, `4c3df27` on `master`). Stag
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/06/` (earlier sets kept in `04/`, `05/`) | PASS, 10 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/07/` (earlier sets kept in `04/`–`06/`) | PASS, 12 shots |
+
+After stage 07 (2026-12-08): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 35, cargo 94 unit (23 capture) + 4 contract + 1 git flow + 2 capture flow + 2 kill/reopen; capture unit tests re-run 3 more times, all pass; `pnpm smoke` PASS, 3 launches (24 + 6 + 4 checks), repo unchanged and **no child process left after any launch**; `pnpm smoke:shots` PASS (45 incl. 12 shots).
 
 After stage 06 (2026-12-08): `pnpm check` exit 0; `pnpm test` 111/111 (vitest 31, cargo 73 unit + 4 contract + 1 git flow + 2 kill/reopen); `pnpm smoke` PASS, 3 launches (19 + 5 + 4 checks), the temp repo byte-for-byte unchanged after each launch; `pnpm smoke:shots` PASS (38 incl. 10 shots); fixtures up to date.
 
@@ -188,6 +190,36 @@ Pending / not verified:
 - The Git run list follows the store's run order, which for the sample is not the sample's order (runs share a timestamp); cosmetic.
 - The strip lists the first 3 differing uncommitted paths alphabetically, so the interesting one (e.g. `src/cache.ts`) may be in the "…"; the Git view has them all.
 
+## Stage 07 — live capture supervisor · done (week-3 gate pending: needs a device, stage 08)
+
+Rust (`src-tauri/src/capture/`, tokio 1.54 with its own 2-worker runtime, `libc` for process groups):
+- **Pipeline per capture:** source → reader task (`framer.rs`: splits bytes into lines; strips `\r`; cuts lines at 64 KiB and flags them; flags a last line without `\n` as partial; invalid UTF-8 → U+FFFD + flag) → **bounded mpsc (8192)** with `try_send` — the reader never waits; a full channel drops the newest line and counts it, and the capture task inserts a **Gap** item saying how many were dropped → capture task: sequence number, sanitizing (JSON lines: structural `redact` + operation/step/request_id; other lines `redact_line`) → **ring buffer** bounded by items (50 000) **and** bytes (32 MiB), counting evictions → recorder.
+- **UI batching:** pull model. The UI calls `capture_poll(after_seq, max 2000)` every 100 ms (right away again when a batch was full), so there is no IPC message per line. `missed` tells the UI when lines left the ring before it read them (shown as a "Skipped" row).
+- **Counters** (all exposed): received, accepted, dropped, stale (late lines of an old generation), gaps, invalid UTF-8, truncated, partial, bytes in, ring retained/bytes/evicted, rate (lines/s). Invariant tested: `received = accepted + dropped + stale`.
+- **Generations:** each (re)start of a source gets generation n+1; lines from an older generation still in the channel are counted as stale, never shown. **Reconnect:** when the source ends (EOF, or the child exits while a grandchild still holds stdout), a Gap item says so, backoff 250 ms, restart; at most 5 restarts in a row (reset after 10 s healthy), then the capture stops with the reason. **Wake** (`Supervisor::wake`) adds a Gap ("the Mac was asleep…") and restarts every running source with a new generation.
+- **Child processes:** spawned with argv (no shell), null stdin, in **their own process group**, `kill_on_drop`. Stop = SIGTERM to the group → SIGKILL after 1 s grace → reap → SIGKILL to any member left. stderr is drained continuously (sanitized, last 20 lines kept and shown). Stop waits for the task with a timeout. `stop_owner` (investigation switch), `stop_all` (app exit: `RunEvent::Exit`, and before the smoke's `process::exit`). At most 8 live captures; 16 finished ones are kept for reading.
+- **Recording** (`recorder.rs`): a writer thread fed by a bounded channel; offering never blocks the capture (a slow disk → recorder drops are counted and written as a gap line later). Sequential JSON lines, `create_new`, flush every 1000 lines or 1 s, and flush + `fsync` on stop. Size limit (512 MiB default) → `limit_reached`, live continues. `ENOSPC`/`StorageFull` → `disk_full`, live continues. Open/write error → `failed`. Files: `<data dir>/captures/<run id>.jsonl`.
+- **Synthetic source** (`source.rs`): v1 events at a set rate. Profile *faults* (first generation): burst of 5000 lines at once, an invalid UTF-8 line, a 300 000-byte line, a `token=` line with CRLF, steady lines, then a partial line and **exit** → reconnects as generation 2 (steady).
+
+IPC (`commands/capture.rs`, DTO v1, golden `tests/golden/capture_poll.v1.json`): `capture_start(investigation, source, record)` creates a **temporary** run, starts the capture and records the run's Git state in the background (stage 06 adapter) when the workspace has a repository; `capture_stop` / `capture_stop_investigation` write event count + counters + recording state into the run's origin and make it **recorded** when the recording kept lines (live-only runs are dropped at the next start, as before); `capture_poll`, `capture_list`, `capture_simulate_wake`. **The WebView cannot pass a command line**: sources are an enum Rust resolves (synthetic profiles; `smoke_process` only in smoke mode, from `BRANCHDESK_SMOKE_CHILD`). New store method `update_run`.
+
+UI (`src/features/capture/`): new **Live** view. Source picker, *Record to disk*, *Start capture* / *Stop capture*. Status line (state, source, generation, rate), counters (received, in buffer + evicted, dropped, gaps, malformed), recording line in words (size of limit, finished, limit reached, **disk full**, failed, lines not recorded), source messages (stderr). **Following, pausing the view and stopping are separate:** scrolling up or *Pause view* stops following but capture continues ("View paused, capture continues: N new lines"), *Follow live* jumps back; *Stop capture* ends the source. Windowed list (only visible rows + 20 rendered, 22 px rows; the view keeps the last 5000 lines, Rust keeps more). Gap/source rows and flags (invalid UTF-8, cut at 64 KB, no line end) in words; click a line for its full text. One state update per poll batch. Coming back to the view (or restarting the UI) reattaches to a running capture; opening another investigation stops its captures.
+
+Verified on this Mac:
+- Unit tests (23, `capture/tests.rs`, real `/bin/sh` children): framer (chunk boundaries byte by byte, CRLF, long, partial); sanitizing + request_id; ring bounds by items and bytes + missed; stale generation; **reader never blocks with a stuck consumer (990 of 1000 dropped and counted)**; steady 500/s for 2 s: 0 dropped, no seq holes; faults: burst, 1 invalid/1 cut/1 partial, no secret in any item, reconnect to generation 2; restart budget; missing binary → failed; **wake → gap + generation 2**; **child + grandchild gone after stop**; **child that ignores SIGTERM killed after grace**; child exits while grandchild holds stdout → ended, group killed; stderr drained, last 20 kept, redacted; **30 start/stop rounds, no pid left**; **24 concurrent starts/stops racing a `stop_owner` (owner switch)**: other owner unaffected, then `stop_all`, no pid left; capture limit; recording sequential + fsync (lines = items, in order, no secret); record limit → live continues; **disk full (ENOSPC writer) → `disk_full`, live continues, 0 live drops**; file cannot be created → failed; **stop with a slow recorder and no UI reader is bounded (< 6 s) and counts recorder drops**; channel of 1 → drops counted, gap shown, counter invariant.
+- Below IPC (`tests/capture_flow.rs`): recorded run becomes `recorded` with the right event count and file line count; live-only run stays temporary and is discarded; unknown investigation leaves nothing behind; smoke source refused outside smoke mode.
+- UI tests (4): batching (commits < lines/10), pause keeps capturing, stop → recorded run listed; investigation switch stops the capture; gap / malformed / disk full in words, detail of a line; reattach after view switch and after restart.
+- **Native smoke (real `.app`, WKWebView, debug build, x86_64 under Rosetta):** launch 1: **500 lines/s for 10 s with recording: 5015 lines, 0 dropped, 97 list commits for 5016 items, read→frame latency p50 63 ms, p95 110 ms, max 119 ms** (second run: 4991 lines, 98 commits, p95 109 ms) — budget p95 ≤ 250 ms; layout checks pass during capture. Faults profile: burst + malformed lines counted, source exited, reconnected as generation 2, no secret on screen. Simulated wake → gap + generation 2. A real child process (shell script with a grandchild) stopped in 3–4 ms; another left **running while the window closes**. **After every launch the script checks every pid it started: none running.** Launch 2: the recorded live run is still there (5025 lines, `recorded`); live-only runs were dropped at startup. Screenshots `docs/screenshots/07/` (`live-steady.png`, `live-faults.png` + layout set), reviewed.
+
+Pending / not verified:
+- **Week-3 gate** ("unplug the cable, reconnect, stop cleanly") needs adb and a device: stage 08. Today's reconnect is tested with sources that exit, not with a USB unplug.
+- **Real sleep/wake** is not wired to macOS notifications (`NSWorkspaceWillSleep/DidWake`); only `Supervisor::wake` / `capture_simulate_wake` is tested.
+- **Orphans after a hard crash** of Branchdesk: children are in their own process group and `kill_on_drop` covers normal exits and panics, but after `kill -9` of the app they keep running. No ownership file / startup sweep yet (needs a safe id, e.g. a pid file with start time in the data dir) — to do with adb in stage 08.
+- Disk full was simulated with a writer returning `ENOSPC`, not with a real full volume.
+- Latency was measured in the debug build under Rosetta (blocker 1); not budget evidence for arm64 release. Rates above 500/s in the UI were not measured natively (unit test: 5000/s through Rust without drops).
+- Git state at live-run start runs in the background; it is covered by stage 06 code but not asserted in the smoke for live runs.
+- The Live view shows the last 5000 lines; older lines are in the Rust buffer / recording but there is no scrollback past that or search yet.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -196,8 +228,8 @@ Pending / not verified:
 - Compare: the full DTO is 16.6 MB JSON at 20k rows (whole payloads on both sides). Stage 04 should page/window rows or fetch payloads on selection before using real-size runs over IPC.
 - Compare: equal-count buckets with >1 event pair by per-source order (`inferred`) without checking request context; responses that arrive out of order within one operation could mis-pair. No fixture covers it yet.
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
-- Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state").
+- Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 07
+## Next: stage 08
 
-Start from `docs/branchdesk-playbook.md` prompt 07. Hooks ready: `commands::git::capture_for_run` / `run_capture_git` record a run's Git state (call it when a live run starts, on a background thread: git runs outside the store lock); `git_compare` already works for any two stored runs with snapshots. Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 08. Hooks ready: `SourceSpec::Process { label, argv }` runs any allowlisted binary under the supervisor (process group, stop/grace/kill, stderr drain, reconnect with generations); add the adb source in `sources/` and a `SourceRequest` variant — the WebView must still not pass argv. Open items for 08: orphan sweep after a crash, real sleep/wake hook, week-3 gate with a device. Blocker 1 (arm64 Rust) still open.

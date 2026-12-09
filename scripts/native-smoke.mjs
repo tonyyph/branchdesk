@@ -98,6 +98,37 @@ put("assets/logo.bin", Buffer.from([0, 9, 9, 9, 0, 255, 7]));
 put(".env", "API_URL=https://example.invalid\nAPI_TOKEN=smoke-not-a-secret-123\n");
 put("config/app.json", '{\n  "retries": 2,\n  "password": "smoke-hunter2"\n}\n');
 
+// ---- a child process for live capture (only the smoke can ask the app to run it) ----
+// It starts a grandchild and records both pids; after every launch none may be left.
+const childDir = mkdtempSync(join(tmpdir(), "branchdesk-smoke-child-"));
+const childScript = join(childDir, "child.sh");
+const pidsFile = join(childDir, "pids.txt");
+writeFileSync(
+  childScript,
+  [
+    "#!/bin/sh",
+    "sleep 600 &",
+    `echo "$$ $!" >> '${pidsFile}'`,
+    'echo "pids $$ $!"',
+    "i=0",
+    String.raw`while :; do echo "{\"operation\":\"smoke\",\"step\":\"tick\",\"correlation\":{\"request_id\":\"req_$i\"},\"payload\":{\"token\":\"x\"}}"; i=$((i+1)); sleep 0.01; done`,
+    "",
+  ].join("\n"),
+);
+function leftoverChildren() {
+  if (!existsSync(pidsFile)) return { started: 0, alive: [] };
+  const pids = readFileSync(pidsFile, "utf8").split(/\s+/).filter(Boolean).map(Number);
+  const alive = pids.filter((p) => {
+    try {
+      process.kill(p, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  return { started: pids.length / 2, alive };
+}
+
 /** Between launches: the user switches branch and commits (phase 1 → 2). */
 function switchBranch() {
   git("stash", "-q", "-u");
@@ -122,6 +153,7 @@ function runPhase(phase) {
         BRANCHDESK_SMOKE_PHASE: String(phase),
         BRANCHDESK_DATA_DIR: dataDir,
         BRANCHDESK_SMOKE_REPO: repo,
+        BRANCHDESK_SMOKE_CHILD: childScript,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -160,10 +192,21 @@ for (const phase of PHASES) {
     break;
   }
   console.log(`smoke: phase ${phase} left the repository byte-for-byte unchanged (.git included)`);
+  // children the app started (and their grandchildren) must be gone once it quit
+  await new Promise((r) => setTimeout(r, 300));
+  const kids = leftoverChildren();
+  if (kids.alive.length > 0) {
+    console.log(`smoke: phase ${phase} left processes running: ${kids.alive.join(", ")} → FAIL`);
+    for (const p of kids.alive) process.kill(p, "SIGKILL");
+    ok = false;
+    break;
+  }
+  console.log(`smoke: phase ${phase}: ${kids.started} child process(es) started so far, none left running`);
 }
 if (ok) {
   rmSync(dataDir, { recursive: true, force: true });
   rmSync(repoParent, { recursive: true, force: true });
+  rmSync(childDir, { recursive: true, force: true });
 } else console.log(`smoke: store kept for inspection at ${dataDir}, repo at ${repoParent}`);
 console.log(`smoke: ${ok ? "PASS" : "FAIL"}`);
 process.exit(ok ? 0 : 1);

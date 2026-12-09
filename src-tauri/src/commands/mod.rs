@@ -1,5 +1,6 @@
 //! Thin Tauri commands: validate input, call domain/adapters, map to DTOs.
 
+pub mod capture;
 pub mod dto;
 pub mod git;
 pub mod workspace;
@@ -293,8 +294,9 @@ pub fn smoke_finish<R: Runtime>(app: AppHandle<R>, report: SmokeReport) {
     }
     print_report(&report);
     // `AppHandle::exit(code)` does not propagate the code on macOS (observed:
-    // a failing run exited 0), so exit the process directly.
-    let _ = app;
+    // a failing run exited 0), so exit the process directly. That skips
+    // `RunEvent::Exit`, so end captures (and their children) here first.
+    capture::shutdown(&app);
     std::process::exit(if report.ok { 0 } else { 1 });
 }
 
@@ -308,6 +310,8 @@ pub fn smoke_close<R: Runtime>(window: tauri::WebviewWindow<R>, report: SmokeRep
     }
     print_report(&report);
     if !report.ok {
+        use tauri::Manager;
+        capture::shutdown(window.app_handle());
         std::process::exit(1);
     }
     let _ = window.close();

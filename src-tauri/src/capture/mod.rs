@@ -1,0 +1,985 @@
+//! Live capture: a supervisor that runs sources, frames their output into
+//! lines, keeps a bounded live buffer and optionally records to disk.
+//!
+//! Data flow per capture:
+//!   source (child / synthetic) → reader task (framer, `try_send`)
+//!     → bounded channel → capture task (seq, sanitize, ring, recorder)
+//!     ← `poll(after_seq)` from the UI, batched (the UI never gets one
+//!        message per line)
+//!
+//! - Backpressure: when the channel is full the reader drops the line and
+//!   counts it; the capture task turns the count into a gap item.
+//! - Generations: every (re)start of the source is a new generation; lines
+//!   that arrive from an older generation are dropped and counted.
+//! - Stop: SIGTERM to the child's process group, SIGKILL after a grace
+//!   period, bounded drain, recorder flushed + fsynced. Stop never waits on
+//!   the UI.
+//! - The supervisor owns its Tokio runtime, so captures do not compete with
+//!   IPC handling and tests can drive it without Tauri.
+
+pub mod framer;
+pub mod recorder;
+pub mod ring;
+pub mod source;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use serde_json::Value;
+use tokio::io::AsyncReadExt;
+use tokio::sync::{mpsc, watch};
+
+use crate::domain::sanitize::{redact, redact_line};
+use framer::{Framer, RawLine};
+use recorder::{Opener, Recorder, Recording};
+use ring::Ring;
+use source::{SourceSpec, Spawned, Stream};
+
+// ---- limits ---------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct Limits {
+    pub ring_items: usize,
+    pub ring_bytes: usize,
+    pub max_line_bytes: usize,
+    /// Lines between reader and capture task.
+    pub channel: usize,
+    pub stop_grace: Duration,
+    pub drain_timeout: Duration,
+    pub max_restarts: u32,
+    pub restart_backoff: Duration,
+    /// A generation that lived this long resets the restart count.
+    pub healthy_after: Duration,
+    pub record_max_bytes: u64,
+    pub max_captures: usize,
+    pub stderr_lines: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            ring_items: 50_000,
+            ring_bytes: 32 * 1024 * 1024,
+            max_line_bytes: 64 * 1024,
+            channel: 8192,
+            stop_grace: Duration::from_secs(1),
+            drain_timeout: Duration::from_millis(500),
+            max_restarts: 5,
+            restart_backoff: Duration::from_millis(250),
+            healthy_after: Duration::from_secs(10),
+            record_max_bytes: 512 * 1024 * 1024,
+            max_captures: 8,
+            stderr_lines: 20,
+        }
+    }
+}
+
+// ---- items ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    Line,
+    /// Something is missing here (dropped lines, source restart, sleep).
+    Gap,
+    /// Start / stop / reconnect notices.
+    Lifecycle,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// One line (or marker) as the UI and the recording see it. Sanitized.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LiveItem {
+    pub seq: u64,
+    pub generation: u32,
+    /// Wall clock (ms since epoch) when the bytes were read.
+    pub at_ms: i64,
+    pub kind: ItemKind,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub invalid_utf8: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub truncated: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub partial: bool,
+}
+
+impl LiveItem {
+    /// Approximate memory cost, for the byte bound of the ring.
+    pub fn cost(&self) -> usize {
+        96 + self.text.len()
+            + self.operation.as_ref().map_or(0, String::len)
+            + self.step.as_ref().map_or(0, String::len)
+            + self.request_id.as_ref().map_or(0, String::len)
+    }
+
+    fn marker(kind: ItemKind, generation: u32, text: String) -> Self {
+        Self {
+            seq: 0,
+            generation,
+            at_ms: now_ms(),
+            kind,
+            text,
+            operation: None,
+            step: None,
+            request_id: None,
+            invalid_utf8: false,
+            truncated: false,
+            partial: false,
+        }
+    }
+}
+
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn str_at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
+    let mut cur = v;
+    for p in path {
+        cur = cur.get(p)?;
+    }
+    cur.as_str()
+}
+
+/// Turns a framed line into a sanitized item. JSON lines are parsed so
+/// sensitive keys are redacted structurally and correlation ids are found;
+/// anything else goes through the text heuristic.
+pub fn to_item(raw: RawLine, generation: u32, at_ms: i64) -> LiveItem {
+    let (text, invalid_utf8) = match String::from_utf8(raw.bytes) {
+        Ok(s) => (s, false),
+        Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), true),
+    };
+    let mut item = LiveItem::marker(ItemKind::Line, generation, String::new());
+    item.at_ms = at_ms;
+    item.invalid_utf8 = invalid_utf8;
+    item.truncated = raw.truncated;
+    item.partial = raw.partial;
+    let trimmed = text.trim_start();
+    if !raw.truncated && trimmed.starts_with('{') {
+        if let Ok(mut v) = serde_json::from_str::<Value>(trimmed) {
+            redact(&mut v);
+            item.operation = str_at(&v, &["operation"]).map(str::to_owned);
+            item.step = str_at(&v, &["step"]).map(str::to_owned);
+            item.request_id = str_at(&v, &["correlation", "request_id"])
+                .or_else(|| str_at(&v, &["request_id"]))
+                .map(str::to_owned);
+            item.text = v.to_string();
+            return item;
+        }
+    }
+    item.text = redact_line(&text).0;
+    item
+}
+
+// ---- state ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum CaptureState {
+    Starting,
+    Running,
+    Reconnecting { attempt: u32 },
+    Stopping,
+    Stopped { reason: String },
+    Failed { message: String },
+}
+
+impl CaptureState {
+    pub fn is_final(&self) -> bool {
+        matches!(self, Self::Stopped { .. } | Self::Failed { .. })
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Counters {
+    /// Lines framed from the source (including ones dropped later).
+    pub received: u64,
+    /// Lines that made it into the live buffer.
+    pub accepted: u64,
+    /// Dropped because the capture task was behind (backpressure).
+    pub dropped: u64,
+    /// Late lines from a previous generation.
+    pub stale: u64,
+    pub gaps: u64,
+    pub invalid_utf8: u64,
+    pub truncated: u64,
+    pub partial: u64,
+    pub bytes_in: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CaptureInfo {
+    pub id: String,
+    pub owner: String,
+    pub run_id: Option<String>,
+    pub label: String,
+    pub state: CaptureState,
+    pub generation: u32,
+    pub started_at_ms: i64,
+    pub counters: Counters,
+    /// Items in the live buffer now / evicted from it so far.
+    pub retained: usize,
+    pub retained_bytes: usize,
+    pub evicted: u64,
+    pub last_seq: u64,
+    /// Lines per second over the last ~second.
+    pub rate: f64,
+    pub recording: Option<Recording>,
+    /// Last stderr lines of the source (sanitized).
+    pub stderr_tail: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Poll {
+    pub items: Vec<LiveItem>,
+    /// Items after `after_seq` that were evicted before this poll.
+    pub missed: u64,
+    pub info: CaptureInfo,
+}
+
+struct Shared {
+    state: CaptureState,
+    generation: u32,
+    ring: Ring,
+    counters: Counters,
+    next_seq: u64,
+    stderr_tail: std::collections::VecDeque<String>,
+    recorder: Option<Recorder>,
+    rate: f64,
+    rate_mark: (Instant, u64),
+}
+
+impl Shared {
+    fn new(limits: &Limits, recorder: Option<Recorder>) -> Self {
+        Self {
+            state: CaptureState::Starting,
+            generation: 0,
+            ring: Ring::new(limits.ring_items, limits.ring_bytes),
+            counters: Counters::default(),
+            next_seq: 0,
+            stderr_tail: Default::default(),
+            recorder,
+            rate: 0.0,
+            rate_mark: (Instant::now(), 0),
+        }
+    }
+
+    /// Adds framed lines of generation `current`; lines of any other
+    /// generation arrived late from a source that was already replaced.
+    fn ingest(&mut self, batch: Vec<Framed>, current: u32) {
+        for (g, at, line) in batch {
+            if g != current {
+                self.counters.stale += 1;
+                continue;
+            }
+            self.push(to_item(line, g, at));
+        }
+    }
+
+    fn push(&mut self, mut item: LiveItem) {
+        self.next_seq += 1;
+        item.seq = self.next_seq;
+        match item.kind {
+            ItemKind::Line => {
+                self.counters.accepted += 1;
+                self.counters.invalid_utf8 += u64::from(item.invalid_utf8);
+                self.counters.truncated += u64::from(item.truncated);
+                self.counters.partial += u64::from(item.partial);
+            }
+            ItemKind::Gap => self.counters.gaps += 1,
+            ItemKind::Lifecycle => {}
+        }
+        if let Some(r) = self.recorder.as_mut() {
+            r.offer(&item);
+        }
+        self.ring.push(item);
+    }
+
+    fn update_rate(&mut self) {
+        let (at, count) = self.rate_mark;
+        let dt = at.elapsed().as_secs_f64();
+        if dt >= 1.0 {
+            self.rate = (self.counters.accepted - count) as f64 / dt;
+            self.rate_mark = (Instant::now(), self.counters.accepted);
+        }
+    }
+}
+
+enum Control {
+    Stop,
+    Wake,
+}
+
+struct Entry {
+    id: String,
+    owner: String,
+    run_id: Option<String>,
+    label: String,
+    started_at_ms: i64,
+    shared: Arc<Mutex<Shared>>,
+    ctl: mpsc::UnboundedSender<Control>,
+    done: watch::Receiver<bool>,
+}
+
+fn lock(m: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+impl Entry {
+    fn info(&self) -> CaptureInfo {
+        let s = lock(&self.shared);
+        CaptureInfo {
+            id: self.id.clone(),
+            owner: self.owner.clone(),
+            run_id: self.run_id.clone(),
+            label: self.label.clone(),
+            state: s.state.clone(),
+            generation: s.generation,
+            started_at_ms: self.started_at_ms,
+            counters: s.counters.clone(),
+            retained: s.ring.len(),
+            retained_bytes: s.ring.bytes(),
+            evicted: s.ring.evicted,
+            last_seq: s.next_seq,
+            rate: (s.rate * 10.0).round() / 10.0,
+            recording: s.recorder.as_ref().map(Recorder::snapshot),
+            stderr_tail: s.stderr_tail.iter().cloned().collect(),
+        }
+    }
+}
+
+// ---- errors ---------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CaptureError {
+    NotFound,
+    TooMany(usize),
+    Timeout,
+}
+
+impl CaptureError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound => "capture_not_found",
+            Self::TooMany(_) => "too_many_captures",
+            Self::Timeout => "capture_stop_timeout",
+        }
+    }
+}
+
+impl std::fmt::Display for CaptureError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => write!(
+                f,
+                "this capture does not exist (it may have ended in an earlier session)"
+            ),
+            Self::TooMany(n) => write!(f, "{n} captures are already running; stop one first"),
+            Self::Timeout => write!(f, "the capture did not stop in time; its source was killed"),
+        }
+    }
+}
+
+// ---- supervisor -----------------------------------------------------------------
+
+pub struct RecordTarget {
+    pub path: PathBuf,
+    pub opener: Opener,
+}
+
+pub struct StartRequest {
+    pub owner: String,
+    pub run_id: Option<String>,
+    pub spec: SourceSpec,
+    pub record: Option<RecordTarget>,
+}
+
+pub struct Supervisor {
+    rt: Option<tokio::runtime::Runtime>,
+    entries: Mutex<HashMap<String, Arc<Entry>>>,
+    order: Mutex<Vec<String>>,
+    counter: AtomicU64,
+    pub limits: Limits,
+}
+
+/// Finished captures kept for a last poll.
+const KEEP_FINISHED: usize = 16;
+
+impl Supervisor {
+    pub fn new(limits: Limits) -> std::io::Result<Self> {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("branchdesk-capture")
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            rt: Some(rt),
+            entries: Mutex::new(HashMap::new()),
+            order: Mutex::new(Vec::new()),
+            counter: AtomicU64::new(0),
+            limits,
+        })
+    }
+
+    fn handle(&self) -> &tokio::runtime::Handle {
+        self.rt
+            .as_ref()
+            .expect("runtime lives as long as the supervisor")
+            .handle()
+    }
+
+    /// Runs a future on the supervisor's runtime (from any thread or runtime).
+    pub async fn on_runtime<T: Send + 'static>(
+        &self,
+        f: impl std::future::Future<Output = T> + Send + 'static,
+    ) -> T {
+        self.handle()
+            .spawn(f)
+            .await
+            .expect("capture runtime task panicked")
+    }
+
+    /// Blocking helper for tests and shutdown (not from inside an async context).
+    pub fn block_on<T>(&self, f: impl std::future::Future<Output = T>) -> T {
+        self.handle().block_on(f)
+    }
+
+    fn entry(&self, id: &str) -> Result<Arc<Entry>, CaptureError> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(id)
+            .cloned()
+            .ok_or(CaptureError::NotFound)
+    }
+
+    pub fn start(&self, req: StartRequest) -> Result<CaptureInfo, CaptureError> {
+        let mut entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        let running = entries
+            .values()
+            .filter(|e| !lock(&e.shared).state.is_final())
+            .count();
+        if running >= self.limits.max_captures {
+            return Err(CaptureError::TooMany(running));
+        }
+        let id = format!(
+            "cap_{}_{}",
+            now_ms(),
+            self.counter.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        let recorder = req
+            .record
+            .map(|t| Recorder::start(t.path, self.limits.record_max_bytes, t.opener));
+        let shared = Arc::new(Mutex::new(Shared::new(&self.limits, recorder)));
+        let (ctl_tx, ctl_rx) = mpsc::unbounded_channel();
+        let (done_tx, done_rx) = watch::channel(false);
+        let entry = Arc::new(Entry {
+            id: id.clone(),
+            owner: req.owner,
+            run_id: req.run_id,
+            label: req.spec.label(),
+            started_at_ms: now_ms(),
+            shared: shared.clone(),
+            ctl: ctl_tx,
+            done: done_rx,
+        });
+        let limits = self.limits.clone();
+        let spec = req.spec;
+        self.handle().spawn(async move {
+            run_capture(spec, shared, ctl_rx, limits).await;
+            let _ = done_tx.send(true);
+        });
+        entries.insert(id.clone(), entry.clone());
+        drop(entries);
+        self.remember(&id);
+        Ok(entry.info())
+    }
+
+    fn remember(&self, id: &str) {
+        let mut order = self.order.lock().unwrap_or_else(|p| p.into_inner());
+        order.push(id.to_owned());
+        let mut entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        let finished: Vec<String> = order
+            .iter()
+            .filter(|i| {
+                entries
+                    .get(*i)
+                    .is_some_and(|e| lock(&e.shared).state.is_final())
+            })
+            .cloned()
+            .collect();
+        for old in finished
+            .iter()
+            .take(finished.len().saturating_sub(KEEP_FINISHED))
+        {
+            entries.remove(old);
+            order.retain(|i| i != old);
+        }
+    }
+
+    /// Asks the capture to stop and waits until it has (bounded).
+    pub async fn stop(&self, id: &str) -> Result<CaptureInfo, CaptureError> {
+        let e = self.entry(id)?;
+        let _ = e.ctl.send(Control::Stop);
+        let mut done = e.done.clone();
+        let wait = self.limits.stop_grace + self.limits.drain_timeout + Duration::from_secs(5);
+        let finished = self
+            .on_runtime(async move {
+                tokio::time::timeout(wait, done.wait_for(|d| *d))
+                    .await
+                    .is_ok()
+            })
+            .await;
+        if !finished {
+            return Err(CaptureError::Timeout);
+        }
+        Ok(e.info())
+    }
+
+    /// Stops every capture of `owner` (e.g. when another investigation opens).
+    pub async fn stop_owner(&self, owner: &str) -> Vec<CaptureInfo> {
+        let ids: Vec<String> = self
+            .entries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .values()
+            .filter(|e| e.owner == owner)
+            .map(|e| e.id.clone())
+            .collect();
+        let mut out = Vec::new();
+        for id in ids {
+            if let Ok(i) = self.stop(&id).await {
+                out.push(i);
+            }
+        }
+        out
+    }
+
+    pub async fn stop_all(&self) -> Vec<CaptureInfo> {
+        let ids: Vec<String> = self
+            .entries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .keys()
+            .cloned()
+            .collect();
+        let mut out = Vec::new();
+        for id in ids {
+            if let Ok(i) = self.stop(&id).await {
+                out.push(i);
+            }
+        }
+        out
+    }
+
+    /// The Mac woke up: mark a gap and restart every running source.
+    pub fn wake(&self) {
+        for e in self
+            .entries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .values()
+        {
+            let _ = e.ctl.send(Control::Wake);
+        }
+    }
+
+    pub fn poll(&self, id: &str, after_seq: u64, max: usize) -> Result<Poll, CaptureError> {
+        let e = self.entry(id)?;
+        let (items, missed) = {
+            let mut s = lock(&e.shared);
+            s.update_rate();
+            s.ring.after(after_seq, max.clamp(1, 5000))
+        };
+        Ok(Poll {
+            items,
+            missed,
+            info: e.info(),
+        })
+    }
+
+    pub fn info(&self, id: &str) -> Result<CaptureInfo, CaptureError> {
+        Ok(self.entry(id)?.info())
+    }
+
+    pub fn list(&self, owner: Option<&str>) -> Vec<CaptureInfo> {
+        let order = self.order.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        order
+            .iter()
+            .filter_map(|id| entries.get(id))
+            .filter(|e| owner.is_none_or(|o| e.owner == o))
+            .map(|e| e.info())
+            .collect()
+    }
+}
+
+impl Drop for Supervisor {
+    fn drop(&mut self) {
+        // child processes are `kill_on_drop`; tasks end with the runtime
+        if let Some(rt) = self.rt.take() {
+            rt.shutdown_background();
+        }
+    }
+}
+
+// ---- the capture task -----------------------------------------------------------
+
+type Framed = (u32, i64, RawLine);
+
+/// Reads a stream, frames it and hands lines over without ever blocking on
+/// the capture task: a full channel drops the line and counts it.
+async fn read_stream(
+    generation: u32,
+    mut stream: Stream,
+    tx: mpsc::Sender<Framed>,
+    dropped: Arc<AtomicU64>,
+    received: Arc<AtomicU64>,
+    bytes_in: Arc<AtomicU64>,
+    max_line: usize,
+) {
+    let mut framer = Framer::new(max_line);
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut lines = Vec::new();
+    let send = |line: RawLine, at: i64| {
+        received.fetch_add(1, Ordering::Relaxed);
+        if tx.try_send((generation, at, line)).is_err() {
+            dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    };
+    loop {
+        match stream.read(&mut buf).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                bytes_in.fetch_add(n as u64, Ordering::Relaxed);
+                let at = now_ms();
+                framer.push(&buf[..n], &mut lines);
+                for l in lines.drain(..) {
+                    send(l, at);
+                }
+            }
+        }
+    }
+    if let Some(l) = framer.finish() {
+        send(l, now_ms());
+    }
+}
+
+async fn drain_stderr(mut stream: Stream, shared: Arc<Mutex<Shared>>, keep: usize) {
+    let mut framer = Framer::new(2048);
+    let mut buf = vec![0u8; 8192];
+    let mut lines = Vec::new();
+    loop {
+        match stream.read(&mut buf).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => framer.push(&buf[..n], &mut lines),
+        }
+        if !lines.is_empty() {
+            let mut s = lock(&shared);
+            for l in lines.drain(..) {
+                let text = redact_line(&String::from_utf8_lossy(&l.bytes)).0;
+                s.stderr_tail.push_back(text);
+                while s.stderr_tail.len() > keep {
+                    s.stderr_tail.pop_front();
+                }
+            }
+        }
+    }
+}
+
+enum Outcome {
+    Stop,
+    Wake,
+    Ended,
+}
+
+struct Gen {
+    reader: tokio::task::JoinHandle<()>,
+    /// The reader already completed (its handle must not be polled again).
+    reader_done: bool,
+    stderr: Option<tokio::task::JoinHandle<()>>,
+    spawned: Spawned,
+}
+
+impl Gen {
+    /// Ends the source and its reader; bounded.
+    async fn end(mut self, limits: &Limits) -> Option<String> {
+        let exit = match self.spawned.child.as_mut() {
+            Some(c) => Some(c.terminate(limits.stop_grace).await),
+            None => None,
+        };
+        if let Some(g) = self.spawned.generator.take() {
+            g.abort();
+        }
+        if !self.reader_done
+            && tokio::time::timeout(limits.drain_timeout, &mut self.reader)
+                .await
+                .is_err()
+        {
+            self.reader.abort();
+        }
+        if let Some(e) = self.stderr.take() {
+            if tokio::time::timeout(limits.drain_timeout, e).await.is_err() {
+                // the handle is dropped; the pipe closes with the child
+            }
+        }
+        exit
+    }
+}
+
+async fn run_capture(
+    spec: SourceSpec,
+    shared: Arc<Mutex<Shared>>,
+    mut ctl: mpsc::UnboundedReceiver<Control>,
+    limits: Limits,
+) {
+    let dropped = Arc::new(AtomicU64::new(0));
+    let received = Arc::new(AtomicU64::new(0));
+    let bytes_in = Arc::new(AtomicU64::new(0));
+    let mut dropped_reported = 0u64;
+    let (tx, mut rx) = mpsc::channel::<Framed>(limits.channel.max(1));
+    let mut restarts = 0u32;
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+
+    // moves lines into the buffer; one lock per batch
+    let absorb = |first: Option<Framed>,
+                  rx: &mut mpsc::Receiver<Framed>,
+                  current: u32,
+                  dropped_reported: &mut u64| {
+        let mut batch: Vec<Framed> = first.into_iter().collect();
+        while batch.len() < 1024 {
+            match rx.try_recv() {
+                Ok(f) => batch.push(f),
+                Err(_) => break,
+            }
+        }
+        let mut s = lock(&shared);
+        let d = dropped.load(Ordering::Relaxed);
+        if d > *dropped_reported {
+            let n = d - *dropped_reported;
+            *dropped_reported = d;
+            s.counters.dropped = d;
+            s.push(LiveItem::marker(
+                ItemKind::Gap,
+                current,
+                format!("{n} line(s) dropped: Branchdesk could not keep up with the source"),
+            ));
+        }
+        s.counters.received = received.load(Ordering::Relaxed);
+        s.counters.bytes_in = bytes_in.load(Ordering::Relaxed);
+        s.ingest(batch, current);
+    };
+    let set_state = |st: CaptureState| lock(&shared).state = st;
+    let note = |kind: ItemKind, generation: u32, text: String| {
+        lock(&shared).push(LiveItem::marker(kind, generation, text))
+    };
+
+    let final_state = 'gens: loop {
+        let generation = {
+            let mut s = lock(&shared);
+            s.generation += 1;
+            s.generation
+        };
+        let spawned = match source::spawn(&spec, generation) {
+            Ok(s) => s,
+            Err(e) => {
+                note(
+                    ItemKind::Lifecycle,
+                    generation,
+                    format!("Could not start the source: {e}"),
+                );
+                restarts += 1;
+                if restarts > limits.max_restarts {
+                    break 'gens CaptureState::Failed { message: e };
+                }
+                set_state(CaptureState::Reconnecting { attempt: restarts });
+                if wait_or_stop(&mut ctl, limits.restart_backoff * restarts).await {
+                    break 'gens CaptureState::Stopped {
+                        reason: "stopped".into(),
+                    };
+                }
+                continue;
+            }
+        };
+        let mut spawned = spawned;
+        let reader = tokio::spawn(read_stream(
+            generation,
+            std::mem::replace(&mut spawned.stdout, Box::new(tokio::io::empty())),
+            tx.clone(),
+            dropped.clone(),
+            received.clone(),
+            bytes_in.clone(),
+            limits.max_line_bytes,
+        ));
+        let stderr = spawned
+            .stderr
+            .take()
+            .map(|e| tokio::spawn(drain_stderr(e, shared.clone(), limits.stderr_lines)));
+        let mut current = Gen {
+            reader,
+            reader_done: false,
+            stderr,
+            spawned,
+        };
+        set_state(CaptureState::Running);
+        note(
+            ItemKind::Lifecycle,
+            generation,
+            match current.spawned.child.as_ref() {
+                Some(c) => format!("Source started (generation {generation}, pid {})", c.pid()),
+                None => format!("Source started (generation {generation})"),
+            },
+        );
+        let gen_started = Instant::now();
+
+        let outcome = loop {
+            if current.reader_done && rx.is_empty() {
+                break Outcome::Ended;
+            }
+            tokio::select! {
+                biased;
+                c = ctl.recv() => match c {
+                    Some(Control::Wake) => break Outcome::Wake,
+                    Some(Control::Stop) | None => break Outcome::Stop,
+                },
+                Some(f) = rx.recv() => absorb(Some(f), &mut rx, generation, &mut dropped_reported),
+                _ = &mut current.reader, if !current.reader_done => current.reader_done = true,
+                _ = tick.tick() => {
+                    absorb(None, &mut rx, generation, &mut dropped_reported);
+                    lock(&shared).update_rate();
+                    // the child exited but something it started still holds stdout
+                    if current.spawned.child.as_mut().is_some_and(|c| c.try_exit().is_some()) {
+                        break Outcome::Ended;
+                    }
+                }
+            }
+        };
+
+        match outcome {
+            Outcome::Stop => {
+                set_state(CaptureState::Stopping);
+                let exit = current.end(&limits).await;
+                absorb(None, &mut rx, generation, &mut dropped_reported);
+                note(
+                    ItemKind::Lifecycle,
+                    generation,
+                    match exit {
+                        Some(x) => format!("Capture stopped; source ended with {x}"),
+                        None => "Capture stopped".into(),
+                    },
+                );
+                break 'gens CaptureState::Stopped {
+                    reason: "stopped".into(),
+                };
+            }
+            Outcome::Wake => {
+                let exit = current.end(&limits).await;
+                absorb(None, &mut rx, generation, &mut dropped_reported);
+                let _ = exit;
+                note(
+                    ItemKind::Gap,
+                    generation,
+                    "The Mac was asleep: lines from that time may be missing. Reconnecting the source.".into(),
+                );
+                continue 'gens;
+            }
+            Outcome::Ended => {
+                if let Some(c) = current.spawned.child.as_mut() {
+                    c.wait_exit(limits.stop_grace).await;
+                }
+                // exit status, and the rest of its process group is ended
+                let exit = current.end(&limits).await;
+                absorb(None, &mut rx, generation, &mut dropped_reported);
+                if gen_started.elapsed() >= limits.healthy_after {
+                    restarts = 0;
+                }
+                restarts += 1;
+                let how = exit.map(|x| format!(" ({x})")).unwrap_or_default();
+                if restarts > limits.max_restarts {
+                    let (text, reason) = if limits.max_restarts == 0 {
+                        (
+                            format!("The source ended{how}."),
+                            "the source ended".to_owned(),
+                        )
+                    } else {
+                        let r = format!("the source ended {restarts} times in a row");
+                        (
+                            format!("The source ended{how}: {r}, so the capture stopped."),
+                            r,
+                        )
+                    };
+                    note(ItemKind::Gap, generation, text);
+                    break 'gens CaptureState::Stopped { reason };
+                }
+                note(
+                    ItemKind::Gap,
+                    generation,
+                    format!("The source ended{how}. Reconnecting (attempt {restarts})."),
+                );
+                set_state(CaptureState::Reconnecting { attempt: restarts });
+                if wait_or_stop(&mut ctl, limits.restart_backoff * restarts).await {
+                    break 'gens CaptureState::Stopped {
+                        reason: "stopped".into(),
+                    };
+                }
+            }
+        }
+    };
+
+    // late lines from the last generation are counted, not shown
+    while let Ok((_, _, _)) = rx.try_recv() {
+        lock(&shared).counters.stale += 1;
+    }
+    let recorder = lock(&shared).recorder.take();
+    let recorder = match recorder {
+        Some(mut r) => tokio::task::spawn_blocking(move || {
+            r.finish(Duration::from_secs(3));
+            r
+        })
+        .await
+        .ok(),
+        None => None,
+    };
+    let mut s = lock(&shared);
+    s.recorder = recorder;
+    s.counters.received = received.load(Ordering::Relaxed);
+    s.counters.dropped = dropped.load(Ordering::Relaxed);
+    s.update_rate();
+    s.rate = 0.0;
+    s.state = final_state;
+}
+
+/// Sleeps `d`; returns true if a stop arrived meanwhile.
+async fn wait_or_stop(ctl: &mut mpsc::UnboundedReceiver<Control>, d: Duration) -> bool {
+    let sleep = tokio::time::sleep(d);
+    tokio::pin!(sleep);
+    loop {
+        tokio::select! {
+            _ = &mut sleep => return false,
+            c = ctl.recv() => match c {
+                Some(Control::Wake) => continue,
+                Some(Control::Stop) | None => return true,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

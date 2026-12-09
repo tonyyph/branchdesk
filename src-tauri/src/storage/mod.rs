@@ -558,6 +558,23 @@ impl Store {
         self.run(run_id)
     }
 
+    /// Updates a run's event count and origin (e.g. when its capture stops).
+    pub fn update_run(
+        &mut self,
+        run_id: &str,
+        event_count: i64,
+        origin: &Value,
+    ) -> Result<Run, StoreError> {
+        let n = self.conn.execute(
+            "UPDATE run SET event_count = ?2, origin = ?3 WHERE id = ?1",
+            params![run_id, event_count, origin.to_string()],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound { what: "run" });
+        }
+        self.run(run_id)
+    }
+
     /// Drops a run and its sources. Evidence pinned from it is kept.
     pub fn delete_run(&mut self, run_id: &str) -> Result<(), StoreError> {
         let n = self

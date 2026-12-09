@@ -4,6 +4,11 @@
 
 import {
   appVersion,
+  captureList,
+  capturePoll,
+  captureSimulateWake,
+  captureStart,
+  captureStop,
   compareSampleRuns,
   investigationOpen,
   openSample,
@@ -20,6 +25,7 @@ import {
 } from "./ipc/contract";
 import type { SmokeCheck } from "./ipc/contract";
 import { readTheme } from "./features/settings/theme";
+import { liveMetrics, percentile } from "./features/capture/metrics";
 
 // Multi-launch smoke against one temporary data dir (scripts/native-smoke.mjs):
 //   phase 1  fresh store → gate path, note from Compare, layouts → close the window
@@ -294,6 +300,9 @@ export async function runSmokeIfRequested(): Promise<void> {
 
   await smokeLayout(1280, 800, 1);
   document.querySelector<HTMLInputElement>(`input[name=theme][value=${themeBefore}]`)?.click();
+  await livePhaseOne(checks);
+  goTo("Compare");
+  await reopenInspector();
   await settle(); // let the session save settle before closing
   await smokeClose(report());
 }
@@ -317,6 +326,19 @@ async function phaseTwo(checks: SmokeCheck[]) {
     }),
   );
   await gitPhaseTwo(checks);
+  checks.push(
+    await check("live.recorded_run_survives_restart", async () => {
+      const ws = await workspaceOpen();
+      const session = ws.session as { investigation_id?: string } | null;
+      const inv = await investigationOpen(session?.investigation_id ?? "");
+      const live = inv.runs.filter((r) => r.label.startsWith("Live:"));
+      const kept = live.filter((r) => r.persistence === "recorded");
+      expect(kept.length === 1 && kept[0]?.label === "Live: Synthetic, 500 lines/s", `live runs ${JSON.stringify(live.map((r) => [r.label, r.persistence]))}`);
+      expect(live.every((r) => r.persistence === "recorded"), "live-only runs were discarded at startup");
+      expect((kept[0]?.event_count ?? 0) > 4000, `event_count ${kept[0]?.event_count}`);
+      return `1 recorded live run (${kept[0]?.event_count} lines); live-only runs were dropped at startup`;
+    }),
+  );
   checks.push(
     await check("close.pending_edit_typed", async () => {
       const box = await waitFor(noteBox);
@@ -487,4 +509,144 @@ async function gitPhaseTwo(checks: SmokeCheck[]) {
   } catch (e) {
     checks.push({ name: "shot.compare-git-strip", ok: false, detail: String(e) });
   }
+}
+
+// ---- live capture (stage 07) -------------------------------------------------------
+
+function setSelect(sel: HTMLSelectElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+  setter?.call(sel, value);
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function counters(): string {
+  const spans = document.querySelectorAll("[data-testid=live-counters] > span");
+  return Array.from(spans, (e) => e.textContent ?? "").join("; ");
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function currentInvestigation(): Promise<string> {
+  const ws = await workspaceOpen();
+  const id = (ws.session as { investigation_id?: string } | null)?.investigation_id;
+  if (!id) throw new Error("no investigation in session");
+  return id;
+}
+
+async function livePhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("live.500_lines_per_s_for_10_s", async () => {
+      goTo("Live");
+      const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
+      setSelect(select, "steady");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      if (rec && !rec.checked) rec.click();
+      liveMetrics.reset();
+      (await waitFor(() => buttonNamed("Start capture"))).click();
+      await waitFor(() => textOf(".live-state").includes("Capturing"));
+      const t0 = performance.now();
+      await sleep(10_000);
+      const secs = (performance.now() - t0) / 1000;
+      const problems = layoutProblems();
+      const c = counters();
+      (await waitFor(() => buttonNamed("Stop capture"))).click();
+      await waitFor(() => textOf(".live-state").startsWith("Stopped"), 10_000);
+      await waitFor(() => /Recorded [\d,]+ lines/.test(textOf(".live-status")));
+      const received = Number(/Received ([\d,]+)/.exec(c)?.[1]?.replace(/,/g, "") ?? 0);
+      const dropped = Number(/Dropped ([\d,]+)/.exec(c)?.[1]?.replace(/,/g, "") ?? -1);
+      const lat = liveMetrics.latencies;
+      const p50 = percentile(lat, 50);
+      const p95 = percentile(lat, 95);
+      const max = Math.max(...lat);
+      expect(received >= 4500 * (secs / 10), `received ${received} in ${secs.toFixed(1)} s`);
+      expect(dropped === 0, `dropped ${dropped}`);
+      expect(liveMetrics.commits * 20 < liveMetrics.lines, `${liveMetrics.commits} commits for ${liveMetrics.lines} lines`);
+      expect(lat.length > 4000, `${lat.length} latency samples`);
+      expect(p95 <= 250, `p95 read→frame ${p95} ms`);
+      expect(problems.length === 0, problems.join("; "));
+      return (
+        `${received} lines in ${secs.toFixed(1)} s, 0 dropped; ${liveMetrics.commits} list commits for ${liveMetrics.lines} items; ` +
+        `read→frame p50 ${p50} ms, p95 ${p95} ms, max ${max} ms (debug build, x86_64 under Rosetta); recorded`
+      );
+    }),
+  );
+  try {
+    const shot = await smokeCapture("live-steady");
+    if (shot) checks.push({ name: "shot.live-steady", ok: true, detail: shot });
+  } catch (e) {
+    checks.push({ name: "shot.live-steady", ok: false, detail: String(e) });
+  }
+  checks.push(
+    await check("live.faults_burst_malformed_exit_reconnect", async () => {
+      const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
+      setSelect(select, "faults");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      if (rec?.checked) rec.click();
+      (await waitFor(() => buttonNamed("Start capture"))).click();
+      await waitFor(() => textOf(".live-state").includes("generation 2") && textOf(".live-state").includes("Capturing"), 20_000);
+      const c = counters();
+      expect(c.includes("Malformed 1 invalid UTF-8, 1 cut, 1 without line end"), c);
+      const log = textOf("[role=log]");
+      expect(!log.includes("abc123secret") && !log.includes("not-a-real-secret"), "secrets redacted");
+      (await waitFor(() => buttonNamed("Stop capture"))).click();
+      await waitFor(() => textOf(".live-state").startsWith("Stopped"), 10_000);
+      await settle();
+      const shot = await smokeCapture("live-faults").catch(() => null);
+      return `burst of 5000 + faults, source exited, reconnected as generation 2; ${c}${shot ? "; shot" : ""}`;
+    }),
+  );
+  checks.push(
+    await check("live.simulated_wake_new_generation", async () => {
+      const inv = await currentInvestigation();
+      const info = await captureStart(inv, { kind: "synthetic", profile: "steady", rate_per_sec: 200 }, false);
+      await sleep(300);
+      await captureSimulateWake();
+      let after = 0;
+      let sawGap = false;
+      const deadline = performance.now() + 5000;
+      let gen = 1;
+      while (performance.now() < deadline && !(sawGap && gen >= 2)) {
+        const p = await capturePoll(info.id, after, 5000);
+        after = p.items.at(-1)?.seq ?? after;
+        sawGap ||= p.items.some((i) => i.kind === "gap" && i.text.includes("asleep"));
+        gen = p.info.generation;
+        await sleep(100);
+      }
+      const stopped = await captureStop(info.id);
+      expect(sawGap && gen >= 2, `gap ${sawGap}, generation ${gen}`);
+      return `gap marked, generation ${gen}, stopped: ${stopped.capture.state.status}`;
+    }),
+  );
+  checks.push(
+    await check("live.child_process_and_grandchild_stopped", async () => {
+      const inv = await currentInvestigation();
+      const info = await captureStart(inv, { kind: "smoke_process" }, false);
+      let pids = "";
+      const deadline = performance.now() + 5000;
+      while (!pids && performance.now() < deadline) {
+        const p = await capturePoll(info.id, 0, 50);
+        pids = p.items.find((i) => i.text.startsWith("pids "))?.text ?? "";
+        await sleep(50);
+      }
+      const t = performance.now();
+      const stopped = await captureStop(info.id);
+      const ms = Math.round(performance.now() - t);
+      expect(pids !== "", "child printed its pids");
+      expect(stopped.capture.state.status === "stopped", JSON.stringify(stopped.capture.state));
+      expect(ms < 3000, `stop took ${ms} ms`);
+      return `${pids}; stopped in ${ms} ms (the script checks both pids are gone after this launch)`;
+    }),
+  );
+  checks.push(
+    await check("live.child_left_running_at_close", async () => {
+      const inv = await currentInvestigation();
+      const info = await captureStart(inv, { kind: "smoke_process" }, false);
+      await sleep(300);
+      const running = (await captureList(inv)).filter((c) => c.state.status === "running");
+      expect(running.some((c) => c.id === info.id), "capture running");
+      return "child capture left running; closing the window must end it (checked by the script)";
+    }),
+  );
 }

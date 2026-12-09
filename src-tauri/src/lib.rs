@@ -1,3 +1,4 @@
+pub mod capture;
 pub mod commands;
 pub mod compare;
 pub mod domain;
@@ -31,6 +32,7 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             app.manage(commands::workspace::StoreState::open(&data_dir));
+            app.manage(commands::capture::CaptureHost::new(&data_dir)?);
             // keep the window above others so smoke screenshots show the app
             if commands::SMOKE.load(Ordering::Relaxed) {
                 if let Some(w) = app.get_webview_window("main") {
@@ -74,10 +76,20 @@ pub fn run() {
             commands::git::git_context,
             commands::git::git_compare,
             commands::git::pin_git_change,
+            commands::capture::capture_start,
+            commands::capture::capture_stop,
+            commands::capture::capture_stop_investigation,
+            commands::capture::capture_poll,
+            commands::capture::capture_list,
+            commands::capture::capture_simulate_wake,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Branchdesk")
         .run(|app, event| {
+            // last chance: end every capture's child process, flush recordings
+            if let tauri::RunEvent::Exit = event {
+                commands::capture::shutdown(app);
+            }
             // Cmd+Q / app quit: same handshake as closing the window.
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 use tauri::Manager;

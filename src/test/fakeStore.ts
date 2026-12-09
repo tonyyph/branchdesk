@@ -5,8 +5,12 @@
 import golden from "../../src-tauri/tests/golden/investigation_sample.v1.json";
 import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json";
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
+import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
 import type {
+  CaptureInfo,
+  CapturePoll,
   CompareResult,
+  LiveItem,
   Evidence,
   GitCompareDto,
   GitContextDto,
@@ -28,6 +32,14 @@ const COMPARE = compareGolden as unknown as CompareResult;
 const GIT = gitGolden as unknown as { git_context: GitContextDto; git_compare: GitCompareDto };
 /** Golden snapshots: [0] main with uncommitted changes, [1] after switching to fix/dedupe-merge. */
 const GIT_SNAPSHOTS = GIT.git_context.snapshots;
+const CAPTURE = captureGolden as unknown as CapturePoll;
+
+/** A capture simulated by the fake: each poll "receives" `perPoll` more lines. */
+interface FakeCapture {
+  info: CaptureInfo;
+  items: LiveItem[];
+  perPoll: number;
+}
 
 export class FakeStore {
   workspace: Workspace = structuredClone(G.workspace_open.workspace);
@@ -39,6 +51,11 @@ export class FakeStore {
   gitSnapshots: GitSnapshotDto[] = [];
   /** Which golden snapshot the next capture returns (simulates the repo changing). */
   nextGitState = 0;
+  captures: FakeCapture[] = [];
+  /** Lines each poll adds to a running fake capture. */
+  linesPerPoll = 40;
+  /** Recording status a fake capture reports while running. */
+  recordingStatus: "recording" | "disk_full" = "recording";
   private tick = 1000;
   /** Set to make a command fail (error injection). */
   failures: Partial<Record<string, { code: string; message: string }>> = {};
@@ -258,6 +275,61 @@ export class FakeStore {
         const note = typeof a.noteBody === "string" ? this.newNote(ev.investigation_id, ev.id, a.noteBody, t) : null;
         return v({ dto_version: 1, evidence: ev, note });
       }
+      case "capture_start": {
+        if (!this.investigations.some((i) => i.id === a.investigationId)) {
+          throw { code: "not_found", message: "investigation not found" };
+        }
+        const t = this.now();
+        const runId = this.id("run");
+        const source = a.source as { kind: string; profile?: string };
+        const label = source.profile === "faults" ? "Synthetic with faults" : "Synthetic, 500 lines/s";
+        this.runs.push({
+          id: runId,
+          investigation_id: String(a.investigationId),
+          label: `Live: ${label}`,
+          role: null,
+          persistence: "temporary",
+          origin: { kind: "capture" } as StoredRun["origin"],
+          event_count: 0,
+          created_at: t,
+          sources: [{ source_id: "synthetic", kind: "tool", event_count: 0 }],
+        });
+        const info: CaptureInfo = {
+          ...structuredClone(CAPTURE.info),
+          id: this.id("cap"),
+          owner: String(a.investigationId),
+          run_id: runId,
+          label,
+          state: { status: "running" },
+          started_at_ms: Date.now(),
+          counters: { ...CAPTURE.info.counters, received: 0, accepted: 0, gaps: 0, partial: 0, bytes_in: 0 },
+          retained: 0,
+          last_seq: 0,
+          recording: a.record
+            ? { status: "recording", file: `${runId}.jsonl`, bytes: 0, limit_bytes: 536870912, lines: 0, dropped: 0, message: null }
+            : null,
+        };
+        this.captures.push({ info, items: [], perPoll: this.linesPerPoll });
+        return v({ dto_version: 1, ...info });
+      }
+      case "capture_poll": {
+        const c = this.captures.find((x) => x.info.id === a.captureId);
+        if (!c) throw { code: "capture_not_found", message: "this capture does not exist" };
+        if (c.info.state.status === "running") this.feed(c);
+        const after = Number(a.afterSeq);
+        const items = c.items.filter((i) => i.seq > after).slice(0, Number(a.max));
+        return v({ dto_version: 1, items, missed: 0, info: c.info });
+      }
+      case "capture_stop":
+        return v({ dto_version: 1, ...this.stopCapture(String(a.captureId)) });
+      case "capture_stop_investigation":
+        return v(
+          this.captures
+            .filter((c) => c.info.owner === a.investigationId && c.info.state.status === "running")
+            .map((c) => this.stopCapture(c.info.id).capture),
+        );
+      case "capture_list":
+        return v(this.captures.filter((c) => c.info.owner === a.investigationId).map((c) => c.info));
       case "session_save":
         this.session = structuredClone(a.session);
         return v(null);
@@ -266,6 +338,52 @@ export class FakeStore {
       default:
         return { handled: false };
     }
+  }
+
+  private feed(c: FakeCapture) {
+    const template = CAPTURE.items.find((i) => i.kind === "line" && i.request_id);
+    if (!template) throw new Error("golden has no event line");
+    for (let k = 0; k < c.perPoll; k++) {
+      const seq = c.items.length + 1;
+      c.items.push({ ...template, seq, at_ms: Date.now(), request_id: `req_${seq}`, text: `${template.text} #${seq}` });
+    }
+    const n = c.items.length;
+    c.info = {
+      ...c.info,
+      last_seq: n,
+      retained: n,
+      counters: { ...c.info.counters, received: n, accepted: n },
+      recording: c.info.recording
+        ? {
+            ...c.info.recording,
+            status: this.recordingStatus,
+            bytes: n * 200,
+            lines: n,
+            message: this.recordingStatus === "disk_full" ? "the disk is full" : null,
+          }
+        : null,
+    };
+  }
+
+  private stopCapture(id: string) {
+    const c = this.captures.find((x) => x.info.id === id);
+    if (!c) throw { code: "capture_not_found", message: "this capture does not exist" };
+    const seq = c.items.length + 1;
+    c.items.push({ seq, generation: 1, at_ms: Date.now(), kind: "lifecycle", text: "Capture stopped" });
+    const rec = c.info.recording;
+    c.info = {
+      ...c.info,
+      state: { status: "stopped", reason: "stopped" },
+      last_seq: seq,
+      rate: 0,
+      recording: rec ? { ...rec, status: rec.status === "recording" ? "finished" : rec.status } : null,
+    };
+    const run = this.runs.find((r) => r.id === c.info.run_id) ?? null;
+    if (run) {
+      run.event_count = c.info.counters.accepted;
+      if (rec && rec.lines > 0) run.persistence = "recorded";
+    }
+    return { capture: c.info, run };
   }
 
   private latestGit(runId: string): GitSnapshotDto | undefined {
