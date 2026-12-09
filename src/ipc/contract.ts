@@ -1136,3 +1136,185 @@ export function smokeClose(report: { ok: boolean; checks: SmokeCheck[] }): Promi
 export function smokeFinish(report: { ok: boolean; checks: SmokeCheck[] }): Promise<void> {
   return invoke("smoke_finish", { report });
 }
+
+// ---- playbooks, retests, Markdown export (stage 13) ------------------------------
+// Mirrors `domain::playbook`, `storage::playbooks`, `commands::{playbooks, export}`.
+
+export type Verdict = "pass" | "fail" | "inconclusive";
+
+export interface Milestone {
+  name: string;
+  operation: string;
+  step: string;
+  source_kind?: string | null;
+}
+export interface QueryRef {
+  query_id: string;
+  profile_id?: string | null;
+  name: string;
+  param?: string | null;
+  bind_milestone?: string | null;
+  expect_rows?: number | null;
+}
+export interface Assertion {
+  label: string;
+  milestone: string;
+  path: string;
+  expected: unknown;
+}
+export interface PlaybookBody {
+  schema: number;
+  steps: string[];
+  milestones: Milestone[];
+  queries: QueryRef[];
+  assertions: Assertion[];
+}
+export interface Playbook {
+  id: string;
+  workspace_id: string;
+  investigation_id: string | null;
+  name: string;
+  body: PlaybookBody;
+  revision: number;
+  created_at: number;
+  updated_at: number;
+}
+export interface MilestoneResult {
+  name: string;
+  found: number;
+  source_id: string | null;
+  seq: number | null;
+  request_id: string | null;
+  incomplete: boolean;
+}
+export interface AssertionResult {
+  label: string;
+  milestone: string;
+  path: string;
+  expected: unknown;
+  actual: unknown;
+  verdict: Verdict;
+  reason: string;
+}
+export interface QueryCheck {
+  name: string;
+  param: string | null;
+  value: string | null;
+  expect_rows: number | null;
+  rows: number | null;
+  verdict: Verdict;
+  reason: string;
+}
+export interface Evaluation {
+  verdict: Verdict;
+  milestones: MilestoneResult[];
+  assertions: AssertionResult[];
+  queries: QueryCheck[];
+  summary: string;
+}
+export interface Retest {
+  id: string;
+  playbook_id: string;
+  playbook_revision: number;
+  investigation_id: string;
+  run_id: string;
+  run_label: string;
+  verdict: Verdict;
+  result: Evaluation;
+  created_at: number;
+}
+export interface PlaybookDraft {
+  dto_version: number;
+  name: string;
+  body: PlaybookBody;
+  from: string;
+}
+export interface PlaybooksDto {
+  dto_version: number;
+  playbooks: Playbook[];
+  retests: Retest[];
+}
+
+export async function playbookDraft(investigationId: string): Promise<PlaybookDraft> {
+  return assertVersion(await invoke<PlaybookDraft>("playbook_draft", { investigationId }));
+}
+export async function playbookList(investigationId: string): Promise<PlaybooksDto> {
+  return assertVersion(await invoke<PlaybooksDto>("playbook_list", { investigationId }));
+}
+export function playbookSave(investigationId: string, playbookId: string | null, name: string, body: PlaybookBody): Promise<Playbook> {
+  return invoke<Playbook>("playbook_save", { investigationId, playbookId, name, body });
+}
+export function playbookDelete(playbookId: string): Promise<void> {
+  return invoke("playbook_delete", { playbookId });
+}
+/** Evaluates a run; saved queries run only when `runQueries` is true. */
+export async function retestRun(playbookId: string, investigationId: string, runId: string, runQueries: boolean): Promise<{ dto_version: number; retest: Retest }> {
+  return assertVersion(await invoke<{ dto_version: number; retest: Retest }>("retest_run", { playbookId, investigationId, runId, runQueries }));
+}
+
+export interface EvidenceChoice {
+  id: string;
+  /** null = all fields */
+  fields: string[] | null;
+  notes: boolean;
+}
+export interface ExportOptions {
+  title: string;
+  summary: string | null;
+  build: boolean;
+  playbook_id: string | null;
+  retest_id: string | null;
+  evidence: EvidenceChoice[];
+  loose_notes: boolean;
+  questions: string[];
+}
+export interface ExportSummary {
+  id: string;
+  file_name: string;
+  sha256: string;
+  bytes: number;
+  created_at: number;
+}
+export interface ExportCatalog {
+  dto_version: number;
+  title: string;
+  evidence: { id: string; title: string; kind: string; created_at: number; fields: string[]; notes: number }[];
+  loose_notes: number;
+  questions: string[];
+  exports: ExportSummary[];
+}
+export interface ExportPreview {
+  dto_version: number;
+  exported_at: number;
+  markdown: string;
+  file_name: string;
+  sha256: string;
+}
+export interface ExportRecord {
+  id: string;
+  investigation_id: string;
+  file_name: string;
+  markdown: string;
+  options: unknown;
+  sha256: string;
+  created_at: number;
+}
+
+export async function exportCatalog(investigationId: string): Promise<ExportCatalog> {
+  return assertVersion(await invoke<ExportCatalog>("export_catalog", { investigationId }));
+}
+export async function exportPreview(investigationId: string, options: ExportOptions): Promise<ExportPreview> {
+  return assertVersion(await invoke<ExportPreview>("export_preview", { investigationId, options }));
+}
+/** Opens the save panel and writes exactly the previewed text; null when cancelled. */
+export async function exportSave(
+  investigationId: string,
+  options: ExportOptions,
+  previewed: { exported_at: number; sha256: string },
+): Promise<{ dto_version: number; export: ExportSummary; path: string } | null> {
+  const r = await invoke<{ dto_version: number; export: ExportSummary; path: string } | null>("export_save", { investigationId, options, previewed });
+  return r ? assertVersion(r) : null;
+}
+export function exportGet(exportId: string): Promise<ExportRecord> {
+  return invoke<ExportRecord>("export_get", { exportId });
+}

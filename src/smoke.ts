@@ -28,6 +28,10 @@ import {
   smokeClose,
   smokeFinish,
   smokeLayout,
+  exportCatalog,
+  exportGet,
+  noteCreate,
+  noteSave,
   smokeMode,
   smokePhase,
   smokeRepo,
@@ -328,6 +332,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   await iosPhaseOne(checks);
   await dbPhaseOne(checks);
   await demoPhaseOne(checks);
+  await handoffPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -1370,6 +1375,112 @@ async function dbPhaseOne(checks: SmokeCheck[]) {
       const problems = layoutProblems();
       expect(problems.length === 0, problems.join("; "));
       return `${p.name} opened read only: same query → 1 row tx_1001`;
+    }),
+  );
+}
+
+// ---- stage 13: playbook from pins, retests, Markdown export -------------------------
+
+const MARKED_NOTE = `Pasted by mistake: Authorization: Bearer eyJSMOKE.marked.jwt and the token ${"smoke-not-a-real-token"}\nWhy does it only happen after foreground?`;
+
+function optionByText(sel: HTMLSelectElement, text: string): string {
+  const o = [...sel.options].find((x) => x.textContent?.trim() === text);
+  if (!o) throw new Error(`no option ${text} in ${[...sel.options].map((x) => x.textContent).join(" | ")}`);
+  return o.value;
+}
+
+async function retestOnce(runLabel: string, withQueries: boolean): Promise<string> {
+  const side = await waitFor(() => byLabel("Retest a run"), 5000, "retest panel");
+  const sel = side.querySelector<HTMLSelectElement>("select");
+  if (!sel) throw new Error("no run picker");
+  setSelect(sel, optionByText(sel, runLabel));
+  const box = side.querySelector<HTMLInputElement>("input[type=checkbox]");
+  if (box && box.checked !== withQueries) box.click();
+  const before = byLabel("Retest result");
+  const beforeText = before?.textContent ?? "";
+  (await waitFor(() => (buttonNamed("Retest this run")?.disabled === false ? buttonNamed("Retest this run") : null), 5000, "retest button")).click();
+  const res = await waitFor(
+    () => {
+      const r = byLabel("Retest result");
+      const alert = document.querySelector<HTMLElement>(".handoff-page [role=alert]");
+      if (alert?.textContent) throw new Error(`retest: ${alert.textContent}`);
+      return r && (r !== before || r.textContent !== beforeText) && buttonNamed("Retest this run") ? r : null;
+    },
+    20_000,
+    `retest of ${runLabel}`,
+  );
+  return res.textContent ?? "";
+}
+
+async function handoffPhaseOne(checks: SmokeCheck[]) {
+  const inv = await currentInvestigation();
+  checks.push(
+    await check("handoff.playbook_from_pins_and_three_verdicts", async () => {
+      goTo("Retest");
+      await waitFor(() => (textOf(".toolbar-title") === "Retest" ? true : null), 10_000, "Retest view");
+      buttonNamed("New playbook from pins")?.click();
+      const from = await waitFor(() => (textOf(".handoff-page").match(/Draft from ([^.]+)\./)?.[1] ?? null), 10_000, "draft");
+      expect(from.includes("compare pin") && from.includes("database pin"), `draft from ${from}`);
+      buttonNamed("Save playbook")?.click();
+      await waitFor(() => (textOf(".handoff-page [role=status]").includes("(revision 1)") ? true : null), 10_000, "saved");
+      const bad = await retestOnce("Bad", false);
+      expect(bad.startsWith("✕ Fail") || bad.includes("Fail"), `bad: ${bad.slice(0, 200)}`);
+      expect(bad.includes("expected 2, got 3"), `bad: ${bad.slice(0, 300)}`);
+      const goodNoDb = await retestOnce("Good", false);
+      expect(goodNoDb.includes("Inconclusive") && goodNoDb.includes("not run"), `good without queries: ${goodNoDb.slice(0, 300)}`);
+      const good = await retestOnce("Good", true);
+      const goodHead = good.slice(0, 40);
+      expect(goodHead.includes("Pass"), `good with queries: ${good.slice(0, 400)}`);
+      const missing = await retestOnce("Bad · missing snapshot", false);
+      expect(missing.slice(0, 40).includes("Inconclusive") && missing.includes("not in this run"), `missing: ${missing.slice(0, 300)}`);
+      const problems = layoutProblems();
+      const widths = [".handoff-page", ".handoff-layout", ".handoff-layout > nav", ".handoff-layout > section", ".handoff-layout > aside", ".handoff-table"]
+        .map((sel) => `${sel} ${Math.round(document.querySelector(sel)?.getBoundingClientRect().width ?? -1)}/${document.querySelector(sel)?.scrollWidth ?? -1}`)
+        .join(", ");
+      expect(problems.length === 0, `${problems.slice(0, 3).join("; ")} [${window.innerWidth}px: ${widths}]`);
+      await shot("retest", checks);
+      return `draft from ${from}; Bad → fail (expected 2, got 3); Good without queries → inconclusive; Good with the saved query on PostgreSQL → pass; Bad · missing snapshot → inconclusive`;
+    }),
+  );
+  checks.push(
+    await check("handoff.export_preview_cancel_save_and_note_edit", async () => {
+      const note = await noteCreate(inv, null, MARKED_NOTE);
+      goTo("Notes");
+      await waitFor(() => (textOf(".toolbar-title") !== "Retest" ? true : null), 5000, "left Retest");
+      goTo("Export");
+      await waitFor(() => (textOf(".toolbar-title") === "Export" ? true : null), 10_000, "Export view");
+      const pre = await waitFor(() => document.querySelector<HTMLElement>("[data-testid=export-preview]"), 10_000, "preview");
+      const loose = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>(".export-options label")].find((l) => l.textContent?.includes("Notes not attached to a pin")), 10_000, "loose notes option");
+      loose.querySelector("input")?.click();
+      const save = () => buttonNamed("Save as Markdown…");
+      await waitFor(() => (save()?.disabled === false && (pre.textContent ?? "").includes("Pasted by mistake") ? true : null), 10_000, "preview with the note");
+      const text = pre.textContent ?? "";
+      for (const want of ["## Steps to reproduce", "## Build and commit", "## Expected and actual", "## Retest", "## Evidence", "## Open questions", "Why does it only happen after foreground?"]) {
+        expect(text.includes(want), `preview lacks ${want}`);
+      }
+      for (const secret of ["eyJSMOKE.marked.jwt", "smoke-not-a-real-token", "card_tok_fake"]) {
+        expect(!text.includes(secret), `preview shows ${secret}`);
+      }
+      // the save panel closed once (BRANCHDESK_SMOKE_EXPORT_DIR/cancel-once), then a save
+      save()?.click();
+      await waitFor(() => (textOf(".handoff-page [role=status]").includes("Not saved") ? true : null), 10_000, "cancel reported");
+      save()?.click();
+      const saved = await waitFor(() => (textOf(".handoff-page [role=status]").match(/^Saved (\S+\.md) to /)?.[1] ?? null), 10_000, "saved").catch(() => {
+        throw new Error(`save: ${textOf(".handoff-page [role=alert], .handoff-page [role=status]")}`);
+      });
+      await shot("export", checks);
+      const history = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".export-history button")].find((b) => b.textContent?.startsWith(saved)), 5000, "export listed");
+      // editing the note afterwards does not change the saved export
+      const edited = await noteSave(note.id, "Edited after the export (smoke)", note.revision);
+      expect(edited.revision === note.revision + 1, "note edited");
+      history.click();
+      await waitFor(() => (textOf(".export-preview").includes("exactly as it was written") ? true : null), 5000, "old export opened");
+      const kept = pre.textContent ?? "";
+      expect(kept === text, "the saved text equals the preview and is unchanged by the note edit");
+      const ids = [...document.querySelectorAll(".export-history button")].length;
+      const rec = await exportGet((await exportCatalog(inv)).exports[0]?.id ?? "");
+      expect(rec.markdown === text && !rec.markdown.includes("Edited after the export"), "stored export unchanged");
+      return `preview with steps, build, expected/actual, retest, evidence, questions; marked JWT, Keychain token and card token absent; cancelled panel wrote nothing; saved ${saved} (${ids} export) = preview; note edited afterwards, export unchanged`;
     }),
   );
 }

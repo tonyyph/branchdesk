@@ -1121,3 +1121,96 @@ describe("Databases", () => {
     expect(await screen.findByText(/\/Users\/fixture\/data\/ledger\.sqlite \(read only\)/)).toBeTruthy();
   });
 });
+
+describe("Retest and Export", () => {
+  async function openWithPin() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    const inv = store.investigations[0];
+    if (!inv) throw new Error("no investigation");
+    const row = COMPARE.rows.find((r) => r.status === "changed");
+    if (!row) throw new Error("no changed row");
+    store.handle("pin_compare_row", {
+      investigationId: inv.id,
+      anchor: { sample_id: "foreground-duplicate-tx", baseline_run_id: "good", candidate_run_id: "bad", volatile_fields: null, baseline_index: row.baseline?.index ?? null, candidate_index: row.candidate?.index ?? null },
+      noteBody: "Keeps local_7f3a. Authorization: Bearer eyJMARKED.jwt.sig\nDoes iOS keep it too?",
+    });
+    return inv.id;
+  }
+
+  it("drafts a playbook from pins, saves it, retests runs with three verdicts", async () => {
+    await openWithPin();
+    click("Retest");
+    await screen.findByRole("heading", { name: "Retest" });
+    click("New playbook from pins");
+    expect(await screen.findByText(/Draft from 1 compare pin/)).toBeTruthy();
+    expect(screen.getByText(/Save the playbook first/)).toBeTruthy();
+    click("Save playbook");
+    expect(await screen.findByText(/Saved Retest: .* \(revision 1\)/)).toBeTruthy();
+    const side = screen.getByRole("complementary", { name: "Retest a run" });
+    const runPick = within(side).getByRole("combobox");
+    const optionFor = (kind: string) => store.runs.find((r) => (r.origin as { run_id?: string }).run_id === kind)?.id ?? "";
+
+    fireEvent.change(runPick, { target: { value: optionFor("bad") } });
+    click("Retest this run");
+    const result = await screen.findByRole("region", { name: "Retest result" });
+    expect(within(result).getAllByText("Fail").length).toBeGreaterThan(0);
+    expect(within(result).getAllByText(/expected 2, got 3/).length).toBeGreaterThan(0);
+
+    fireEvent.change(runPick, { target: { value: optionFor("good") } });
+    click("Retest this run");
+    await waitFor(() => expect(store.retests).toHaveLength(2));
+    expect(store.retests[0]?.verdict).toBe("inconclusive");
+    fireEvent.click(within(side).getByRole("checkbox", { name: /Also run the saved queries/ }));
+    click("Retest this run");
+    await waitFor(() => expect(store.retests[0]?.verdict).toBe("pass"));
+    expect(invoke).toHaveBeenCalledWith("retest_run", expect.objectContaining({ runQueries: true }));
+    expect(within(side).getByText("Earlier retests")).toBeTruthy();
+  });
+
+  it("previews the exact text, chooses fields, handles a cancelled save panel and keeps old exports as written", async () => {
+    const invId = await openWithPin();
+    const ev = store.evidence[0];
+    if (!ev) throw new Error("no pin");
+    const firstField = (ev.snapshot as { field_diffs: { path: string }[] }).field_diffs[0]?.path ?? "";
+    click("Export");
+    await screen.findByRole("heading", { name: "Export" });
+    const preview = screen.getByTestId("export-preview");
+    await waitFor(() => expect(preview.textContent).toContain("### refresh_transactions cache.merge"));
+    expect(preview.textContent).toContain("- Does iOS keep it too?");
+    expect(preview.textContent).not.toContain("eyJMARKED");
+    expect(preview.textContent).toContain(`- ${firstField}`);
+
+    const save = screen.getByRole("button", { name: "Save as Markdown…" }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole("checkbox", { name: firstField }));
+    expect(save.disabled).toBe(true);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(preview.textContent).not.toContain(`- ${firstField}\n`);
+
+    store.saveQueue = [null];
+    click("Save as Markdown…");
+    expect(await screen.findByText(/Not saved: the save panel was closed/)).toBeTruthy();
+    expect(store.exports).toHaveLength(0);
+
+    click("Save as Markdown…");
+    expect(await screen.findByText(/^Saved .*\.md to /)).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("export_save", expect.objectContaining({ previewed: expect.objectContaining({ sha256: expect.any(String) }) }));
+    expect(store.exports).toHaveLength(1);
+    const written = store.exports[0]?.markdown ?? "";
+    expect(written).toBe(preview.textContent);
+
+    // editing the note afterwards does not change what was exported
+    const note = store.notes.find((n) => n.evidence_id === ev.id);
+    if (!note) throw new Error("no note");
+    store.editElsewhere(note.id, "Edited after the export.");
+    expect(store.exports[0]?.markdown).toBe(written);
+    // saving the stale preview is refused and the preview refreshes
+    click("Save as Markdown…");
+    expect(await screen.findByText(/changed since the preview/)).toBeTruthy();
+    await waitFor(() => expect(preview.textContent).toContain("Edited after the export."));
+    expect(store.exports).toHaveLength(1);
+    expect(invId).toBeTruthy();
+  });
+});

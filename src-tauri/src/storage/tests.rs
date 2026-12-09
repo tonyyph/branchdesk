@@ -735,7 +735,7 @@ fn upgrades_v5_to_v6_and_stores_db_profiles_and_queries() {
         assert!(c.prepare("SELECT * FROM db_profile").is_err());
     }
     let mut s = Store::open_with(&dir.db(), det()).unwrap();
-    assert_eq!(migrations::user_version(s.conn()).unwrap(), 6);
+    assert!(migrations::user_version(s.conn()).unwrap() >= 6);
     assert_eq!(s.http_request("req_1").unwrap().draft.name, "Refresh");
 
     let pg = DbConfig::Postgres {
@@ -817,4 +817,118 @@ fn upgrades_v5_to_v6_and_stores_db_profiles_and_queries() {
     let s = Store::open_with(&dir.db(), det()).unwrap();
     assert_eq!(s.db_queries("ws_v5").unwrap().len(), 1);
     assert_eq!(s.db_profiles("ws_v5").unwrap()[0].name, "Ledger (local)");
+}
+
+#[test]
+fn upgrades_v6_to_v7_and_keeps_playbooks_retests_and_exports() {
+    use crate::domain::playbook::{
+        Assertion, Milestone, PLAYBOOK_SCHEMA, PlaybookBody, Verdict, evaluate,
+    };
+    let dir = TempDir::new("v7");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 6).unwrap(), 6);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_v6', 'Local workspace', NULL, 1, 1);
+             INSERT INTO investigation VALUES ('inv_v6', 'ws_v6', 'Duplicate', NULL, 1, 1, 1);
+             INSERT INTO note VALUES ('note_v6', 'inv_v6', NULL, 'first text', 1, 1, 1);",
+        )
+        .unwrap();
+        assert!(c.prepare("SELECT * FROM playbook").is_err());
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(migrations::user_version(s.conn()).unwrap(), 7);
+    assert_eq!(s.note("note_v6").unwrap().body, "first text");
+
+    let body = PlaybookBody {
+        schema: PLAYBOOK_SCHEMA,
+        steps: vec!["Pay, background, foreground".into()],
+        milestones: vec![Milestone {
+            name: "merge".into(),
+            operation: "refresh_transactions".into(),
+            step: "cache.merge".into(),
+            source_kind: None,
+        }],
+        queries: vec![],
+        // a secret slipped into an expected value is hidden on save
+        assertions: vec![
+            Assertion {
+                label: "count".into(),
+                milestone: "merge".into(),
+                path: "payload.after_count".into(),
+                expected: serde_json::json!(2),
+            },
+            Assertion {
+                label: "token".into(),
+                milestone: "merge".into(),
+                path: "payload.meta".into(),
+                expected: serde_json::json!({"access_token": "tok_SECRET_1234"}),
+            },
+        ],
+    };
+    let pb = s
+        .save_playbook(
+            "ws_v6",
+            None,
+            Some("inv_v6"),
+            "Duplicate after foreground",
+            &body,
+        )
+        .unwrap();
+    assert_eq!(pb.revision, 1);
+    assert!(
+        !serde_json::to_string(&pb.body)
+            .unwrap()
+            .contains("tok_SECRET_1234")
+    );
+    let mut broken = body.clone();
+    broken.assertions[0].milestone = "nope".into();
+    assert!(
+        s.save_playbook("ws_v6", Some(&pb.id), None, "x", &broken)
+            .is_err()
+    );
+    let pb2 = s
+        .save_playbook(
+            "ws_v6",
+            Some(&pb.id),
+            Some("inv_v6"),
+            "Duplicate after foreground (v2)",
+            &body,
+        )
+        .unwrap();
+    assert_eq!(pb2.revision, 2);
+
+    let ev = evaluate(&pb2.body, &[]);
+    let rt = s
+        .add_retest(&pb2, "inv_v6", "run_x", "Imported: bad", &ev)
+        .unwrap();
+    assert_eq!(
+        (rt.verdict, rt.playbook_revision),
+        (Verdict::Inconclusive, 2)
+    );
+    assert_eq!(s.retests("inv_v6").unwrap().len(), 1);
+
+    // an export keeps its text when the note changes afterwards
+    let ex = s
+        .add_export(
+            "inv_v6",
+            "duplicate.md",
+            "# Duplicate\n\n> first text\n",
+            &serde_json::json!({"notes": true}),
+            "abc",
+        )
+        .unwrap();
+    s.save_note("note_v6", "edited after export", 1).unwrap();
+    assert_eq!(
+        s.export_record(&ex.id).unwrap().markdown,
+        "# Duplicate\n\n> first text\n"
+    );
+    assert_eq!(s.exports("inv_v6").unwrap().len(), 1);
+
+    s.delete_playbook(&pb.id).unwrap();
+    assert!(
+        s.retests("inv_v6").unwrap().is_empty(),
+        "retests go with their playbook"
+    );
+    assert!(s.playbooks("ws_v6").unwrap().is_empty());
 }

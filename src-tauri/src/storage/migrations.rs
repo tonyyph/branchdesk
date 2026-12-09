@@ -208,6 +208,47 @@ CREATE TABLE db_query (
 CREATE INDEX db_query_by_workspace ON db_query (workspace_id, created_at);
 "#;
 
+/// v7 — playbooks (QA steps, milestones, query refs, assertions), retests
+/// of a run against one (verdict + sanitized result), and Markdown exports
+/// (the exact text written, so later note edits do not change it).
+const V7_PLAYBOOKS: &str = r#"
+CREATE TABLE playbook (
+    id                TEXT PRIMARY KEY,
+    workspace_id      TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    investigation_id  TEXT REFERENCES investigation(id) ON DELETE SET NULL,
+    name              TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    body              TEXT NOT NULL CHECK (json_valid(body)),
+    revision          INTEGER NOT NULL,
+    created_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL
+);
+CREATE INDEX playbook_by_workspace ON playbook (workspace_id, updated_at DESC);
+
+CREATE TABLE retest (
+    id                 TEXT PRIMARY KEY,
+    playbook_id        TEXT NOT NULL REFERENCES playbook(id) ON DELETE CASCADE,
+    playbook_revision  INTEGER NOT NULL,
+    investigation_id   TEXT NOT NULL REFERENCES investigation(id) ON DELETE CASCADE,
+    run_id             TEXT NOT NULL,
+    run_label          TEXT NOT NULL,
+    verdict            TEXT NOT NULL CHECK (verdict IN ('pass', 'fail', 'inconclusive')),
+    result             TEXT NOT NULL CHECK (json_valid(result)),
+    created_at         INTEGER NOT NULL
+);
+CREATE INDEX retest_by_investigation ON retest (investigation_id, created_at DESC);
+
+CREATE TABLE export_record (
+    id                TEXT PRIMARY KEY,
+    investigation_id  TEXT NOT NULL REFERENCES investigation(id) ON DELETE CASCADE,
+    file_name         TEXT NOT NULL,
+    markdown          TEXT NOT NULL CHECK (length(markdown) <= 4000000),
+    options           TEXT NOT NULL CHECK (json_valid(options)),
+    sha256            TEXT NOT NULL,
+    created_at        INTEGER NOT NULL
+);
+CREATE INDEX export_by_investigation ON export_record (investigation_id, created_at DESC);
+"#;
+
 pub const MIGRATIONS: &[(i64, &str)] = &[
     (1, V1_CORE),
     (2, V2_SESSION),
@@ -215,9 +256,10 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (4, V4_SETTINGS),
     (5, V5_BACKEND),
     (6, V6_DATABASES),
+    (7, V7_PLAYBOOKS),
 ];
 
-pub const LATEST: i64 = 6;
+pub const LATEST: i64 = 7;
 
 pub fn user_version(conn: &Connection) -> Result<i64, StoreError> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

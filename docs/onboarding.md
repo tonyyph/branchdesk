@@ -76,3 +76,19 @@ Then in Branchdesk: **Runs → Import a run file…** → `out/good.jsonl`, agai
 run's request id → one row. The README also covers the app on an iOS
 Simulator (backend at `127.0.0.1`) or Android emulator (`10.0.2.2`), and the
 file format for teams that do not use the `packages/rn-trace` helper.
+
+## Hand a bug to QA: playbook, retest, Markdown
+
+1. Pin what proves the bug (a compare row, database rows), then **Retest →
+   New playbook from pins**. The good run's values become what a fixed build
+   must show. Rewrite the QA steps in your app's words, then **Save playbook**.
+2. Record or import a run of the build to check, pick it under **Retest a
+   run** and press **Retest this run**. Tick **Also run the saved queries**
+   to check the database too (read only). Anything missing — a step not
+   logged, a field not captured, a query not run — makes the result
+   *inconclusive*, never *pass*.
+3. **Export**: choose the playbook (steps), a retest (expected/actual), pins
+   and their fields, and open questions. The preview is the exact file.
+   **Save as Markdown…** writes it where you choose; closing the panel writes
+   nothing. Secrets and redacted fields appear as `[REDACTED]`. Editing notes
+   later does not change a file already exported; earlier exports stay listed.

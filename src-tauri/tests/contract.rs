@@ -130,6 +130,52 @@ fn investigation_sample_v1_matches_golden() {
             ).unwrap(),
         }),
     );
+
+    // stage 13: playbook draft, a retest of the bad run, export catalog
+    let data = dir.clone();
+    let draft =
+        branchdesk_lib::commands::playbooks::draft(&mut store, &data, &inv.investigation.id)
+            .unwrap();
+    let pb = store
+        .save_playbook(
+            &ws.workspace.id,
+            None,
+            Some(&inv.investigation.id),
+            &draft.name,
+            &draft.body,
+        )
+        .unwrap();
+    let bad_run = inv
+        .runs
+        .iter()
+        .find(|r| r.origin["run_id"] == "bad")
+        .unwrap()
+        .id
+        .clone();
+    let (pb, run, ev, results, _) = branchdesk_lib::commands::playbooks::prepare_retest(
+        &mut store,
+        &data,
+        &pb.id,
+        &inv.investigation.id,
+        &bad_run,
+        false,
+    )
+    .unwrap();
+    let ev = branchdesk_lib::domain::playbook::with_queries(ev, results);
+    let retest = store
+        .add_retest(&pb, &inv.investigation.id, &run.id, &run.label, &ev)
+        .unwrap();
+    let catalog =
+        branchdesk_lib::commands::export::catalog(&mut store, &inv.investigation.id).unwrap();
+    check_golden(
+        "handoff.v1.json",
+        serde_json::json!({
+            "playbook_draft": serde_json::to_value(&draft).unwrap(),
+            "playbook_save": serde_json::to_value(&pb).unwrap(),
+            "retest_run": serde_json::to_value(&retest).unwrap(),
+            "export_catalog": serde_json::to_value(&catalog).unwrap(),
+        }),
+    );
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }

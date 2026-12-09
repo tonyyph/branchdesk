@@ -5,10 +5,12 @@ pub mod backend;
 pub mod capture;
 pub mod databases;
 pub mod dto;
+pub mod export;
 pub mod git;
 pub mod http;
 pub mod imports;
 pub mod ios;
+pub mod playbooks;
 pub mod recorded;
 pub mod workspace;
 

@@ -9,6 +9,7 @@
 pub mod backend;
 pub mod databases;
 pub mod migrations;
+pub mod playbooks;
 pub mod secrets;
 #[cfg(test)]
 mod tests;

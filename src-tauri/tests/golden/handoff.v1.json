@@ -1,0 +1,274 @@
+{
+  "export_catalog": {
+    "dto_version": 1,
+    "evidence": [
+      {
+        "created_at": 1765184422000,
+        "fields": [
+          "payload.after.transactions[len]",
+          "payload.after.transactions[0].id",
+          "payload.after.transactions[0].status",
+          "payload.after.transactions[1].amount_minor",
+          "payload.after.transactions[1].client_ref",
+          "payload.after.transactions[1].id",
+          "payload.after.transactions[1].merchant",
+          "payload.after.transactions[2]",
+          "payload.after_count"
+        ],
+        "id": "ev_0020",
+        "kind": "compare_row",
+        "notes": 1,
+        "title": "refresh_transactions cache.merge"
+      }
+    ],
+    "exports": [],
+    "loose_notes": 0,
+    "questions": [],
+    "title": "Duplicate transaction after foreground"
+  },
+  "playbook_draft": {
+    "body": {
+      "assertions": [
+        {
+          "expected": 2,
+          "label": "after.transactions[len] is 2 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[len]"
+        },
+        {
+          "expected": "tx_1001",
+          "label": "after.transactions[0].id is \"tx_1001\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[0].id"
+        },
+        {
+          "expected": "posted",
+          "label": "after.transactions[0].status is \"posted\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[0].status"
+        },
+        {
+          "expected": 45000,
+          "label": "after.transactions[1].amount_minor is 45000 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].amount_minor"
+        },
+        {
+          "expected": "cr_41",
+          "label": "after.transactions[1].client_ref is \"cr_41\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].client_ref"
+        },
+        {
+          "expected": "tx_0999",
+          "label": "after.transactions[1].id is \"tx_0999\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].id"
+        },
+        {
+          "expected": "Demo Bakery",
+          "label": "after.transactions[1].merchant is \"Demo Bakery\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].merchant"
+        },
+        {
+          "expected": 2,
+          "label": "after_count is 2 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after_count"
+        }
+      ],
+      "milestones": [
+        {
+          "name": "refresh_transactions / cache.merge",
+          "operation": "refresh_transactions",
+          "source_kind": null,
+          "step": "cache.merge"
+        }
+      ],
+      "queries": [],
+      "schema": 1,
+      "steps": [
+        "Do the action that runs refresh_transactions until cache.merge is logged.",
+        "Record the run (Live, Record to disk) or import its run file, then retest it with this playbook."
+      ]
+    },
+    "dto_version": 1,
+    "from": "1 compare pin, 0 database pins",
+    "name": "Retest: Duplicate transaction after foreground"
+  },
+  "playbook_save": {
+    "body": {
+      "assertions": [
+        {
+          "expected": 2,
+          "label": "after.transactions[len] is 2 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[len]"
+        },
+        {
+          "expected": "tx_1001",
+          "label": "after.transactions[0].id is \"tx_1001\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[0].id"
+        },
+        {
+          "expected": "posted",
+          "label": "after.transactions[0].status is \"posted\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[0].status"
+        },
+        {
+          "expected": 45000,
+          "label": "after.transactions[1].amount_minor is 45000 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].amount_minor"
+        },
+        {
+          "expected": "cr_41",
+          "label": "after.transactions[1].client_ref is \"cr_41\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].client_ref"
+        },
+        {
+          "expected": "tx_0999",
+          "label": "after.transactions[1].id is \"tx_0999\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].id"
+        },
+        {
+          "expected": "Demo Bakery",
+          "label": "after.transactions[1].merchant is \"Demo Bakery\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].merchant"
+        },
+        {
+          "expected": 2,
+          "label": "after_count is 2 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after_count"
+        }
+      ],
+      "milestones": [
+        {
+          "name": "refresh_transactions / cache.merge",
+          "operation": "refresh_transactions",
+          "source_kind": null,
+          "step": "cache.merge"
+        }
+      ],
+      "queries": [],
+      "schema": 1,
+      "steps": [
+        "Do the action that runs refresh_transactions until cache.merge is logged.",
+        "Record the run (Live, Record to disk) or import its run file, then retest it with this playbook."
+      ]
+    },
+    "created_at": 1765184426000,
+    "id": "pb_0027",
+    "investigation_id": "inv_0003",
+    "name": "Retest: Duplicate transaction after foreground",
+    "revision": 1,
+    "updated_at": 1765184426000,
+    "workspace_id": "ws_0002"
+  },
+  "retest_run": {
+    "created_at": 1765184429000,
+    "id": "rt_0028",
+    "investigation_id": "inv_0003",
+    "playbook_id": "pb_0027",
+    "playbook_revision": 1,
+    "result": {
+      "assertions": [
+        {
+          "actual": 3,
+          "expected": 2,
+          "label": "after.transactions[len] is 2 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[len]",
+          "reason": "expected 2, got 3",
+          "verdict": "fail"
+        },
+        {
+          "actual": "local_7f3a",
+          "expected": "tx_1001",
+          "label": "after.transactions[0].id is \"tx_1001\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[0].id",
+          "reason": "expected \"tx_1001\", got \"local_7f3a\"",
+          "verdict": "fail"
+        },
+        {
+          "actual": "pending",
+          "expected": "posted",
+          "label": "after.transactions[0].status is \"posted\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[0].status",
+          "reason": "expected \"posted\", got \"pending\"",
+          "verdict": "fail"
+        },
+        {
+          "actual": 125000,
+          "expected": 45000,
+          "label": "after.transactions[1].amount_minor is 45000 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].amount_minor",
+          "reason": "expected 45000, got 125000",
+          "verdict": "fail"
+        },
+        {
+          "actual": "cr_55",
+          "expected": "cr_41",
+          "label": "after.transactions[1].client_ref is \"cr_41\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].client_ref",
+          "reason": "expected \"cr_41\", got \"cr_55\"",
+          "verdict": "fail"
+        },
+        {
+          "actual": "tx_1001",
+          "expected": "tx_0999",
+          "label": "after.transactions[1].id is \"tx_0999\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].id",
+          "reason": "expected \"tx_0999\", got \"tx_1001\"",
+          "verdict": "fail"
+        },
+        {
+          "actual": "Demo Coffee",
+          "expected": "Demo Bakery",
+          "label": "after.transactions[1].merchant is \"Demo Bakery\" (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after.transactions[1].merchant",
+          "reason": "expected \"Demo Bakery\", got \"Demo Coffee\"",
+          "verdict": "fail"
+        },
+        {
+          "actual": 3,
+          "expected": 2,
+          "label": "after_count is 2 (as in the good run)",
+          "milestone": "refresh_transactions / cache.merge",
+          "path": "payload.after_count",
+          "reason": "expected 2, got 3",
+          "verdict": "fail"
+        }
+      ],
+      "milestones": [
+        {
+          "found": 1,
+          "incomplete": false,
+          "name": "refresh_transactions / cache.merge",
+          "request_id": null,
+          "seq": 9,
+          "source_id": "mobile.android"
+        }
+      ],
+      "queries": [],
+      "summary": "0 pass, 8 fail, 0 inconclusive",
+      "verdict": "fail"
+    },
+    "run_id": "run_0007",
+    "run_label": "Bad",
+    "verdict": "fail"
+  }
+}

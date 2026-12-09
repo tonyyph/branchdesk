@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 12 done → next is 13.** Last updated 2026-12-10.
-Stages 01–11 are committed (… `d42eb9a`, `7da0bbd` on `master`). Stage 12 is uncommitted in the working tree.
+**Current stage: 13 done → next is 14.** Last updated 2026-12-10.
+Stages 01–12 are committed (… `7da0bbd`, `6e49909` on `master`). Stage 13 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,12 +31,14 @@ Stages 01–11 are committed (… `d42eb9a`, `7da0bbd` on `master`). Stage 12 is
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/11/` (earlier sets kept in `04/`–`10/`); needs Homebrew PostgreSQL (`initdb`, `pg_ctl`) for its throw-away cluster | PASS, 19 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/13/` (earlier sets kept in `04/`–`11/`); needs Homebrew PostgreSQL (`initdb`, `pg_ctl`) for its throw-away cluster | PASS, 19 shots |
 | `BRANCHDESK_IOS_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_GATE_SERIAL=<adb serial> cargo test --manifest-path src-tauri/Cargo.toml --test ios_device -- --ignored --nocapture` | iOS Simulator gate on a real simulator (shuts it down and boots it again) + a real Android run, compared | PASS (see stage 10) |
 | `node --experimental-strip-types --experimental-sqlite --no-warnings examples/ledger-demo/scripts/make-runs.ts [out]` | ledger demo: good + bad run files and the backend DB without a phone (stage 12) | ok, 16 + 16 events |
 | `BRANCHDESK_DEMO_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_DEMO_METRO=exp://127.0.0.1:8082 cargo test --manifest-path src-tauri/Cargo.toml --test demo_device -- --ignored --nocapture` | ledger demo app in Expo Go on a real simulator, captured, compared, DB queried (needs Metro: `cd examples/ledger-demo/app && npx expo start --port 8082`) | PASS (see stage 12) |
 | `cargo test --manifest-path src-tauri/Cargo.toml --lib keychain_round_trip -- --ignored` | real login-Keychain round trip (own service name, item removed) | PASS |
 | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 13 (2026-12-10): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 58 (incl. 2 Retest/Export UI tests), cargo 157 passed / 0 failed / 4 ignored (Keychain, Android, iOS, demo device gates) incl. new `handoff_flow` and the `handoff.v1.json` IPC golden; one earlier `pnpm test` run had the old `Compare > shows loading, then a recoverable error` vitest fail once (timing, under the parallel cargo build), then 3/3 vitest runs + the full run passed, no change made there; `pnpm smoke` PASS (after 3 layout fixes), `pnpm smoke:shots` PASS (72 checks, 22 shots, 3 launches; one earlier `smoke:shots` run hung at the first `screencapture` before any stage-13 step and timed out, the retry passed). All 23 screenshots in `docs/screenshots/13/` were looked at: only the Branchdesk window, synthetic data.
 
 After stage 12 (2026-12-10): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 56 (incl. 4 rn-trace + 2 ledger demo), cargo 129 unit + all flows incl. **demo_flow (2, runs the demo with node)**, ignored: Keychain, Android gate, iOS gate, demo device gate (run separately: PASS); `pnpm smoke` PASS (48 checks in launch 1 incl. 2 demo checks; 1 earlier run failed `http.send_once…` once on a timeout, then passed in 3 runs); `smoke:shots` PASS but **its screenshots were deleted** (see stage 12).
 
@@ -400,6 +402,29 @@ Pending / not verified:
 - `http.send_once_confirm_resend_secret_hidden` timed out once in the smoke (backend line of the send), passed in the 3 runs after; no change made in that area.
 - Port 8081 was taken by another Metro on this Mac; the README uses 8082.
 
+## Stage 13 — playbooks, retest, Markdown handoff · done (QA gate pending)
+
+**Playbook** (`domain/playbook.rs`, pure): QA steps, milestones (`operation` + `step`, optional source kind), saved-query refs (query + profile, `:param` bound to the request id of a milestone's event, expected row count) and assertions (milestone + payload path such as `payload.after.transactions[0].id` / `[len]` + expected JSON). **New playbook from pins** drafts one from the investigation's evidence: each compare-row pin → a milestone and ≤ 8 assertions with the *good run's* values; each database pin → a query ref bound to the event that sent the pinned request id (prefers `http.request`), expecting the pinned row count. Everything is editable before **Save playbook** (revision bumps on each save; validation: unique milestone names, path syntax, bound query needs a parameter, size limits).
+
+**Retest** (`commands/playbooks.rs`): evaluates an existing run of the investigation (sample, recorded live, imported) chosen by the person and stores a **retest record** (verdict + per-check result, linked to playbook revision and run). Rules: any fail → **fail**; otherwise anything missing → **inconclusive** (milestone not in the run, field absent, field trimmed by the sanitizer, query not run, query error, no request id to bind); only all checks found and equal → **pass**. Queries run only when **Also run the saved queries (read only)** is ticked, through `sources/sql/` (read-only, bound params, timeouts) — so a run without them is never a pass.
+
+**Markdown export** (`domain/report.rs` renderer, `commands/export.rs`): the WebView sends only choices (title, summary, build on/off, playbook for steps, retest or compare pins for expected/actual, which pins, **which fields/columns** of each, notes per pin, loose notes, open questions — prefilled from note lines ending in `?`). Rust renders: title, export time, Summary, **Build and commit** (app version + debug/release, latest Git snapshot per run the report is about, those runs' kind/events/sources), **Steps to reproduce** (numbered), **Expected and actual** table, Retest result, Evidence (compare fields table, DB query SQL + values + table, log lines, hand links), Open questions. Text is escaped for Markdown (`\ * _ [ ] < > # | ~ ! { }` and line-start `- + = 1.`), code uses a fence longer than any backtick run inside. Secrets: `redact` keys, `Bearer …`, configured redacted fields, values remembered from the Keychain this session, and columns named like secrets → `[REDACTED]`. The preview shows the exact text; **Save as Markdown…** opens the native save panel (Rust), re-renders with the preview's time and refuses (`preview_outdated`, nothing written) if the text's SHA-256 differs from the preview; closing the panel writes and records nothing. Each export keeps its exact text + hash in the DB (`export_record`, migration v7), so later note edits do not change it; earlier exports open read-only from the list.
+
+Storage: migration **v7** (`playbook`, `retest`, `export_record`) + upgrade test v6 → v7. IPC: `playbook_draft/list/save/delete`, `retest_run`, `export_catalog/preview/save/get`; golden `tests/golden/handoff.v1.json`. UI: **Retest** and **Export** views in the investigation nav.
+
+Verified on this Mac:
+- unit: playbook paths/evaluation (good pass, bad fail "expected 2, got 3", missing snapshot inconclusive, trimmed field inconclusive, validation, draft binding); renderer **golden `tests/golden/export_report.v1.md` with five marked secrets** (JWT, password, Keychain value, API key, card) — none in the output or the golden file; escaping, fences, hidden secret columns; storage v6→v7 upgrade (secret in an expected value stored hidden, export text unchanged after a note edit, retests cascade).
+- `tests/handoff_flow.rs` (sample + SQLite fixture): pins → draft (2 milestones, query bound to `create_payment / http.request`) → retests **Good + queries: pass 9/9, Good without queries: inconclusive, Bad: fail (8 fail, the query passes: the server has one row), Bad · missing snapshot: inconclusive**; export with a Bearer token in a note and a Keychain value in a loose note: neither in the text; unchosen column absent; saved file == preview; note edited → stored export unchanged, old preview refused, error carries no content.
+- vitest: draft/save/retest three verdicts; export preview follows field choices, cancelled save panel writes nothing, saved text == preview, stale preview refused then refreshed.
+- **Native smoke**: on the smoke investigation (compare pin + PostgreSQL pin): draft from "1 compare pin, 1 database pin"; Bad → fail (expected 2, got 3); Good without queries → inconclusive; **Good with the saved query on the throw-away PostgreSQL → pass**; Bad · missing snapshot → inconclusive; Export preview has all sections; a note with a JWT and the smoke's Keychain token pasted in → neither in the preview nor in the written file (the runner also greps the file for the PG password, card token and other smoke secrets: 0); one simulated closed panel (smoke only: `BRANCHDESK_SMOKE_EXPORT_DIR/cancel-once`) → "Not saved", then saved; note edited → the old export unchanged.
+
+Pending / not verified:
+- **Gate: QA receives one file, reads it without Branchdesk, and has enough steps to retest** — needs a QA person. The file is self-contained Markdown; its steps are as good as the playbook's steps (the drafted ones are generic "do the action that runs X until Y is logged" — the person should rewrite them in app words before exporting).
+- The real macOS save panel (and its Cancel) was not driven: the smoke replaces it with a directory and a cancel marker; the cancel path in Rust is the same `None` return.
+- Retest evaluates an existing run; it does not start a capture itself (record in Live or import, then retest).
+- Secret values are known only for this session (Keychain values used by HTTP sends since launch); a value typed into a note that was never sent through Branchdesk and does not look like a secret is not detected.
+- Retest layout at 1024 px and with zoom 125 % only seen in the 1280 px smoke shot.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -410,6 +435,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 13
+## Next: stage 14
 
-Start from `docs/branchdesk-playbook.md` prompt 13. Hooks: imported run files and recorded live runs compare in one screen; the ledger demo (`examples/ledger-demo`) gives a reproducible good/bad pair with backend and DB. Open: the stage 12 human gate (README by another person), screenshots of stage 12, physical phones, TLS against a real remote DB, Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 14. Hooks: playbooks + retest records (pass/fail/inconclusive) and Markdown exports stored per investigation (`export_record`). Open: the stage 13 QA gate (a QA person retests from one exported file), the stage 12 human gate (README by another person), physical phones, TLS against a real remote DB, Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.

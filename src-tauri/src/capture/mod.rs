@@ -921,6 +921,14 @@ impl Supervisor {
         known.sort_by_key(|v| std::cmp::Reverse(v.len()));
     }
 
+    /// Secret values remembered this session (to hide them in exports too).
+    pub fn known_secrets(&self) -> Vec<String> {
+        self.secret_values
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
     pub fn info(&self, id: &str) -> Result<CaptureInfo, CaptureError> {
         Ok(self.entry(id)?.info())
     }

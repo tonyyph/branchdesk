@@ -6,7 +6,15 @@ import golden from "../../src-tauri/tests/golden/investigation_sample.v1.json";
 import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json";
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
+import handoffGolden from "../../src-tauri/tests/golden/handoff.v1.json";
 import type {
+  ExportOptions,
+  ExportRecord,
+  Playbook,
+  PlaybookBody,
+  PlaybookDraft,
+  Retest,
+  Verdict,
   DbProfile,
   DbResult,
   QueryDraft,
@@ -36,6 +44,7 @@ import type {
   Workspace,
 } from "../ipc/contract";
 
+const H = handoffGolden as unknown as { playbook_draft: PlaybookDraft; retest_run: Retest };
 const G = golden as unknown as {
   workspace_open: { workspace: Workspace };
   sample_investigation_open: InvestigationDto;
@@ -139,6 +148,11 @@ export class FakeStore {
   }
   /** File names the fake picker returns, in order (null = cancelled, "broken" = unreadable). */
   importQueue: (string | null)[] = [];
+  playbooks: Playbook[] = [];
+  retests: Retest[] = [];
+  exports: ExportRecord[] = [];
+  /** What the fake save panel returns, in order (null = cancelled); default a file name. */
+  saveQueue: (string | null)[] = [];
 
   private id(p: string) {
     return `${p}_f${++this.tick}`;
@@ -804,6 +818,93 @@ export class FakeStore {
         return v(null);
       case "window_close_ready":
         return v(null);
+      case "playbook_draft":
+        return v(H.playbook_draft);
+      case "playbook_list":
+        return v({
+          dto_version: 1,
+          playbooks: this.playbooks.filter((p) => p.investigation_id === a.investigationId),
+          retests: this.retests.filter((r) => r.investigation_id === a.investigationId),
+        });
+      case "playbook_save": {
+        const body = a.body as PlaybookBody;
+        const name = String(a.name);
+        if (!name.trim()) throw { code: "invalid", message: "the playbook needs a name" };
+        const t = this.now();
+        const old = this.playbooks.find((p) => p.id === a.playbookId);
+        if (old) {
+          Object.assign(old, { name, body, revision: old.revision + 1, updated_at: t });
+          return v(old);
+        }
+        const p: Playbook = { id: this.id("pb"), workspace_id: this.workspace.id, investigation_id: String(a.investigationId), name, body, revision: 1, created_at: t, updated_at: t };
+        this.playbooks.unshift(p);
+        return v(p);
+      }
+      case "playbook_delete":
+        this.playbooks = this.playbooks.filter((p) => p.id !== a.playbookId);
+        this.retests = this.retests.filter((r) => r.playbook_id !== a.playbookId);
+        return v(null);
+      case "retest_run": {
+        const pb = this.playbooks.find((p) => p.id === a.playbookId);
+        const run = this.runs.find((r) => r.id === a.runId);
+        if (!pb || !run) throw { code: "not_found", message: "playbook or run not found" };
+        const kind = (run.origin as { run_id?: string }).run_id;
+        const base = structuredClone(H.retest_run);
+        const verdict: Verdict = kind === "bad" ? "fail" : kind === "good" && a.runQueries ? "pass" : "inconclusive";
+        if (verdict !== "fail") {
+          for (const x of base.result.assertions) {
+            x.verdict = verdict === "pass" ? "pass" : "inconclusive";
+            x.actual = verdict === "pass" ? x.expected : null;
+            x.reason = verdict === "pass" ? "as expected" : "milestone not in this run";
+          }
+          base.result.summary = verdict === "pass" ? `${base.result.assertions.length} pass, 0 fail, 0 inconclusive` : `0 pass, 0 fail, ${base.result.assertions.length} inconclusive`;
+        }
+        const r: Retest = { ...base, id: this.id("rt"), playbook_id: pb.id, playbook_revision: pb.revision, investigation_id: String(a.investigationId), run_id: run.id, run_label: run.label, verdict, result: { ...base.result, verdict }, created_at: this.now() };
+        this.retests.unshift(r);
+        return v({ dto_version: 1, retest: r });
+      }
+      case "export_catalog": {
+        const inv = String(a.investigationId);
+        const notes = this.notes.filter((n) => n.investigation_id === inv);
+        const questions = [...new Set(notes.flatMap((n) => n.body.split("\n").map((l) => l.trim()).filter((l) => l.endsWith("?") && l.length > 3)))];
+        return v({
+          dto_version: 1,
+          title: this.investigations.find((i) => i.id === inv)?.title ?? "",
+          evidence: this.evidence
+            .filter((e) => e.investigation_id === inv)
+            .map((e) => {
+              const snap = e.snapshot as { field_diffs?: { path: string }[]; columns?: { name: string }[] };
+              return {
+                id: e.id,
+                title: e.title,
+                kind: e.kind,
+                created_at: e.created_at,
+                fields: e.kind === "compare_row" ? (snap.field_diffs ?? []).map((d) => d.path) : e.kind === "db_rows" ? (snap.columns ?? []).map((c) => c.name) : [],
+                notes: notes.filter((n) => n.evidence_id === e.id).length,
+              };
+            }),
+          loose_notes: notes.filter((n) => n.evidence_id === null).length,
+          questions,
+          exports: this.exports.filter((x) => x.investigation_id === inv).map((x) => ({ id: x.id, file_name: x.file_name, sha256: x.sha256, bytes: x.markdown.length, created_at: x.created_at })),
+        });
+      }
+      case "export_preview":
+        return v(this.renderExport(String(a.investigationId), a.options as ExportOptions, 1_765_184_400_000));
+      case "export_save": {
+        const prev = a.previewed as { exported_at: number; sha256: string };
+        const p = this.renderExport(String(a.investigationId), a.options as ExportOptions, prev.exported_at);
+        if (p.sha256 !== prev.sha256) throw { code: "preview_outdated", message: "the investigation changed since the preview; check the new preview and save again" };
+        const picked = this.saveQueue.length > 0 ? this.saveQueue.shift() : p.file_name;
+        if (picked == null) return v(null);
+        const rec: ExportRecord = { id: this.id("ex"), investigation_id: String(a.investigationId), file_name: picked, markdown: p.markdown, options: a.options, sha256: p.sha256, created_at: this.now() };
+        this.exports.unshift(rec);
+        return v({ dto_version: 1, export: { id: rec.id, file_name: rec.file_name, sha256: rec.sha256, bytes: rec.markdown.length, created_at: rec.created_at }, path: `/Users/qa/Desktop/${picked}` });
+      }
+      case "export_get": {
+        const x = this.exports.find((e) => e.id === a.exportId);
+        if (!x) throw { code: "not_found", message: "export not found" };
+        return v(x);
+      }
       default:
         return { handled: false };
     }
@@ -861,6 +962,31 @@ export class FakeStore {
       if (rec && rec.lines > 0) run.persistence = "recorded";
     }
     return { capture: c.info, run };
+  }
+
+  /** A stand-in for the Rust renderer: enough text to see choices change it. */
+  private renderExport(inv: string, o: ExportOptions, at: number) {
+    const lines = [`# ${o.title}`, "", `Exported from Branchdesk on ${new Date(at).toISOString().slice(0, 16)} UTC.`];
+    if (o.summary) lines.push("", "## Summary", "", o.summary);
+    const pb = this.playbooks.find((p) => p.id === o.playbook_id);
+    if (pb) lines.push("", "## Steps to reproduce", "", ...pb.body.steps.map((s, i) => `${i + 1}. ${s}`));
+    const rt = this.retests.find((r) => r.id === o.retest_id);
+    if (rt) lines.push("", "## Retest", "", `- Result: **${rt.verdict}** (${rt.result.summary})`);
+    lines.push("", "## Evidence");
+    for (const c of o.evidence) {
+      const e = this.evidence.find((x) => x.id === c.id && x.investigation_id === inv);
+      if (!e) throw { code: "invalid", message: "a chosen pin is not in this investigation" };
+      lines.push("", `### ${e.title}`);
+      if (c.notes) for (const n of this.notes.filter((n) => n.evidence_id === e.id)) lines.push("", `> ${n.body.replace(/Bearer \S+/g, "[REDACTED]")}`);
+      const diffs = (e.snapshot as { field_diffs?: { path: string }[] }).field_diffs ?? [];
+      for (const d of diffs) if (!c.fields || c.fields.includes(d.path)) lines.push(`- ${d.path}`);
+    }
+    if (o.questions.length) lines.push("", "## Open questions", "", ...o.questions.map((q) => `- ${q}`));
+    const markdown = lines.join("\n") + "\n";
+    let h = 0;
+    for (const ch of markdown) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const file_name = `${o.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "investigation"}.md`;
+    return { dto_version: 1, exported_at: at, markdown, file_name, sha256: h.toString(16) };
   }
 
   private latestGit(runId: string): GitSnapshotDto | undefined {

@@ -27,6 +27,11 @@ release (stage 16) states only what was tested.
   (`packages/rn-trace`, opt-in, off in production builds) and an end-to-end
   demo with fake data (`examples/ledger-demo`, tested in Expo Go on an iOS
   Simulator and an Android emulator).
+- **Retest and handoff**: playbooks (QA steps, milestones, saved-query refs,
+  expected values) drafted from pins; retest a run → pass / fail /
+  inconclusive (missing data is never a pass); Markdown export with a preview
+  of the exact text, chosen fields, escaped Markdown and hidden secrets,
+  saved through the macOS save panel and kept as written.
 
 ### Known limits
 

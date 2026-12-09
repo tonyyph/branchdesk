@@ -24,6 +24,8 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "live", label: "Live" },
   { value: "http", label: "HTTP" },
   { value: "db", label: "Databases" },
+  { value: "retest", label: "Retest" },
+  { value: "export", label: "Export" },
 ];
 
 function RenameForm({

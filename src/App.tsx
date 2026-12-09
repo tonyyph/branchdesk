@@ -35,6 +35,8 @@ import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
 import { HttpView } from "./features/http/HttpView";
 import { DatabaseView } from "./features/database/DatabaseView";
+import { ExportView } from "./features/handoff/ExportView";
+import { RetestView } from "./features/handoff/RetestView";
 import { RecordedRuns, recordedRuns } from "./features/compare/RecordedRuns";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
@@ -356,6 +358,10 @@ export default function App() {
     main = (
       <HttpView key={store.workspace.id} workspaceId={store.workspace.id} investigation={inv} onPinned={onPinned} onNoteSaved={onNoteSaved} />
     );
+  } else if (view === "retest" && inv && store.status === "ready") {
+    main = <RetestView key={inv.investigation.id} investigation={inv} />;
+  } else if (view === "export" && inv && store.status === "ready") {
+    main = <ExportView key={`${inv.investigation.id}:${inv.notes.length}:${inv.evidence.length}`} investigation={inv} />;
   } else if (view === "live" && inv && store.status === "ready") {
     main = (
       <LiveView

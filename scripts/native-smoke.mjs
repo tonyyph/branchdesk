@@ -314,6 +314,12 @@ const demoDir = join(childDir, "ledger-demo");
   console.log(`smoke: ledger demo runs → ${demoDir} (${r.stdout.trim().split("\n").length} lines of summary)`);
 }
 
+// Stage 13: where "Save as Markdown…" writes in the smoke (the save panel cannot
+// be driven); cancel-once stands for one closed panel.
+const exportDir = join(childDir, "export");
+mkdirSync(exportDir, { recursive: true });
+writeFileSync(join(exportDir, "cancel-once"), "");
+
 // 1: fresh store, gate + note + layouts, then close the window like a user.
 // 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
 const PHASES = [1, 2, 3];
@@ -341,6 +347,7 @@ function runPhase(phase) {
         BRANCHDESK_SMOKE_BACKEND_URL: backendUrl,
         BRANCHDESK_KEYCHAIN_SERVICE: keychainService,
         BRANCHDESK_SMOKE_IMPORT_DIR: demoDir,
+        BRANCHDESK_SMOKE_EXPORT_DIR: exportDir,
         BRANCHDESK_SMOKE_DEMO_SQLITE: join(demoDir, "demo-backend.sqlite"),
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -406,6 +413,16 @@ for (const phase of PHASES) {
     break;
   }
   console.log(`smoke: phase ${phase}: ${streams.started} simctl log stream(s) started so far, none left running`);
+}
+// stage 13: the exported file reads on its own and carries no secret
+{
+  const files = existsSync(exportDir) ? readdirSync(exportDir).filter((f) => f.endsWith(".md")) : [];
+  const md = files.length === 1 ? readFileSync(join(exportDir, files[0]), "utf8") : "";
+  const leaks = [pgReaderPassword, "smoke-not-a-real-token", "eyJSMOKE.marked.jwt", "card_tok_fake", "smoke-hunter2", "abc123secret", "not-a-real-secret"].filter((x) => x && md.includes(x));
+  const sections = ["## Steps to reproduce", "## Build and commit", "## Expected and actual", "## Evidence", "## Open questions"].filter((x) => !md.includes(x));
+  const cancelLeft = existsSync(join(exportDir, "cancel-once"));
+  console.log(`smoke: export ${files.join(", ") || "(none)"}: ${md.length} chars, missing sections [${sections.join(", ")}], secrets found [${leaks.length}], cancel ${cancelLeft ? "NOT used" : "used"}`);
+  if (files.length !== 1 || leaks.length > 0 || sections.length > 0 || cancelLeft) ok = false;
 }
 // the user's databases were only read
 const pgAfter = pgState();
