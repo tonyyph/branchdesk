@@ -1,0 +1,66 @@
+#!/bin/sh
+# Fake `xcrun simctl` for tests and the native smoke (takes simctl's
+# arguments directly). Synthetic data only. State in $FAKE_SIMCTL_DIR:
+#   devices.json     output of `list devices --json`, one device per line
+#   <udid>.pid       pid of the Ledger app (absent: not running)
+#   <udid>.restart   touch it: the app restarts with pid+100
+D="${FAKE_SIMCTL_DIR:?FAKE_SIMCTL_DIR is not set}"
+booted() { grep "\"$1\"" "$D/devices.json" | grep -q '"state" *: *"Booted"'; }
+case "$1" in
+  help) echo "usage: simctl [--set <path>] <subcommand>"; echo "	spawn               Spawn a process"; exit 0 ;;
+  list) cat "$D/devices.json"; exit 0 ;;
+  appinfo) printf '{\n    CFBundleDisplayName = Ledger;\n    CFBundleExecutable = Ledger;\n    CFBundleIdentifier = "%s";\n}\n' "$3"; exit 0 ;;
+  spawn) ;;
+  *) echo "fake simctl: unsupported $*" >&2; exit 2 ;;
+esac
+U="$2"
+if ! booted "$U"; then
+  echo "An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):" >&2
+  echo "Process spawn via launchd failed because device is not booted." >&2
+  exit 149
+fi
+if [ "$3" = "launchctl" ]; then
+  printf 'PID\tStatus\tLabel\n'
+  printf '900\t0\tUIKitApplication:com.apple.Preferences[f3d1][rb-legacy]\n'
+  [ -f "$D/$U.pid" ] && printf '%s\t0\tUIKitApplication:com.example.ledger[aa01][rb-legacy]\n' "$(cat "$D/$U.pid")"
+  exit 0
+fi
+# log stream --style ndjson ... [--predicate ...]
+echo $$ >> "$D/stream.pids"
+pred=""
+while [ $# -gt 0 ]; do [ "$1" = "--predicate" ] && pred="$2"; shift; done
+echo "Filtering the log data using \"$pred\""
+n=$( [ -f "$D/$U.count" ] && cat "$D/$U.count" || echo 0 )
+# the stream starts after what an earlier stream already showed
+emit() { # pid process subsystem type message
+  ts=$(date -u '+%Y-%m-%d %H:%M:%S')
+  printf '{"messageType":"%s","eventType":"logEvent","subsystem":"%s","category":"events","processImagePath":"\\/private\\/var\\/containers\\/Bundle\\/Application\\/X\\/%s.app\\/%s","timestamp":"%s.%03d+0000","eventMessage":"%s","processID":%s,"threadID":7}\n' \
+    "$4" "$3" "$2" "$2" "$ts" $(( n % 1000 )) "$5" "$1"
+}
+first=1
+while :; do
+  if ! booted "$U"; then
+    echo "getpwuid_r did not find a match for uid 501" >&2
+    echo "Child process terminated with signal 9: Killed" >&2
+    exit 137
+  fi
+  if [ -f "$D/$U.restart" ]; then
+    rm -f "$D/$U.restart"
+    echo $(( $(cat "$D/$U.pid") + 100 )) > "$D/$U.pid"
+  fi
+  if [ -f "$D/$U.pid" ]; then
+    pid=$(cat "$D/$U.pid")
+    msg='{\"operation\":\"refresh_transactions\",\"step\":\"http.request\",\"correlation\":{\"request_id\":\"req_'"${U%%-*}_$n"'\"},\"payload\":{\"n\":'"$n"',\"token\":\"not-a-real-secret\"}}'
+    emit "$pid" Ledger com.example.ledger Default "$msg"
+  fi
+  case "$pred" in *Ledger*) ;; *) emit 321 SpringBoard com.apple.springboard Info "home screen ready $n" ;; esac
+  if [ $first = 1 ]; then
+    first=0
+    echo '{"eventType":"activityCreateEvent","processID":1,"timestamp":"2026-12-09 16:55:31.100000+0700"}'
+    echo '{"eventType":"lossEvent","count":3,"timestamp":"2026-12-09 16:55:31.200000+0700"}'
+    echo '{not json'
+  fi
+  n=$(( n + 1 ))
+  echo "$n" > "$D/$U.count"
+  sleep 0.03
+done

@@ -417,3 +417,27 @@
     grid-template-columns: 96px 24px minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
 }
+
+/* ---- recorded live runs (stage 10) ---- */
+.recorded-runs {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.recorded-runs h2 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.recorded-runs ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.recorded-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-4);
+}
+.recorded-pick select {
+  max-width: 360px;
+}

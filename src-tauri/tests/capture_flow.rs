@@ -147,6 +147,8 @@ fn capture_poll_v1_matches_golden() {
     // machine-specific values
     v["info"]["id"] = "cap_golden".into();
     v["info"]["started_at_ms"] = 1_765_184_400_000i64.into();
+    // depends on how many digits the real pid has
+    v["info"]["retained_bytes"] = 800.into();
     for item in v["items"].as_array_mut().unwrap() {
         item["at_ms"] = 1_765_184_400_100i64.into();
         let t = item["text"].as_str().unwrap().to_owned();

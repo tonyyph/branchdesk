@@ -895,3 +895,124 @@ describe("Backend and HTTP", () => {
     expect(store.redactFields).toEqual(["ssn", "card_number"]);
   });
 });
+
+describe("iOS Simulator", () => {
+  async function openLiveIos() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Live");
+    await screen.findByRole("heading", { name: "Live capture" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "ios" } });
+    return screen.findByRole("group", { name: "Simulator" });
+  }
+
+  it("lists simulators with repeated names apart, refuses ones not booted, captures one process", async () => {
+    const list = await openLiveIos();
+    expect(screen.getByText(/iOS Simulator only/)).toBeTruthy();
+    const radios = within(list).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => r.value)).toHaveLength(3);
+    expect(within(list).getByText("iPad mini (A17 Pro) · iOS 26.4 (C91BAD30)")).toBeTruthy();
+    expect(within(list).getByText("iPad mini (A17 Pro) · iOS 18.1 (B4E149F7)")).toBeTruthy();
+    expect(radios[2]?.disabled).toBe(true);
+    expect(within(list).getByText(/xcrun simctl boot B4E149F7/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Start capture" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(list).getByLabelText(/iPhone 17 Pro · iOS 26\.4/));
+    const proc = await screen.findByRole("combobox", { name: "Process" });
+    await waitFor(() => expect(within(proc).getByRole("option", { name: "Ledger (com.example.ledger, pid 7100)" })).toBeTruthy());
+    fireEvent.change(proc, { target: { value: "Ledger" } });
+    click("Start capture");
+    expect(await screen.findByText(/iPhone 17 Pro · iOS 26\.4 \(EB89737D\) · Ledger, generation 1/)).toBeTruthy();
+    const log = screen.getByRole("log", { name: "Captured lines" });
+    await waitFor(() => expect(within(log).getAllByText("ReactNativeJS").length).toBeGreaterThan(0));
+  });
+
+  it("says how to fix a missing Xcode and keeps the rest usable", async () => {
+    store.ios = {
+      dto_version: 1,
+      xcode: null,
+      problem: { code: "xcode_missing", message: "Only the Command Line Tools are selected; the iOS Simulator needs Xcode. Install Xcode from the App Store…" },
+      devices: [],
+      hint: null,
+    };
+    await openLiveIos().catch(() => undefined);
+    expect(await screen.findByText(/the iOS Simulator needs Xcode/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Start capture" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "steady" } });
+    click("Start capture");
+    expect(await screen.findByText("Capturing")).toBeTruthy();
+  });
+
+  it("opens a recorded iOS run and a recorded Android run in the same Compare screen", async () => {
+    store.linesPerPoll = 5;
+    const list = await openLiveIos();
+    fireEvent.click(within(list).getByLabelText(/iPhone 17 Pro · iOS 26\.4/));
+    click("Start capture");
+    await screen.findByText(/iPhone 17 Pro · iOS 26\.4 \(EB89737D\) · all processes, generation 1/);
+    click("Stop capture");
+    await screen.findByText("Stopped");
+    fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "android" } });
+    fireEvent.click(await screen.findByLabelText(/Pixel_B \(emulator-5556\)/));
+    click("Start capture");
+    await screen.findByText(/Pixel_B \(emulator-5556\) · all processes, generation 1/);
+    click("Stop capture");
+    await waitFor(() => expect(store.runs.filter((r) => r.persistence === "recorded" && r.origin.kind === "capture")).toHaveLength(2));
+    click("Runs");
+    const section = await screen.findByRole("region", { name: "Recorded live runs" });
+    expect(within(section).getAllByText(/iOS Simulator/).length).toBeGreaterThan(0);
+    expect(within(section).getAllByText(/Android/).length).toBeGreaterThan(0);
+    click("Compare these runs");
+    expect(await screen.findByText(/Recorded live runs\./)).toBeTruthy();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("compare_recorded_runs", expect.objectContaining({})));
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    click("Back to the sample comparison");
+    await waitFor(() => expect(screen.queryByText(/Recorded live runs\./)).toBeNull());
+  });
+});
+
+describe("Live view switching", () => {
+  /** Regression (stage 10, seen as a smoke flake since stage 09): a poll of
+   * the capture shown before answered after `setInfo(new capture)` but
+   * before React re-rendered, so its cleanup had not run yet and it switched
+   * the view back to the old capture. */
+  it("a late poll of the previous capture does not switch the view back", async () => {
+    let gate: (() => void) | null = null;
+    let opened: Promise<void> = new Promise(() => undefined);
+    let holdPolls = false;
+    routeIpc({
+      capture_start: async (args) => {
+        const r = store.handle("capture_start", args);
+        if (!r.handled) throw new Error("capture_start not handled");
+        gate?.();
+        return r.value;
+      },
+      capture_poll: async (args) => {
+        const r = store.handle("capture_poll", args);
+        if (!r.handled) throw new Error("capture_poll not handled");
+        if (holdPolls && args.captureId === store.captures[0]?.info.id) {
+          await opened;
+          // answer a few microtasks after the start answered, before React commits
+          for (let k = 0; k < 8; k++) await Promise.resolve();
+        }
+        return r.value;
+      },
+    });
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Live");
+    await screen.findByRole("heading", { name: "Live capture" });
+    click("Start capture");
+    await screen.findByText(/Synthetic, 500 lines\/s, generation 1/);
+    opened = new Promise<void>((res) => (gate = res));
+    holdPolls = true;
+    await new Promise((res) => setTimeout(res, 250)); // a poll of the first capture is now waiting
+    click("New capture");
+    fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "faults" } });
+    click("Start capture");
+    await new Promise((res) => setTimeout(res, 400));
+    expect(screen.getByText(/Synthetic with faults, generation 1/)).toBeTruthy();
+    expect(screen.queryByText(/Synthetic, 500 lines\/s, generation 1/)).toBeNull();
+  });
+});

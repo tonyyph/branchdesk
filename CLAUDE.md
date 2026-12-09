@@ -13,6 +13,7 @@
 - `src-tauri/src/` `domain/` (pure), `compare/` (pure engine), `sources/` (adapters, I/O), `storage/` (SQLite: migrations append-only, one transaction per write), `commands/` (thin IPC + versioned DTOs).
 - The app's DB is in the app data dir; never point tests or smoke at it (`BRANCHDESK_DATA_DIR` overrides). Schema changes = a new migration step + an upgrade test.
 - Live capture through `capture/` (supervisor: tokio, bounded channels, ring buffer, recorder, process groups). Sources are an enum resolved in Rust; the WebView never names a file or program to open (native pickers in Rust; it may only edit a saved service's name/arguments). A user service runs only on Start and is never restarted automatically. UI pulls batches with `capture_poll` — no per-line events. Tests that spawn children must check the pids are gone.
+- iOS Simulator only through `sources/simctl.rs` (allowlisted simctl subcommands, UDID-checked, predicates built from checked words; never boot/shutdown/install/launch). Tests and smoke use `src-tauri/tests/fake-simctl/simctl` (`BRANCHDESK_SIMCTL` + `FAKE_SIMCTL_DIR`). Platform fields stay in adapters; captures get generic `logline` items.
 - HTTP only through `sources/http.rs`: one attempt per click (no retries, no redirects followed), POST/PATCH resend needs explicit confirmation, everything stored or sent over IPC is redacted (secret headers, configured fields, Keychain values). Secret values live only in the Keychain (`storage/secrets.rs`); tests use `MemorySecrets`, the smoke a throw-away `BRANCHDESK_KEYCHAIN_SERVICE` it cleans up.
 - adb only through `sources/adb.rs` (allowlisted commands, always `-s <serial>`, inputs checked, nothing that changes the device). Tests and smoke use `src-tauri/tests/fake-adb/adb` (`BRANCHDESK_ADB` + `FAKE_ADB_DIR`); never write a real user app's package name into fixtures.
 - Git access only through `sources/git.rs` (allowlisted read-only subcommands, timeout, output cap, sanitized). Never add a git command that writes (checkout, stash, fetch, add, lock). Tests and smoke build their own temp repos with an isolated config.
@@ -26,7 +27,7 @@
 | Gates: typecheck, ESLint, rustfmt, clippy `-D warnings` | `pnpm check` |
 | Tests: vitest + cargo test (unit, fixtures, IPC contract) | `pnpm test` |
 | Native smoke: build `.app`, 3 launches on a temp store (`BRANCHDESK_DATA_DIR`), drive UI over IPC | `pnpm smoke` |
-| Native smoke + window screenshots into `docs/screenshots/09/` (needs Screen Recording permission) | `pnpm smoke:shots` |
+| Native smoke + window screenshots into `docs/screenshots/10/` (needs Screen Recording permission) | `pnpm smoke:shots` |
 | Android gate on two booted devices/emulators (not in `pnpm test`) | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` |
 | Web preview with mocked IPC (dev only, not native evidence) | `pnpm web:dev`, open `/preview.html?theme=dark&open=1&jump=1` |
 | Release `.app` (unsigned) | `pnpm bundle` |

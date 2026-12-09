@@ -6,6 +6,8 @@ pub mod capture;
 pub mod dto;
 pub mod git;
 pub mod http;
+pub mod ios;
+pub mod recorded;
 pub mod workspace;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -298,6 +300,43 @@ pub fn smoke_log(line: String) {
         let line: String = line.chars().filter(|c| !c.is_control()).take(600).collect();
         println!("BRANCHDESK_SMOKE PROGRESS {line}");
     }
+}
+
+/// Smoke only: shuts down / boots a simulator of the fake simctl
+/// (`src-tauri/tests/fake-simctl/simctl`) by editing its device list.
+#[tauri::command]
+pub fn smoke_fake_simctl(action: String, udid: String) -> Result<(), dto::CommandError> {
+    let refuse = |m: &str| dto::CommandError {
+        code: "invalid",
+        message: m.to_owned(),
+    };
+    if !SMOKE.load(Ordering::Relaxed) {
+        return Err(refuse("smoke only"));
+    }
+    let dir = std::env::var_os("FAKE_SIMCTL_DIR").ok_or_else(|| refuse("no fake simctl"))?;
+    crate::sources::simctl::check_udid(&udid).map_err(|e| refuse(&e.to_string()))?;
+    let (from, to) = match action.as_str() {
+        "shutdown" => ("\"Booted\"", "\"Shutdown\""),
+        "boot" => ("\"Shutdown\"", "\"Booted\""),
+        "restart" => {
+            let p = std::path::Path::new(&dir).join(format!("{udid}.restart"));
+            return std::fs::write(p, "").map_err(|e| refuse(&e.to_string()));
+        }
+        _ => return Err(refuse("unknown action")),
+    };
+    let path = std::path::Path::new(&dir).join("devices.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| refuse(&e.to_string()))?;
+    let out: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.contains(&udid) {
+                l.replace(from, to)
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect();
+    std::fs::write(&path, out.join("\n") + "\n").map_err(|e| refuse(&e.to_string()))
 }
 
 /// Smoke only: drives the fake adb (`src-tauri/tests/fake-adb/adb`) the

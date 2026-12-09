@@ -11,6 +11,7 @@ import {
   smokeBackendSource,
   smokeBackendUrl,
   smokeFakeAdb,
+  smokeFakeSimctl,
   smokeKeychainCleanup,
   smokeLog,
   captureSimulateWake,
@@ -317,6 +318,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   await livePhaseOne(checks);
   await androidPhaseOne(checks);
   await backendPhaseOne(checks);
+  await iosPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -349,10 +351,16 @@ async function phaseTwo(checks: SmokeCheck[]) {
       const inv = await investigationOpen(session?.investigation_id ?? "");
       const live = inv.runs.filter((r) => r.label.startsWith("Live:"));
       const kept = live.filter((r) => r.persistence === "recorded");
-      expect(kept.length === 1 && kept[0]?.label === "Live: Synthetic, 500 lines/s", `live runs ${JSON.stringify(live.map((r) => [r.label, r.persistence]))}`);
+      const labels = kept.map((r) => r.label).sort();
+      expect(
+        JSON.stringify(labels) ===
+          JSON.stringify(["Live: Pixel_B (emulator-5556) · com.example.ledger", "Live: Synthetic, 500 lines/s", "Live: iPhone 17 Pro · iOS 26.4 (EB89737D) · Ledger"]),
+        `recorded live runs ${JSON.stringify(live.map((r) => [r.label, r.persistence]))}`,
+      );
       expect(live.every((r) => r.persistence === "recorded"), "live-only runs were discarded at startup");
-      expect((kept[0]?.event_count ?? 0) > 4000, `event_count ${kept[0]?.event_count}`);
-      return `1 recorded live run (${kept[0]?.event_count} lines); live-only runs were dropped at startup`;
+      const synthetic = kept.find((r) => r.label === "Live: Synthetic, 500 lines/s");
+      expect((synthetic?.event_count ?? 0) > 4000, `event_count ${synthetic?.event_count}`);
+      return `3 recorded live runs (synthetic ${synthetic?.event_count} lines, iOS, Android); live-only runs were dropped at startup`;
     }),
   );
   checks.push(
@@ -856,7 +864,7 @@ async function startFromPicker(kind: string, pick: () => Promise<void>, expectLa
   start.click();
   await waitFor(() => (textOf(".live-state").includes("Capturing") && textOf(".live-state").includes(expectLabel)) || null, 15_000, `capturing ${expectLabel}`).catch(
     () => {
-      throw new Error(`not capturing ${expectLabel}: alert ${JSON.stringify(textOf(".live-page [role=alert]"))}, ${liveDiag()}`);
+      throw new Error(`not capturing ${expectLabel}: alert ${JSON.stringify(textOf(".live-page [role=alert]"))}, start button ${JSON.stringify(buttonNamed("Start capture")?.outerHTML ?? "none")}, ${liveDiag()}`);
     },
   );
 }
@@ -997,4 +1005,138 @@ async function backendPhaseOne(checks: SmokeCheck[]) {
       return `POST sent, resend refused until confirmed, then sent again: 2 ids, each with its backend line; token kept in the Keychain and hidden everywhere`;
     }),
   );
+}
+
+// ---- iOS Simulator and a recorded comparison with Android (stage 10) --------------------
+
+const IPHONE = "EB89737D-0000-4000-8000-000000000004";
+
+async function iosPhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("ios.simulators_listed_capture_restart_reboot", async () => {
+      goTo("Live");
+      const inv = await currentInvestigation();
+      for (const c of await captureList(inv)) {
+        if (c.state.status !== "stopped" && c.state.status !== "failed") await captureStop(c.id);
+      }
+      await startRecorded(
+        "ios",
+        async () => {
+          const radios = await waitFor(() => {
+            const r = [...document.querySelectorAll<HTMLInputElement>(".ios-devices input[type=radio]")];
+            return r.length === 3 ? r : null;
+          }, 10_000, "simulators");
+          const text = textOf(".ios-devices");
+          expect(text.includes("iPad mini (A17 Pro) · iOS 26.4 (C91BAD30)") && text.includes("iPad mini (A17 Pro) · iOS 18.1 (B4E149F7)"), `repeated names apart: ${text}`);
+          const off = radios.find((r) => r.value.startsWith("B4E149F7"));
+          expect(off?.disabled === true && text.includes("xcrun simctl boot B4E149F7"), "shut-down simulator refused with the fix");
+          radios.find((r) => r.value === IPHONE)?.click();
+          const proc = await waitFor(() => {
+            const sel = byLabel<HTMLSelectElement>("Process") ?? [...document.querySelectorAll<HTMLSelectElement>(".android-filter select")][0];
+            return sel && [...sel.options].some((o) => o.value === "Ledger") ? sel : null;
+          }, 10_000, "processes");
+          setSelect(proc, "Ledger");
+        },
+        "iPhone 17 Pro · iOS 26.4 (EB89737D) · Ledger",
+      );
+      const cap = (await captureList(inv)).find((c) => c.source_kind === "ios" && c.state.status === "running");
+      if (!cap) throw new Error("no iOS capture");
+      const poll = async () => (await capturePoll(cap.id, 0, 5000)).items;
+      await waitForAsync(async () => (await poll()).filter((i) => i.kind === "line").length >= 15, 15_000, "15 iOS lines");
+      const lines = (await poll()).filter((i) => i.kind === "line");
+      expect(lines.every((i) => i.log?.pid === 7100 && i.request_id?.startsWith("req_EB89737D_")), "only the iPhone's Ledger lines");
+      expect(lines.every((i) => !i.text.includes("not-a-real-secret")), "redacted");
+      await smokeFakeSimctl("restart", IPHONE);
+      await waitFor(() => liveRows().some((r) => r.includes("Ledger restarted: pid 7100 → 7200")) || null, 10_000, "restart marker");
+      await smokeFakeSimctl("shutdown", IPHONE);
+      await waitFor(() => textOf(".live-state").includes("is shutdown. Boot it in Simulator.app") || null, 10_000, "waiting text");
+      await shot("ios-shutdown", checks);
+      await smokeFakeSimctl("boot", IPHONE);
+      await waitFor(() => (textOf(".live-state").includes("Capturing") && textOf(".live-state").includes("generation 2")) || null, 15_000, "generation 2");
+      await new Promise((r) => setTimeout(r, 600));
+      buttonNamed("Stop capture")?.click();
+      await waitFor(() => /Recorded [\d,]+ lines/.test(textOf(".live-status")) || null, 10_000, "recorded");
+      return "3 simulators (2 named alike, told apart; 1 shut down, refused with the fix); Ledger followed, restart 7100 → 7200, shutdown → waiting, boot → generation 2; recorded";
+    }),
+  );
+  checks.push(
+    await check("ios.recorded_run_compared_with_android", async () => {
+      await startRecorded(
+        "android",
+        async () => {
+          const radios = await waitFor(() => {
+            const r = [...document.querySelectorAll<HTMLInputElement>(".android-devices input[type=radio]")];
+            return r.length === 3 ? r : null;
+          }, 10_000, "devices");
+          radios[1]?.click();
+          const app = await waitFor(() => {
+            const sel = document.querySelectorAll<HTMLSelectElement>(".android-filter select")[0];
+            return sel && [...sel.options].some((o) => o.value === "com.example.ledger") ? sel : null;
+          }, 10_000, "apps");
+          setSelect(app, "com.example.ledger");
+        },
+        "Pixel_B (emulator-5556) · com.example.ledger",
+      );
+      await new Promise((r) => setTimeout(r, 1500));
+      buttonNamed("Stop capture")?.click();
+      await waitFor(() => /Recorded [\d,]+ lines/.test(textOf(".live-status")) || null, 10_000, "android recorded");
+      goTo("Runs");
+      const section = await waitFor(() => byLabel("Recorded live runs"), 10_000, "recorded runs");
+      await waitFor(() => (section.querySelectorAll("li").length >= 3 ? true : null), 10_000, "three recorded runs");
+      const selects = [...section.querySelectorAll<HTMLSelectElement>("select")];
+      const pick = (sel: HTMLSelectElement | undefined, label: string) => {
+        const o = sel && [...sel.options].find((x) => x.textContent?.startsWith(label));
+        if (!sel || !o) throw new Error(`no option ${label}`);
+        setSelect(sel, o.value);
+      };
+      pick(selects[0], "Live: Pixel_B (emulator-5556)");
+      pick(selects[1], "Live: iPhone 17 Pro");
+      const cmp = buttonNamed("Compare these runs");
+      if (!cmp || cmp.disabled) {
+        throw new Error(`compare button ${cmp ? "disabled" : "missing"}; selects ${selects.map((x) => x.value).join(" / ")}; section ${section.textContent?.slice(0, 300)}`);
+      }
+      cmp.click();
+      await waitFor(() => (document.body.textContent ?? "").includes("Recorded live runs.") || null, 10_000, "recorded compare").catch(() => {
+        throw new Error(`no recorded compare; page: ${(document.querySelector("main")?.textContent ?? document.body.textContent ?? "").slice(0, 300)}`);
+      });
+      const list = await waitFor(() => document.querySelector("[role=listbox]"), 15_000, "compare rows");
+      await waitFor(() => (list.querySelectorAll("[role=option]").length > 0 ? true : null), 15_000, "rows");
+      const finding = textOf("[aria-label=Result]");
+      expect(finding.length > 0, "a result is shown");
+      const body = document.body.textContent ?? "";
+      expect(body.includes("android:emulator-5556") && body.includes(`ios:${IPHONE}`), "both mobile sources in one comparison");
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      await shot("compare-ios-android", checks);
+      buttonNamed("Back to the sample comparison")?.click();
+      await waitFor(() => (!(document.body.textContent ?? "").includes("Recorded live runs.") ? true : null), 10_000, "back to sample");
+      return `Android and iOS recordings opened in Compare: ${list.querySelectorAll("[role=option]").length} rows; ${finding.slice(0, 120)}`;
+    }),
+  );
+}
+
+async function startRecorded(kind: string, pick: () => Promise<void>, expectLabel: string) {
+  buttonNamed("New capture")?.click();
+  const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"), 10_000, "source select");
+  setSelect(select, kind);
+  await pick();
+  const rec = document.querySelector<HTMLInputElement>(".live-page .toolbar input[type=checkbox]");
+  if (rec && !rec.checked) rec.click();
+  const start = await waitFor(() => {
+    const b = buttonNamed("Start capture");
+    return b && !b.disabled ? b : null;
+  }, 10_000, "Start enabled");
+  start.click();
+  await waitFor(() => (textOf(".live-state").includes("Capturing") && textOf(".live-state").includes(expectLabel)) || null, 15_000, `capturing ${expectLabel}`).catch(() => {
+    throw new Error(`not capturing ${expectLabel}: alert ${JSON.stringify(textOf(".live-page [role=alert]"))}, ${liveDiag()}`);
+  });
+}
+
+async function waitForAsync(probe: () => Promise<boolean>, timeoutMs: number, what: string): Promise<void> {
+  const end = performance.now() + timeoutMs;
+  while (performance.now() < end) {
+    if (await probe()) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`timed out: ${what}`);
 }

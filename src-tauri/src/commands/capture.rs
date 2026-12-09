@@ -61,6 +61,12 @@ pub enum SourceRequest {
         #[serde(default)]
         from_start: bool,
     },
+    /// Unified logs of a booted iOS Simulator; optionally one process / subsystem.
+    Ios {
+        udid: String,
+        process: Option<String>,
+        subsystem: Option<String>,
+    },
     /// Native smoke only: a shell script the smoke harness wrote
     /// (`BRANCHDESK_SMOKE_CHILD`), to check child cleanup for real.
     SmokeProcess,
@@ -84,6 +90,10 @@ pub fn resolve(req: &SourceRequest, smoke: bool) -> Result<SourceSpec, CommandEr
                 lines_before_exit: Some(500),
             }))
         }
+        SourceRequest::Ios { .. } => Err(CommandError {
+            code: "invalid",
+            message: "iOS sources are resolved with the simulator list".into(),
+        }),
         SourceRequest::Backend { .. } => Err(CommandError {
             code: "invalid",
             message: "backend sources are resolved with the store".into(),
@@ -134,6 +144,19 @@ pub async fn resolve_request(
                 blank(tag).as_deref(),
             )
             .await
+        }
+        SourceRequest::Ios {
+            udid,
+            process,
+            subsystem,
+        } => {
+            let blank = |v: &Option<String>| {
+                v.as_deref()
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(str::to_owned)
+            };
+            super::ios::resolve(udid, blank(process).as_deref(), blank(subsystem).as_deref()).await
         }
         other => resolve(other, smoke),
     }
@@ -188,9 +211,10 @@ pub fn start(
                     SourceSpec::Adb(a) => format!("android:{}", a.serial),
                     SourceSpec::Tail(t) => format!("file:{}", t.name),
                     SourceSpec::Service(v) => format!("service:{}", v.name),
+                    SourceSpec::Simctl(v) => format!("ios:{}", v.udid),
                 },
                 kind: match &spec {
-                    SourceSpec::Adb(_) => "mobile".into(),
+                    SourceSpec::Adb(_) | SourceSpec::Simctl(_) => "mobile".into(),
                     SourceSpec::Tail(_) | SourceSpec::Service(_) => "backend".into(),
                     _ => "tool".into(),
                 },

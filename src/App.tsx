@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   appVersion,
+  compareRecordedRuns,
   captureStopInvestigation,
   investigationCreate,
   investigationOpen,
@@ -32,6 +33,7 @@ import { GitView } from "./features/git/GitView";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
 import { HttpView } from "./features/http/HttpView";
+import { RecordedRuns, recordedRuns } from "./features/compare/RecordedRuns";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
 import { parseSession } from "./features/session/session";
@@ -87,6 +89,8 @@ export default function App() {
   const [sample, setSample] = useState<SampleState>({ status: "idle" });
   const [view, setView] = useState<View>("compare");
   const [pair, setPair] = useState({ baseline: "good", candidate: "bad" });
+  /** Two recorded live runs open in Compare (instead of the sample's runs). */
+  const [recordedPair, setRecordedPair] = useState<{ baseline: string; candidate: string } | null>(null);
   const [selection, setSelection] = useState<{ anchor: RowAnchor | null; open: boolean }>({
     anchor: null,
     open: false,
@@ -119,6 +123,7 @@ export default function App() {
       captureStopInvestigation(previous).catch(() => undefined);
     }
     shownId.current = dto.investigation.id;
+    setRecordedPair(null);
     setInv(dto);
     setInvError(null);
     const sampleId = sampleIdOf(dto.investigation);
@@ -388,6 +393,27 @@ export default function App() {
         onNoteSaved={onNoteSaved}
       />
     );
+  } else if (view === "compare" && recordedPair && inv) {
+    main = (
+      <CompareView
+        key={`recorded:${inv.investigation.id}`}
+        runs={recordedRuns(inv).map((r) => ({ run_id: r.id, label: r.label }))}
+        load={compareRecordedRuns}
+        baseline={recordedPair.baseline}
+        candidate={recordedPair.candidate}
+        onPairChange={(baseline, candidate) => setRecordedPair({ baseline, candidate })}
+        context={
+          <p className="strip small">
+            Recorded live runs.{" "}
+            {ready && (
+              <button type="button" className="btn-link small" onClick={() => setRecordedPair(null)}>
+                Back to the sample comparison
+              </button>
+            )}
+          </p>
+        }
+      />
+    );
   } else if (ready && view === "compare") {
     main = (
       <CompareView
@@ -486,6 +512,16 @@ export default function App() {
             </div>
           )}
           {ready && <SampleView sample={ready} />}
+          {inv && (
+            <RecordedRuns
+              key={inv.investigation.id}
+              investigation={inv}
+              onCompare={(baseline, candidate) => {
+                setRecordedPair({ baseline, candidate });
+                setView("compare");
+              }}
+            />
+          )}
         </section>
       </div>
     );

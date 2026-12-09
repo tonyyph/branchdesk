@@ -138,6 +138,42 @@ for (const [serial, state, avd, pid] of [
   writeFileSync(join(fakeAdbDir, `${serial}.avd`), `${avd}\n`);
   if (pid) writeFileSync(join(fakeAdbDir, `${serial}.pid`), pid);
 }
+// ---- fake simctl: two simulators named alike (different runtimes) and one shut down ----
+const fakeSimctl = join(ROOT, "src-tauri/tests/fake-simctl/simctl");
+const fakeSimDir = join(childDir, "fake-simctl");
+mkdirSync(fakeSimDir, { recursive: true });
+writeFileSync(
+  join(fakeSimDir, "devices.json"),
+  [
+    '{"devices":{',
+    '"com.apple.CoreSimulator.SimRuntime.iOS-18-1":[',
+    '{"udid":"B4E149F7-0000-4000-8000-000000000001","isAvailable":true,"state":"Shutdown","name":"iPad mini (A17 Pro)"}',
+    "],",
+    '"com.apple.CoreSimulator.SimRuntime.iOS-26-4":[',
+    '{"udid":"C91BAD30-0000-4000-8000-000000000003","isAvailable":true,"state":"Booted","name":"iPad mini (A17 Pro)"},',
+    '{"udid":"EB89737D-0000-4000-8000-000000000004","isAvailable":true,"state":"Booted","name":"iPhone 17 Pro"}',
+    "]}}",
+    "",
+  ].join("\n"),
+);
+writeFileSync(join(fakeSimDir, "EB89737D-0000-4000-8000-000000000004.pid"), "7100");
+function leftoverStreams() {
+  const f = join(fakeSimDir, "stream.pids");
+  if (!existsSync(f)) return { started: 0, alive: [] };
+  const pids = readFileSync(f, "utf8").split(/\s+/).filter(Boolean).map(Number);
+  return {
+    started: pids.length,
+    alive: pids.filter((p) => {
+      try {
+        process.kill(p, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+  };
+}
+
 function leftoverLogcats() {
   const f = join(fakeAdbDir, "logcat.pids");
   if (!existsSync(f)) return { started: 0, alive: [] };
@@ -242,6 +278,8 @@ function runPhase(phase) {
         BRANCHDESK_ADB: fakeAdb,
         FAKE_ADB_DIR: fakeAdbDir,
         BRANCHDESK_SMOKE_BACKEND_LOG: backendLog,
+        BRANCHDESK_SIMCTL: fakeSimctl,
+        FAKE_SIMCTL_DIR: fakeSimDir,
         BRANCHDESK_SMOKE_BACKEND_URL: backendUrl,
         BRANCHDESK_KEYCHAIN_SERVICE: keychainService,
       },
@@ -300,6 +338,14 @@ for (const phase of PHASES) {
     break;
   }
   console.log(`smoke: phase ${phase}: ${cats.started} adb logcat process(es) started so far, none left running`);
+  const streams = leftoverStreams();
+  if (streams.alive.length > 0) {
+    console.log(`smoke: phase ${phase} left simctl log streams running: ${streams.alive.join(", ")} → FAIL`);
+    for (const p of streams.alive) process.kill(p, "SIGKILL");
+    ok = false;
+    break;
+  }
+  console.log(`smoke: phase ${phase}: ${streams.started} simctl log stream(s) started so far, none left running`);
 }
 clearInterval(mirror);
 backend.close();

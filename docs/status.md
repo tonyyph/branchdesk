@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 09 done → next is 10.** Last updated 2026-12-09.
-Stages 01–08 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a`, `a67ad84` on `master`). Stage 09 is uncommitted in the working tree.
+**Current stage: 10 done → next is 11.** Last updated 2026-12-09.
+Stages 01–09 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a`, `a67ad84`, `bcc1a8b` on `master`). Stage 10 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,9 +31,12 @@ Stages 01–08 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba8
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/09/` (earlier sets kept in `04/`–`08/`) | PASS, 16 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/10/` (earlier sets kept in `04/`–`09/`) | PASS, 18 shots |
+| `BRANCHDESK_IOS_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_GATE_SERIAL=<adb serial> cargo test --manifest-path src-tauri/Cargo.toml --test ios_device -- --ignored --nocapture` | iOS Simulator gate on a real simulator (shuts it down and boots it again) + a real Android run, compared | PASS (see stage 10) |
 | `cargo test --manifest-path src-tauri/Cargo.toml --lib keychain_round_trip -- --ignored` | real login-Keychain round trip (own service name, item removed) | PASS |
 | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 10 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 46, cargo 120 unit + 4 contract + 1 git flow + 2 capture flow + 1 android flow + 1 backend flow + 1 ios flow + 1 cross-platform compare + 2 kill/reopen, 3 ignored (Keychain, Android device gate, iOS device gate — the iOS gate run separately: PASS); `pnpm smoke` PASS 3 of 3 runs + `smoke:shots` PASS (3 launches, no child / logcat / simctl stream / Keychain item left).
 
 After stage 09 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 42, cargo 113 unit (+1 ignored Keychain test, run separately: PASS) + 4 contract + 1 git flow + 2 capture flow + 1 android flow + 1 backend flow (fake HTTP server) + 2 kill/reopen, 1 ignored (device gate); `pnpm smoke` PASS 4 of 5 runs (see stage 09: 1 unexplained failure before diagnostics were added), `smoke:shots` PASS; 3 launches, no child process / adb logcat / smoke Keychain item left, the fake backend got exactly 2 POSTs.
 
@@ -297,6 +300,43 @@ Pending / not verified:
 - A panic inside a Tauri command leaves its IPC call unanswered (the UI waits); found while fixing the Unicode bug. Panics are bugs, but a UI timeout per command is not implemented.
 - One smoke failure out of five is unexplained (see above).
 
+## Stage 10 — iOS Simulator · done (week-4 gate: see below)
+
+Adapter (`src-tauri/src/sources/simctl.rs`), independent of adb:
+- Needs **full Xcode**: `xcode-select -p` (or `DEVELOPER_DIR`) must contain `Platforms/iPhoneSimulator.platform`; with only the Command Line Tools, or nothing selected, the status says so with the fix (install Xcode, `sudo xcode-select -s …`) and that Android, backend and the rest keep working. `BRANCHDESK_SIMCTL` points at a stand-in (tests, smoke).
+- **Allowlist**: `simctl help`, `list devices --json`, `spawn <udid> launchctl list`, `appinfo <udid> <bundle>`, `spawn <udid> log stream --style ndjson --level debug [--predicate …]`. Nothing boots, shuts down, erases, installs or launches. UDIDs, bundle ids and predicate words are checked (a predicate cannot be extended: no quotes, backslashes or operators). The stream format was checked with `xcrun simctl spawn <udid> log help stream` on **Xcode 26.4 (17E192)**: `--style ndjson` exists; recorded transcripts: header line `Filtering the log data using …`, `logEvent` objects (`eventMessage`, `timestamp` with offset, `processID`, `threadID`, `messageType`, `subsystem`, `category`, `processImagePath`), shutdown → stream exits **137**, `spawn` on a shut-down device → exit **149** "device is not booted".
+- **Devices by UDID**, booted first; labels carry runtime and UDID start because names repeat across runtimes (this Mac: 23 simulators, 2 share a name — `iPad mini (A17 Pro)` on iOS 26.4 and 18.1). Only booted ones can be chosen; the others say how to boot them.
+- **App / process**: running apps from `launchctl list` (`UIKitApplication:<bundle>`) with their executable from `appinfo` (the name log predicates match), or any process by name, optional subsystem.
+- **Platform metadata stays in the adapter**: unified-log events become generic `logline` items (device ms, pid, tid, level letter D/I/N/E/F, tag `subsystem:category`, message); image paths (which contain the user's home) are reduced to the process name. `lossEvent` → gap "the simulator's log dropped N messages"; other event types (activity, signpost…) → said once and skipped; lines in an unknown format → counted and said.
+- Capture source `Simctl` on the stage 07 supervisor: pid change of the followed process → "X restarted: pid A → B"; shutdown → gap + **waiting** "… is shutdown. Boot it in Simulator.app or run `xcrun simctl boot <udid>`"; boot again → next generation, with a note that events of the down time are not available. `source_kind = "ios"`, side **mobile** in correlation (stage 09).
+
+**Comparing recorded runs** (`commands/recorded.rs`): a recorded live run (any platform) is read back from its recording; lines with `operation` + `step` become v1 events (correlation ids, payload, device time as `source_time`), other lines are counted and left out; a gap in the capture marks the next event (`quality.gap`), so the engine treats the interval as incomplete. `compare_recorded_runs` feeds the **same engine and the same Compare screen** as the sample. UI: Runs → **Recorded live runs** → pick baseline / candidate → **Compare these runs**; the Compare toolbar switches between recorded runs; *Back to the sample comparison*. With one mobile source per side, `android:<serial>` and `ios:<udid>` pair by kind.
+
+UI: Live → **iOS Simulator** (Xcode status or how to fix it, simulators with state and fix, process picker, subsystem, "iOS Simulator only … physical iPhones are not supported"). Level `N` shows as "Default". Docs: **`docs/onboarding.md`** (what each source needs; iOS scope) and **`docs/release-notes.md`** (draft; "iOS: Simulator only") — new this stage.
+
+**Flaky golden fixed:** `capture_poll.v1.json` held `retained_bytes`, which depends on how many digits the real pid has (782 vs 781 between runs); the test now normalizes it like the pid.
+
+**UI race found and fixed (regression test):** starting a capture while another one was shown could switch the view back to the old capture — a poll of the old capture answering after `setInfo(new)` but before React re-rendered. It was the unexplained smoke failure of stage 09 (it reappeared twice here with the new per-check diagnostics). The Live view now remembers synchronously which capture is shown and ignores answers about any other. The test reproduces the ordering (fails without the fix, passes with it).
+
+Verified on this Mac:
+- Unit: transcripts (device list with repeated names and an unavailable runtime, launchctl, appinfo, ndjson incl. `activityCreateEvent`, `lossEvent`, a log event without message, broken JSON, header line; timestamps with offsets checked against Python), input checks (predicate injection, `booted` refused as UDID), allowlist (`boot`, `shutdown`, `erase`, `install`, `launch`, `spawn … rm` refused), `--style ndjson` argv; recorded → events (envelope vs payload, gap on the next event only, RFC 3339 times).
+- `tests/ios_flow.rs` with **`tests/fake-simctl/simctl`**: list + labels, not-booted / unknown / bad input refused, running apps with executables, Ledger followed (pid, level N, tag, request id, secrets redacted), unknown types / loss / junk line said, restart 7100 → 7200, **two simulators at once without mixing**, shutdown → exit 137 → gap + waiting while the other simulator keeps running, boot → generation 2 with no repeated lines, every stream process gone after stop.
+- `tests/cross_platform_compare.rs`: recorded iOS (fake simctl, with a shutdown in the middle) and Android (fake adb) runs → one comparison: one `mobile` source pair matched by kind, each run with its own device's events only, the gap on the event after the shutdown.
+- **Real simulator gate** (`tests/ios_device.rs`, Xcode 26.4, iPhone 17 Pro on iOS 26.4, plus Android emulator `Pixel` API 34): a tiny os_log process built with the iphonesimulator SDK (`tests/sim-emitter/emitter.c`) spawned in the simulator → 20 event lines (level N, tag `dev.branchdesk.emitter:events`, token redacted, device time → read 0–2 ms); second spawn → "bd-emitter restarted: pid 63405 → 63411"; **`simctl shutdown` mid-capture → waiting after 3.3 s with the gap**; `simctl boot` → generation 2 after 13.1 s, new lines arrive; recorded iOS run 38 lines → 35 events (gap on 1); Android run from the emulator (20 events via `log -t`); **both opened in one comparison**: `android:emulator-5554 ↔ ios:<udid>` paired by kind, 35 rows, first difference `payload.token` absent → `[REDACTED]` (the two emitters differ there); no `log stream` left. The simulator and emulator were shut down afterwards.
+- UI tests (5): simulators with repeated names apart, shut-down one refused with the fix, process picker, capture label; missing Xcode explained while synthetic capture still works; recorded iOS + Android runs opened in Compare and back; the view-switch race.
+- **Native smoke**: fake simctl with two simulators named alike and one shut down: listed and refused as expected, Ledger capture recorded, restart marker, shutdown → "Waiting … is shutdown. Boot it …", boot → generation 2; recorded Android run; Runs → Compare these runs → Android ↔ iOS in the Compare screen (26 rows, both source ids shown), layout checks pass; back to the sample. After every launch no simctl stream left. Screenshots `docs/screenshots/10/` (`ios-shutdown.png`, `compare-ios-android.png` + set), reviewed. Smoke: 4 runs, 4 PASS after the race fix.
+
+Week-4 gate ("one request across mobile/backend; two devices do not mix sources"):
+- Across mobile/backend: stage 09 (fake phone + fake backend natively; Rust test with a fake server). Not yet with a real app and a real backend (stage 12).
+- Two devices do not mix: two Android emulators (stage 08, real), two iOS simulators (fake simctl, Rust test), iOS + Android in one investigation (real simulator + real emulator, recorded and compared). **Two real simulators at once were not run** (one booted in the gate).
+
+Pending / not verified:
+- Physical iOS devices: out of scope (onboarding and release notes say so).
+- Xcode missing / CLT only was tested by unit test and UI (fake status), not by uninstalling Xcode. Only Xcode 26.4 was used; other Xcode versions' ndjson fields are assumed compatible.
+- Real app logs with `%{private}` values show `<private>`, as Apple redacts them; not exercised (the emitter logs `%{public}`).
+- Pins / notes on rows of a recorded comparison are not wired (the pin anchor is sample-based); the recorded pair is not restored with the session after a restart.
+- Comparisons of recorded runs read the whole recording into memory (512 MiB limit per recording); large recordings were not measured.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -307,6 +347,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 10
+## Next: stage 11
 
-Start from `docs/branchdesk-playbook.md` prompt 10 (iOS Simulator). Hooks ready: a new `SourceSpec` kind with `side()` = mobile in `commands/backend.rs` makes it take part in correlation; `LineFormat::Marked` + markers for lifecycle/gap lines; `remember_secrets` / configured fields apply to any capture. Open: real backend + app (stage 12), pickers natively, Keychain prompts after rebuilds (stage 16), physical Android (08), crash orphans / real sleep-wake (07). Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 11 (parameterized SQL). Hooks: settings table (v4), Keychain secrets (`storage/secrets.rs`), redaction of configured fields, evidence pins. Open: real app + backend (stage 12), pins on recorded comparisons, physical Android (08), crash orphans / real sleep-wake (07), Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.

@@ -17,6 +17,8 @@ import type { AndroidChoice } from "./AndroidPicker";
 import { BackendPicker } from "./BackendPicker";
 import type { BackendChoice } from "./BackendPicker";
 import { CorrelationPanel } from "./CorrelationPanel";
+import { IosPicker } from "./IosPicker";
+import type { IosChoice } from "./IosPicker";
 import { liveMetrics, recordFrame } from "./metrics";
 import "./live.css";
 
@@ -46,6 +48,7 @@ const SOURCES: {
   source: CaptureSource | null;
 }[] = [
   { value: ANDROID, label: "Android device (adb)", source: null },
+  { value: "ios", label: "iOS Simulator", source: null },
   { value: "backend", label: "Backend log or service", source: null },
   {
     value: "steady",
@@ -127,6 +130,7 @@ const LEVEL: Record<string, string> = {
   V: "Verbose",
   D: "Debug",
   I: "Info",
+  N: "Default",
   W: "Warning",
   E: "Error",
   F: "Fatal",
@@ -149,6 +153,8 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
   const [sourceKey, setSourceKey] = useState("steady");
   const [android, setAndroid] = useState<AndroidChoice | null>(null);
   const [backend, setBackend] = useState<BackendChoice | null>(null);
+  const [ios, setIos] = useState<IosChoice | null>(null);
+  const onIos = useCallback((c: IosChoice | null) => setIos(c), []);
   const onBackend = useCallback((c: BackendChoice | null) => setBackend(c), []);
   /** Showing the source picker to start another capture. */
   const [composing, setComposing] = useState(false);
@@ -176,6 +182,9 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
   const [error, setError] = useState<string | null>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 400 });
   const after = useRef(0);
+  /** The capture shown, set at once when switching: a poll of the previous
+   * capture that answers late must not switch the view back. */
+  const viewed = useRef<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const fresh = useRef<number[]>([]);
   const followRef = useRef(follow);
@@ -190,8 +199,9 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
       (all) => {
         if (live) setCaptures(all);
         const running = [...all].reverse().find((c) => !isFinal(c.state));
-        if (live && running) {
+        if (live && running && viewed.current === null) {
           after.current = Math.max(0, running.last_seq - VIEW_MAX);
+          viewed.current = running.id;
           setInfo(running);
         }
       },
@@ -220,6 +230,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
     setUnseen(0);
     setFollow(true);
     followRef.current = true;
+    viewed.current = cap.id;
     setInfo(cap);
   }
 
@@ -234,7 +245,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
       let full: boolean;
       try {
         const p = await capturePoll(captureId, after.current, POLL_MAX);
-        if (!live) return;
+        if (!live || viewed.current !== captureId) return;
         full = p.items.length >= POLL_MAX;
         const last = p.items.at(-1);
         if (last) after.current = last.seq;
@@ -321,7 +332,9 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
               package: android.package,
               tag: android.tag,
             }
-          : sourceKey === "backend"
+          : sourceKey === "ios"
+            ? ios && { kind: "ios", udid: ios.udid, process: ios.process, subsystem: ios.subsystem }
+            : sourceKey === "backend"
             ? backend && { kind: "backend", source_id: backend.sourceId, from_start: backend.fromStart }
             : SOURCES.find((s) => s.value === sourceKey)?.source;
       if (!src) return;
@@ -335,6 +348,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
       setFollow(true);
       followRef.current = true;
       setCorr(null);
+      viewed.current = i.id;
       setInfo(i);
       setComposing(false);
       captureList(invId).then(setCaptures, () => undefined);
@@ -361,7 +375,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
     setError(null);
     try {
       const r = await captureStop(info.id);
-      setInfo(r.capture);
+      if (viewed.current === r.capture.id) setInfo(r.capture);
       captureList(invId).then(setCaptures, () => undefined);
       onRunsChanged();
     } catch (e) {
@@ -411,7 +425,8 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
   const picked = range ? shown.filter((i): i is LiveItem => i.kind !== "skipped" && inRange(i.seq)) : [];
   const sel = picked.length === 1 ? picked[0] : undefined;
   const c = info?.counters;
-  const canStart = sourceKey === ANDROID ? android !== null : sourceKey === "backend" ? backend !== null : true;
+  const canStart =
+    sourceKey === ANDROID ? android !== null : sourceKey === "ios" ? ios !== null : sourceKey === "backend" ? backend !== null : true;
   const showNew = composing || !running;
   const others = captures.filter((x) => x.id !== info?.id && !isFinal(x.state));
 
@@ -456,6 +471,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
         )}
       </header>
       {showNew && sourceKey === ANDROID && <AndroidPicker disabled={busy} onChange={onAndroid} />}
+      {showNew && sourceKey === "ios" && <IosPicker disabled={busy} onChange={onIos} />}
       {showNew && sourceKey === "backend" && <BackendPicker workspaceId={workspaceId} disabled={busy} onChange={onBackend} />}
 
       <section className="live-body" aria-label="Live capture">

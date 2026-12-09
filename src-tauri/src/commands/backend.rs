@@ -305,7 +305,7 @@ pub fn smoke_backend_url() -> Option<String> {
 /// Which side of the request a source is on.
 pub fn side(source_kind: &str) -> &'static str {
     match source_kind {
-        "android" => "mobile",
+        "android" | "ios" => "mobile",
         "file" | "service" => "backend",
         _ => "other",
     }

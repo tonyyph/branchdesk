@@ -7,6 +7,7 @@ import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
 import type {
+  IosStatus,
   BackendSource,
   HttpEnvDto,
   HttpExchange,
@@ -85,6 +86,24 @@ export class FakeStore {
   exchanges: HttpExchange[] = [];
   /** Status the fake server answers with. */
   httpStatus = 200;
+  ios: IosStatus = {
+    dto_version: 1,
+    xcode: { developer_dir: "/Applications/Xcode.app/Contents/Developer", found_by: "xcode-select" },
+    problem: null,
+    devices: [
+      { udid: "C91BAD30-0000-4000-8000-000000000003", name: "iPad mini (A17 Pro)", runtime: "iOS 26.4", state: "Booted", available: true, problem: null },
+      { udid: "EB89737D-0000-4000-8000-000000000004", name: "iPhone 17 Pro", runtime: "iOS 26.4", state: "Booted", available: true, problem: null },
+      {
+        udid: "B4E149F7-0000-4000-8000-000000000001",
+        name: "iPad mini (A17 Pro)",
+        runtime: "iOS 18.1",
+        state: "Shutdown",
+        available: true,
+        problem: "shutdown: boot it in Simulator.app (File → Open Simulator) or run `xcrun simctl boot B4E149F7-0000-4000-8000-000000000001`.",
+      },
+    ],
+    hint: null,
+  };
   /** Lines each poll adds to a running fake capture. */
   linesPerPoll = 40;
   /** Recording status a fake capture reports while running. */
@@ -332,8 +351,15 @@ export class FakeStore {
           if (!device) throw { code: "device_not_found", message: `${source.serial} is not connected. Refresh the device list.` };
           if (device.problem) throw { code: "device_not_ready", message: `${device.avd ?? "Android device"} (${device.serial}) is ${device.problem}` };
         }
+        const sim =
+          source.kind === "ios" ? this.ios.devices.find((d) => d.udid === (source as { udid?: string }).udid) : undefined;
+        if (source.kind === "ios" && sim?.state !== "Booted") {
+          throw { code: "device_not_ready", message: `${sim?.name ?? "that simulator"} is not booted` };
+        }
         const backendSrc = source.kind === "backend" ? this.backendSources.find((b) => b.id === (source as { source_id?: string }).source_id) : undefined;
-        const label = backendSrc
+        const label = sim
+          ? `${sim.name} · ${sim.runtime} (${sim.udid.slice(0, 8)}) · ${(source as { process?: string | null }).process ?? "all processes"}`
+          : backendSrc
           ? backendSrc.name
           : device
           ? `${device.avd ?? "Android device"} (${device.serial}) · ${source.package ?? "all processes"}`
@@ -346,7 +372,7 @@ export class FakeStore {
           label: `Live: ${label}`,
           role: null,
           persistence: "temporary",
-          origin: { kind: "capture" } as StoredRun["origin"],
+          origin: { kind: "capture", source_kind: sim ? "ios" : device ? "android" : backendSrc ? "file" : "synthetic" } as StoredRun["origin"],
           event_count: 0,
           created_at: t,
           sources: [{ source_id: "synthetic", kind: "tool", event_count: 0 }],
@@ -358,7 +384,7 @@ export class FakeStore {
           run_id: runId,
           label,
           state: { status: "running" },
-          source_kind: backendSrc ? "file" : device ? "android" : "synthetic",
+          source_kind: sim ? "ios" : backendSrc ? "file" : device ? "android" : "synthetic",
           started_at_ms: Date.now(),
           counters: { ...CAPTURE.info.counters, received: 0, accepted: 0, gaps: 0, partial: 0, bytes_in: 0 },
           retained: 0,
@@ -371,7 +397,7 @@ export class FakeStore {
           info,
           items: [],
           perPoll: this.linesPerPoll,
-          android: device ? { serial: device.serial, pid: 5100 } : undefined,
+          android: device ? { serial: device.serial, pid: 5100 } : sim ? { serial: sim.udid, pid: 7100 } : undefined,
         });
         return v({ dto_version: 1, ...info });
       }
@@ -563,6 +589,26 @@ export class FakeStore {
         this.evidence.push(ev);
         const note = typeof a.noteBody === "string" ? this.newNote(ev.investigation_id, ev.id, a.noteBody, t) : null;
         return v({ dto_version: 1, evidence: ev, note });
+      }
+      case "ios_status":
+        return v(structuredClone(this.ios));
+      case "ios_apps":
+        return v({
+          dto_version: 1,
+          udid: a.udid,
+          apps: [
+            { bundle_id: "com.example.ledger", pid: 7100, executable: "Ledger", display_name: "Ledger" },
+            { bundle_id: "com.apple.Preferences", pid: 900, executable: "Preferences", display_name: "Settings" },
+          ],
+        });
+      case "compare_recorded_runs": {
+        const label = (id: unknown) => this.runs.find((r) => r.id === id)?.label ?? String(id);
+        return v({
+          ...structuredClone(COMPARE),
+          sample_id: "recorded",
+          baseline: { ...COMPARE.baseline, run_id: String(a.baselineRunId), label: label(a.baselineRunId) },
+          candidate: { ...COMPARE.candidate, run_id: String(a.candidateRunId), label: label(a.candidateRunId) },
+        });
       }
       case "android_status":
         return v(structuredClone(this.android));

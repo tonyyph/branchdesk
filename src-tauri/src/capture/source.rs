@@ -19,6 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt};
 use tokio::process::{Child, ChildStdout, Command};
 
 use crate::sources::adb::{self, Adb, DeviceState, ProcEvent};
+use crate::sources::simctl::{self, Simctl, StreamEvent};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -50,6 +51,19 @@ pub enum SourceSpec {
     Tail(TailSpec),
     /// A program the user chose; runs only while the capture runs, never restarted.
     Service(ServiceSpec),
+    /// Unified logs of one booted iOS Simulator.
+    Simctl(SimSpec),
+}
+
+#[derive(Debug, Clone)]
+pub struct SimSpec {
+    pub runner: Simctl,
+    pub udid: String,
+    /// e.g. "iPhone 17 Pro · iOS 26.4 (EB89737D)"
+    pub device_name: String,
+    /// Process (executable) name to follow; None: every process.
+    pub process: Option<String>,
+    pub subsystem: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -118,6 +132,15 @@ impl SourceSpec {
             Self::Process { label, .. } => label.clone(),
             Self::Tail(t) => t.name.clone(),
             Self::Service(v) => v.name.clone(),
+            Self::Simctl(v) => {
+                let what = match (&v.process, &v.subsystem) {
+                    (Some(p), Some(sub)) => format!("{p}, {sub}"),
+                    (Some(p), None) => p.clone(),
+                    (None, Some(sub)) => sub.clone(),
+                    (None, None) => "all processes".into(),
+                };
+                format!("{} · {what}", v.device_name)
+            }
             Self::Adb(a) => {
                 let what = match (&a.package, &a.tag) {
                     (Some(p), Some(t)) => format!("{p}, tag {t}"),
@@ -133,7 +156,7 @@ impl SourceSpec {
     pub fn format(&self) -> LineFormat {
         match self {
             Self::Adb(_) => LineFormat::Logcat,
-            Self::Tail(_) | Self::Service(_) => LineFormat::Marked,
+            Self::Tail(_) | Self::Service(_) | Self::Simctl(_) => LineFormat::Marked,
             _ => LineFormat::Plain,
         }
     }
@@ -147,6 +170,7 @@ impl SourceSpec {
             Self::Adb(_) => "android",
             Self::Tail(_) => "file",
             Self::Service(_) => "service",
+            Self::Simctl(_) => "ios",
         }
     }
 
@@ -174,6 +198,17 @@ impl SourceSpec {
                     Err(e) => Err(e.to_string()),
                 }
             }
+            Self::Simctl(v) => match v.runner.state(&v.udid).await {
+                Ok(Some(d)) if d.state == "Booted" => Ok(()),
+                Ok(Some(d)) => Err(format!(
+                    "{} is {}. Boot it in Simulator.app or run `xcrun simctl boot {}`",
+                    v.device_name,
+                    d.state.to_lowercase(),
+                    v.udid
+                )),
+                Ok(None) => Err(format!("{} no longer exists in this Xcode", v.device_name)),
+                Err(e) => Err(e.to_string()),
+            },
             _ => Ok(()),
         }
     }
@@ -289,6 +324,23 @@ fn spawn_child_in(
 pub async fn spawn(spec: &SourceSpec, generation: u32) -> Result<Spawned, String> {
     match spec {
         SourceSpec::Adb(a) => spawn_adb(a, generation).await,
+        SourceSpec::Simctl(v) => {
+            let pred = simctl::predicate(v.process.as_deref(), v.subsystem.as_deref())
+                .map_err(|e| e.to_string())?;
+            let argv = v
+                .runner
+                .stream_argv(&v.udid, pred.as_deref())
+                .map_err(|e| e.to_string())?;
+            let (child, stdout, stderr) = spawn_child(&argv)?;
+            let (reader, writer) = tokio::io::duplex(256 * 1024);
+            let generator = tokio::spawn(oslog_filter(v.clone(), stdout, writer, generation));
+            Ok(Spawned {
+                stdout: Box::new(reader),
+                stderr: Some(stderr),
+                child: Some(child),
+                generator: Some(generator),
+            })
+        }
         SourceSpec::Tail(t) => {
             let (reader, writer) = tokio::io::duplex(256 * 1024);
             let generator = tokio::spawn(tail(t.clone(), writer));
@@ -936,4 +988,95 @@ async fn emit_complete<W: AsyncWriteExt + Unpin>(
         *pending = rest;
     }
     Ok(())
+}
+
+// ---- iOS unified log -------------------------------------------------------------------
+
+/// ndjson events → generic `logline` markers; restarts, losses and event
+/// types that are not log messages said in words.
+async fn oslog_filter<W: AsyncWriteExt + Unpin>(
+    spec: SimSpec,
+    stdout: ChildStdout,
+    mut w: W,
+    generation: u32,
+) {
+    let _ = oslog_loop(&spec, stdout, &mut w, generation).await;
+}
+
+async fn oslog_loop<W: AsyncWriteExt + Unpin>(
+    spec: &SimSpec,
+    stdout: ChildStdout,
+    w: &mut W,
+    generation: u32,
+) -> std::io::Result<()> {
+    if generation > 1 {
+        marker_line(w, "lifecycle", "Events logged while the simulator was not streaming are not available (unified log streams only new events)").await?;
+    }
+    let mut r = tokio::io::BufReader::new(stdout);
+    let mut buf = Vec::new();
+    let mut last_pid: Option<i32> = None;
+    let mut seen_other: HashSet<String> = HashSet::new();
+    let mut unknown = 0u64;
+    loop {
+        buf.clear();
+        if r.read_until(b'\n', &mut buf).await? == 0 {
+            if unknown > 0 {
+                marker_line(
+                    w,
+                    "lifecycle",
+                    &format!("{unknown} line(s) in an unknown format were skipped"),
+                )
+                .await?;
+            }
+            return Ok(());
+        }
+        let line = String::from_utf8_lossy(&buf);
+        match simctl::parse_stream_line(&line) {
+            StreamEvent::Log(l) => {
+                if spec.process.is_some() && last_pid != Some(l.pid) {
+                    let text = match last_pid {
+                        Some(old) => format!("{} restarted: pid {old} → {}", l.process, l.pid),
+                        None => format!("Following {} (pid {})", l.process, l.pid),
+                    };
+                    marker_line(w, "lifecycle", &text).await?;
+                    last_pid = Some(l.pid);
+                }
+                let meta = serde_json::json!({
+                    "ms": l.ms, "pid": l.pid, "tid": l.tid, "level": l.level.to_string(), "tag": l.tag, "msg": l.message,
+                });
+                marker_line(w, "logline", &meta.to_string()).await?;
+            }
+            StreamEvent::Loss { count } => {
+                let n = count.map(|c| format!("{c} ")).unwrap_or_default();
+                marker_line(
+                    w,
+                    "gap",
+                    &format!("The simulator's log dropped {n}messages"),
+                )
+                .await?;
+            }
+            StreamEvent::Other { event_type } => {
+                if seen_other.insert(event_type.clone()) && seen_other.len() <= 20 {
+                    marker_line(
+                        w,
+                        "lifecycle",
+                        &format!("Skipping {event_type} events (not log messages)"),
+                    )
+                    .await?;
+                }
+            }
+            StreamEvent::Notice(_) => {}
+            StreamEvent::Unknown => {
+                unknown += 1;
+                if unknown == 1 {
+                    marker_line(
+                        w,
+                        "lifecycle",
+                        "A line in an unknown format was skipped (counted)",
+                    )
+                    .await?;
+                }
+            }
+        }
+    }
 }

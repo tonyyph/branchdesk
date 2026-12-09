@@ -548,7 +548,7 @@ export interface CaptureInfo {
   owner: string;
   run_id: string | null;
   label: string;
-  source_kind: "android" | "file" | "service" | "synthetic" | "process";
+  source_kind: "android" | "ios" | "file" | "service" | "synthetic" | "process";
   state: CaptureStatus;
   generation: number;
   started_at_ms: number;
@@ -574,6 +574,7 @@ export type CaptureSource =
   | { kind: "synthetic"; profile: "steady" | "faults"; rate_per_sec: number }
   | { kind: "android"; serial: string; package: string | null; tag: string | null }
   | { kind: "backend"; source_id: string; from_start: boolean }
+  | { kind: "ios"; udid: string; process: string | null; subsystem: string | null }
   | { kind: "smoke_process" };
 
 export function isFinal(s: CaptureStatus): boolean {
@@ -687,6 +688,50 @@ export async function androidApps(serial: string): Promise<AndroidApp[]> {
   return assertVersion(await invoke<{ dto_version: number; apps: AndroidApp[] }>("android_apps", { serial })).apps;
 }
 
+// ---- iOS Simulator (DTO v1, commands/ios.rs) ------------------------------------
+
+export interface SimDevice {
+  udid: string;
+  name: string;
+  /** e.g. "iOS 26.4" */
+  runtime: string;
+  /** "Booted", "Shutdown", … */
+  state: string;
+  available: boolean;
+  problem: string | null;
+}
+
+export interface SimApp {
+  bundle_id: string;
+  pid: number | null;
+  /** The process name log filters match. */
+  executable: string | null;
+  display_name: string | null;
+}
+
+export interface IosStatus {
+  dto_version: number;
+  xcode: { developer_dir: string; found_by: string } | null;
+  /** Xcode missing or not selected, with how to fix it. */
+  problem: { code: string; message: string } | null;
+  devices: SimDevice[];
+  /** When no simulator is booted. */
+  hint: string | null;
+}
+
+export async function iosStatus(): Promise<IosStatus> {
+  return assertVersion(await invoke<IosStatus>("ios_status"));
+}
+
+export async function iosApps(udid: string): Promise<SimApp[]> {
+  return assertVersion(await invoke<{ dto_version: number; apps: SimApp[] }>("ios_apps", { udid })).apps;
+}
+
+/** Names repeat across runtimes; runtime and UDID start tell them apart. */
+export function simDeviceName(d: SimDevice): string {
+  return `${d.name} · ${d.runtime} (${d.udid.slice(0, 8)})`;
+}
+
 export function deviceName(d: AndroidDevice): string {
   return `${d.avd ?? d.model ?? "Android device"} (${d.serial})`;
 }
@@ -726,6 +771,11 @@ export function backendUpdateSource(sourceId: string, name: string, args: string
 export function backendDeleteSource(sourceId: string): Promise<void> {
   return invoke("backend_delete_source", { sourceId });
 }
+/** Two recorded live runs (any platform) through the same engine as the sample. */
+export async function compareRecordedRuns(baselineRunId: string, candidateRunId: string): Promise<CompareResult> {
+  return assertVersion(await invoke<CompareResult>("compare_recorded_runs", { baselineRunId, candidateRunId }));
+}
+
 export function smokeBackendUrl(): Promise<string | null> {
   return invoke<string | null>("smoke_backend_url");
 }
@@ -922,6 +972,10 @@ export function smokeRepo(): Promise<string | null> {
 
 export function smokeLog(line: string): Promise<void> {
   return invoke("smoke_log", { line });
+}
+
+export function smokeFakeSimctl(action: "shutdown" | "boot" | "restart", udid: string): Promise<void> {
+  return invoke("smoke_fake_simctl", { action, udid });
 }
 
 export function smokeFakeAdb(action: "restart" | "unplug" | "replug", serial: string): Promise<void> {

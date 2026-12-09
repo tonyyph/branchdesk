@@ -21,7 +21,7 @@
     "rate": 0.0,
     "recording": null,
     "retained": 5,
-    "retained_bytes": 782,
+    "retained_bytes": 800,
     "run_id": "run_golden",
     "source_kind": "process",
     "started_at_ms": 1765184400000,

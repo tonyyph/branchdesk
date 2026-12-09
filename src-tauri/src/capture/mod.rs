@@ -263,6 +263,38 @@ pub fn to_item_as(mut raw: RawLine, generation: u32, at_ms: i64, format: LineFor
                 item.stream = Some("stderr".into());
                 return item;
             }
+            if let Some(meta) = rest.strip_prefix(b"logline ") {
+                // a log line from an adapter that parsed its platform's format
+                if let Ok(m) = serde_json::from_slice::<Value>(meta) {
+                    let msg = m
+                        .get("msg")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .as_bytes()
+                        .to_vec();
+                    let mut item = to_item_plain(
+                        RawLine {
+                            len: msg.len(),
+                            bytes: msg,
+                            ..raw
+                        },
+                        generation,
+                        at_ms,
+                    );
+                    item.log = Some(LogMeta {
+                        device_ms: m.get("ms").and_then(Value::as_i64).unwrap_or(at_ms),
+                        pid: m.get("pid").and_then(Value::as_i64).unwrap_or(0) as i32,
+                        tid: m.get("tid").and_then(Value::as_i64).unwrap_or(0) as i32,
+                        level: m
+                            .get("level")
+                            .and_then(Value::as_str)
+                            .unwrap_or("I")
+                            .to_owned(),
+                        tag: redact_line(m.get("tag").and_then(Value::as_str).unwrap_or("")).0,
+                    });
+                    return item;
+                }
+            }
             let text = String::from_utf8_lossy(rest).into_owned();
             let (kind, text) = text.split_once(' ').unwrap_or((text.as_str(), ""));
             let kind = if kind == "gap" {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { compareSampleRuns, isCommandError } from "../../ipc/contract";
-import type { CompareResult, CompareRow, RowAnchor, RunMeta } from "../../ipc/contract";
+import type { CompareResult, CompareRow, RowAnchor } from "../../ipc/contract";
 import { anchorOf, findAnchoredRow } from "./anchor";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
@@ -15,7 +15,9 @@ type State =
   | { status: "error"; message: string };
 
 interface Props {
-  runs: RunMeta[];
+  runs: { run_id: string; label: string }[];
+  /** How to compare two runs (default: runs of the open sample). */
+  load?(baseline: string, candidate: string): Promise<CompareResult>;
   baseline: string;
   candidate: string;
   onPairChange(baseline: string, candidate: string): void;
@@ -91,6 +93,7 @@ function Finding({ result, onJump }: { result: CompareResult; onJump(): void }) 
 
 export function CompareView({
   runs,
+  load = compareSampleRuns,
   baseline,
   candidate,
   onPairChange,
@@ -116,7 +119,7 @@ export function CompareView({
 
   useEffect(() => {
     let live = true;
-    compareSampleRuns(baseline, candidate).then(
+    load(baseline, candidate).then(
       (result) => live && setLoaded({ key: loadKey, state: { status: "ready", result } }),
       (e: unknown) => {
         if (!live) return;
@@ -127,7 +130,7 @@ export function CompareView({
     return () => {
       live = false;
     };
-  }, [baseline, candidate, loadKey]);
+  }, [baseline, candidate, loadKey, load]);
 
   const state: State = loaded?.key === loadKey ? loaded.state : { status: "loading" };
   const result = state.status === "ready" ? state.result : null;
