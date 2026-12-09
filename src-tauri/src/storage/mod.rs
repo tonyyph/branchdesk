@@ -916,6 +916,38 @@ impl Store {
 
     // ---- session -----------------------------------------------------------
 
+    pub fn setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT value FROM app_setting WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Sets (or with `None` removes) a setting.
+    pub fn set_setting(&mut self, key: &str, value: Option<&str>) -> Result<(), StoreError> {
+        match value {
+            Some(v) => {
+                if v.len() > 4096 {
+                    return Err(StoreError::Invalid("setting value is too long".into()));
+                }
+                self.conn.execute(
+                    "INSERT INTO app_setting (key, value, updated_at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                    params![key, v, self.now()],
+                )?;
+            }
+            None => {
+                self.conn
+                    .execute("DELETE FROM app_setting WHERE key = ?1", params![key])?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn save_session(&mut self, workspace_id: &str, state: &Value) -> Result<(), StoreError> {
         let text = state.to_string();
         if text.len() > SESSION_MAX_BYTES {

@@ -25,6 +25,10 @@ impl Ring {
         }
     }
 
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &LiveItem> {
+        self.items.iter()
+    }
+
     pub fn push(&mut self, item: LiveItem) {
         self.bytes += item.cost();
         self.items.push_back(item);

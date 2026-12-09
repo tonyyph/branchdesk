@@ -480,7 +480,10 @@ fn upgrades_v2_to_v3_and_stores_git_snapshots_that_outlive_their_run() {
         .unwrap();
     }
     let mut s = Store::open_with(&dir.db(), det()).unwrap();
-    assert_eq!(migrations::user_version(s.conn()).unwrap(), 3);
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
     assert_eq!(s.session("ws_v2").unwrap(), Some(json!({"v": 1})));
 
     let ws = s.set_workspace_root("ws_v2", Some("/tmp/repo")).unwrap();
@@ -527,4 +530,35 @@ fn upgrades_v2_to_v3_and_stores_git_snapshots_that_outlive_their_run() {
     assert_eq!(kept.data["head"]["branch"], "main");
     assert!(s.latest_git_snapshots(&inv.id).unwrap().is_empty());
     assert_eq!(s.set_workspace_root("ws_v2", None).unwrap().root_path, None);
+}
+
+#[test]
+fn upgrades_v3_to_v4_and_keeps_settings() {
+    let dir = TempDir::new("v4");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 3).unwrap(), 3);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_v3', 'Local workspace', '/tmp/repo', 1, 1);
+             INSERT INTO git_snapshot VALUES ('gs_1', 'ws_v3', NULL, 1, '/tmp/repo', 'abc', '{}');",
+        )
+        .unwrap();
+        assert!(c.prepare("SELECT * FROM app_setting").is_err());
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(migrations::user_version(s.conn()).unwrap(), 4);
+    assert_eq!(
+        s.git_snapshot("gs_1").unwrap().head_oid.as_deref(),
+        Some("abc")
+    );
+    assert_eq!(s.setting("adb_path").unwrap(), None);
+    s.set_setting("adb_path", Some("/opt/sdk/platform-tools/adb"))
+        .unwrap();
+    s.set_setting("adb_path", Some("/x/adb")).unwrap();
+    drop(s);
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(s.setting("adb_path").unwrap().as_deref(), Some("/x/adb"));
+    s.set_setting("adb_path", None).unwrap();
+    assert_eq!(s.setting("adb_path").unwrap(), None);
+    assert!(s.set_setting("k", Some(&"x".repeat(5000))).is_err());
 }

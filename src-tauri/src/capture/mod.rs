@@ -37,7 +37,7 @@ use crate::domain::sanitize::{redact, redact_line};
 use framer::{Framer, RawLine};
 use recorder::{Opener, Recorder, Recording};
 use ring::Ring;
-use source::{SourceSpec, Spawned, Stream};
+use source::{LineFormat, SourceSpec, Spawned, Stream};
 
 // ---- limits ---------------------------------------------------------------------
 
@@ -54,6 +54,11 @@ pub struct Limits {
     pub restart_backoff: Duration,
     /// A generation that lived this long resets the restart count.
     pub healthy_after: Duration,
+    /// How long a reconnect waits for a source that is not there (an
+    /// unplugged device) before the capture stops.
+    pub source_wait: Duration,
+    /// How often to check whether it is back.
+    pub ready_poll: Duration,
     pub record_max_bytes: u64,
     pub max_captures: usize,
     pub stderr_lines: usize,
@@ -71,6 +76,8 @@ impl Default for Limits {
             max_restarts: 5,
             restart_backoff: Duration::from_millis(250),
             healthy_after: Duration::from_secs(10),
+            source_wait: Duration::from_secs(600),
+            ready_poll: Duration::from_secs(1),
             record_max_bytes: 512 * 1024 * 1024,
             max_captures: 8,
             stderr_lines: 20,
@@ -115,6 +122,20 @@ pub struct LiveItem {
     pub truncated: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub partial: bool,
+    /// Device log lines: what logcat said about the line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log: Option<LogMeta>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LogMeta {
+    /// Device clock, ms since epoch (not the Mac's).
+    pub device_ms: i64,
+    pub pid: i32,
+    pub tid: i32,
+    /// V, D, I, W, E, F or A.
+    pub level: String,
+    pub tag: String,
 }
 
 impl LiveItem {
@@ -124,6 +145,7 @@ impl LiveItem {
             + self.operation.as_ref().map_or(0, String::len)
             + self.step.as_ref().map_or(0, String::len)
             + self.request_id.as_ref().map_or(0, String::len)
+            + self.log.as_ref().map_or(0, |l| 32 + l.tag.len())
     }
 
     fn marker(kind: ItemKind, generation: u32, text: String) -> Self {
@@ -139,6 +161,7 @@ impl LiveItem {
             invalid_utf8: false,
             truncated: false,
             partial: false,
+            log: None,
         }
     }
 }
@@ -162,6 +185,44 @@ fn str_at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
 /// sensitive keys are redacted structurally and correlation ids are found;
 /// anything else goes through the text heuristic.
 pub fn to_item(raw: RawLine, generation: u32, at_ms: i64) -> LiveItem {
+    to_item_as(raw, generation, at_ms, LineFormat::Plain)
+}
+
+/// Like `to_item`; logcat lines keep their header as `log` and the message
+/// is read as the line (so JSON messages get redacted and correlated).
+pub fn to_item_as(mut raw: RawLine, generation: u32, at_ms: i64, format: LineFormat) -> LiveItem {
+    let mut log = None;
+    if format == LineFormat::Logcat {
+        if let Some(rest) = raw.bytes.strip_prefix(source::MARKER) {
+            let text = String::from_utf8_lossy(rest).into_owned();
+            let (kind, text) = text.split_once(' ').unwrap_or((text.as_str(), ""));
+            let kind = if kind == "gap" {
+                ItemKind::Gap
+            } else {
+                ItemKind::Lifecycle
+            };
+            let mut item = LiveItem::marker(kind, generation, redact_line(text).0);
+            item.at_ms = at_ms;
+            return item;
+        }
+        if let Some(l) = crate::sources::adb::parse_logcat(&raw.bytes) {
+            log = Some(LogMeta {
+                device_ms: l.ms,
+                pid: l.pid,
+                tid: l.tid,
+                level: l.level.to_string(),
+                tag: redact_line(l.tag).0,
+            });
+            let message = l.message.to_vec();
+            raw.bytes = message;
+        }
+    }
+    let mut item = to_item_plain(raw, generation, at_ms);
+    item.log = log;
+    item
+}
+
+fn to_item_plain(raw: RawLine, generation: u32, at_ms: i64) -> LiveItem {
     let (text, invalid_utf8) = match String::from_utf8(raw.bytes) {
         Ok(s) => (s, false),
         Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), true),
@@ -195,10 +256,19 @@ pub fn to_item(raw: RawLine, generation: u32, at_ms: i64) -> LiveItem {
 pub enum CaptureState {
     Starting,
     Running,
-    Reconnecting { attempt: u32 },
+    Reconnecting {
+        attempt: u32,
+        /// Why the source cannot restart yet (e.g. the device is unplugged).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        waiting: Option<String>,
+    },
     Stopping,
-    Stopped { reason: String },
-    Failed { message: String },
+    Stopped {
+        reason: String,
+    },
+    Failed {
+        message: String,
+    },
 }
 
 impl CaptureState {
@@ -255,6 +325,7 @@ pub struct Poll {
 }
 
 struct Shared {
+    format: LineFormat,
     state: CaptureState,
     generation: u32,
     ring: Ring,
@@ -269,6 +340,7 @@ struct Shared {
 impl Shared {
     fn new(limits: &Limits, recorder: Option<Recorder>) -> Self {
         Self {
+            format: LineFormat::Plain,
             state: CaptureState::Starting,
             generation: 0,
             ring: Ring::new(limits.ring_items, limits.ring_bytes),
@@ -289,7 +361,7 @@ impl Shared {
                 self.counters.stale += 1;
                 continue;
             }
-            self.push(to_item(line, g, at));
+            self.push(to_item_as(line, g, at, self.format));
         }
     }
 
@@ -487,7 +559,9 @@ impl Supervisor {
         let recorder = req
             .record
             .map(|t| Recorder::start(t.path, self.limits.record_max_bytes, t.opener));
-        let shared = Arc::new(Mutex::new(Shared::new(&self.limits, recorder)));
+        let mut sh = Shared::new(&self.limits, recorder);
+        sh.format = req.spec.format();
+        let shared = Arc::new(Mutex::new(sh));
         let (ctl_tx, ctl_rx) = mpsc::unbounded_channel();
         let (done_tx, done_rx) = watch::channel(false);
         let entry = Arc::new(Entry {
@@ -613,6 +687,49 @@ impl Supervisor {
             missed,
             info: e.info(),
         })
+    }
+
+    /// Lines still in the buffer whose request id is `request_id` (or whose
+    /// text contains it), oldest first, at most `max`.
+    pub fn find(
+        &self,
+        id: &str,
+        request_id: &str,
+        max: usize,
+    ) -> Result<(Vec<LiveItem>, CaptureInfo), CaptureError> {
+        let e = self.entry(id)?;
+        let items = {
+            let s = lock(&e.shared);
+            s.ring
+                .iter()
+                .filter(|i| i.kind == ItemKind::Line)
+                .filter(|i| {
+                    i.request_id.as_deref() == Some(request_id) || i.text.contains(request_id)
+                })
+                .take(max.clamp(1, 5000))
+                .cloned()
+                .collect()
+        };
+        Ok((items, e.info()))
+    }
+
+    /// Items `from..=to` still in the buffer.
+    pub fn range(
+        &self,
+        id: &str,
+        from: u64,
+        to: u64,
+    ) -> Result<(Vec<LiveItem>, CaptureInfo), CaptureError> {
+        let e = self.entry(id)?;
+        let items = {
+            let s = lock(&e.shared);
+            s.ring
+                .iter()
+                .filter(|i| i.seq >= from && i.seq <= to)
+                .cloned()
+                .collect()
+        };
+        Ok((items, e.info()))
     }
 
     pub fn info(&self, id: &str) -> Result<CaptureInfo, CaptureError> {
@@ -797,7 +914,47 @@ async fn run_capture(
             s.generation += 1;
             s.generation
         };
-        let spawned = match source::spawn(&spec, generation) {
+        // a source that is away (device unplugged): wait, without using up restarts
+        let mut waited = Duration::ZERO;
+        let mut said: Option<String> = None;
+        loop {
+            match spec.ready().await {
+                Ok(()) => break,
+                Err(why) => {
+                    if said.as_deref() != Some(why.as_str()) {
+                        note(ItemKind::Lifecycle, generation, format!("Waiting: {why}"));
+                        said = Some(why.clone());
+                    }
+                    if waited >= limits.source_wait {
+                        note(
+                            ItemKind::Gap,
+                            generation,
+                            format!("Gave up after {} s: {why}", waited.as_secs()),
+                        );
+                        break 'gens CaptureState::Stopped {
+                            reason: format!(
+                                "the source did not come back within {} s",
+                                limits.source_wait.as_secs()
+                            ),
+                        };
+                    }
+                    set_state(CaptureState::Reconnecting {
+                        attempt: restarts,
+                        waiting: Some(why),
+                    });
+                    if wait_or_stop(&mut ctl, limits.ready_poll).await {
+                        break 'gens CaptureState::Stopped {
+                            reason: "stopped".into(),
+                        };
+                    }
+                    waited += limits.ready_poll;
+                }
+            }
+        }
+        if said.is_some() {
+            note(ItemKind::Lifecycle, generation, "The source is back".into());
+        }
+        let spawned = match source::spawn(&spec, generation).await {
             Ok(s) => s,
             Err(e) => {
                 note(
@@ -809,7 +966,10 @@ async fn run_capture(
                 if restarts > limits.max_restarts {
                     break 'gens CaptureState::Failed { message: e };
                 }
-                set_state(CaptureState::Reconnecting { attempt: restarts });
+                set_state(CaptureState::Reconnecting {
+                    attempt: restarts,
+                    waiting: None,
+                });
                 if wait_or_stop(&mut ctl, limits.restart_backoff * restarts).await {
                     break 'gens CaptureState::Stopped {
                         reason: "stopped".into(),
@@ -933,7 +1093,10 @@ async fn run_capture(
                     generation,
                     format!("The source ended{how}. Reconnecting (attempt {restarts})."),
                 );
-                set_state(CaptureState::Reconnecting { attempt: restarts });
+                set_state(CaptureState::Reconnecting {
+                    attempt: restarts,
+                    waiting: None,
+                });
                 if wait_or_stop(&mut ctl, limits.restart_backoff * restarts).await {
                     break 'gens CaptureState::Stopped {
                         reason: "stopped".into(),

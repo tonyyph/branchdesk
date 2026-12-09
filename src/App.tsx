@@ -345,6 +345,8 @@ export default function App() {
       <LiveView
         key={inv.investigation.id}
         investigation={inv}
+        onPinned={onPinned}
+        onNoteSaved={onNoteSaved}
         onRunsChanged={() => {
           const id = inv.investigation.id;
           investigationOpen(id).then(

@@ -1,13 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  captureFind,
   captureList,
   capturePoll,
   captureStart,
   captureStop,
   isCommandError,
   isFinal,
+  pinCaptureLines,
 } from "../../ipc/contract";
-import type { CaptureInfo, CaptureSource, InvestigationDto, LiveItem } from "../../ipc/contract";
+import type { CaptureInfo, CaptureSource, InvestigationDto, LiveItem, Note, PinDto } from "../../ipc/contract";
+import { NoteEditor } from "../notes/NoteEditor";
+import { AndroidPicker } from "./AndroidPicker";
+import type { AndroidChoice } from "./AndroidPicker";
 import { liveMetrics, recordFrame } from "./metrics";
 import "./live.css";
 
@@ -15,6 +20,8 @@ interface Props {
   investigation: InvestigationDto;
   /** A capture started or stopped: the investigation's runs changed. */
   onRunsChanged(): void;
+  onPinned(p: PinDto): void;
+  onNoteSaved(n: Note): void;
 }
 
 /** Lines kept in the view; Rust keeps more (see the buffer counter). */
@@ -24,7 +31,16 @@ const POLL_MAX = 2000;
 const ROW_PX = 22;
 const OVERSCAN = 20;
 
-const SOURCES: { value: string; label: string; source: CaptureSource }[] = [
+const ANDROID = "android";
+/** Lines pinned at once at most (Rust checks too). */
+const PIN_MAX = 200;
+
+const SOURCES: {
+  value: string;
+  label: string;
+  source: CaptureSource | null;
+}[] = [
+  { value: ANDROID, label: "Android device (adb)", source: null },
   {
     value: "steady",
     label: "Synthetic, 500 lines/s",
@@ -63,7 +79,7 @@ function stateText(info: CaptureInfo): string {
     case "running":
       return "Capturing";
     case "reconnecting":
-      return `Source ended, reconnecting (attempt ${s.attempt})`;
+      return s.waiting ? `Waiting: ${s.waiting}` : `Source ended, reconnecting (attempt ${s.attempt})`;
     case "stopping":
       return "Stopping…";
     case "stopped":
@@ -101,11 +117,35 @@ function flags(i: LiveItem): string[] {
   return out;
 }
 
+const LEVEL: Record<string, string> = {
+  V: "Verbose",
+  D: "Debug",
+  I: "Info",
+  W: "Warning",
+  E: "Error",
+  F: "Fatal",
+  A: "Assert",
+};
+
 type ViewItem = LiveItem | { kind: "skipped"; seq: number; count: number };
 
-export function LiveView({ investigation, onRunsChanged }: Props) {
+export function LiveView({ investigation, onRunsChanged, onPinned, onNoteSaved }: Props) {
   const invId = investigation.investigation.id;
   const [sourceKey, setSourceKey] = useState("steady");
+  const [android, setAndroid] = useState<AndroidChoice | null>(null);
+  const onAndroid = useCallback((c: AndroidChoice | null) => setAndroid(c), []);
+  /** First and last selected seq (shift-click extends). */
+  const [range, setRange] = useState<{ from: number; to: number } | null>(null);
+  const [filter, setFilter] = useState<{
+    requestId: string;
+    items: LiveItem[];
+  } | null>(null);
+  const [findText, setFindText] = useState("");
+  const [pinned, setPinned] = useState<{
+    title: string;
+    note: Note | null;
+  } | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [record, setRecord] = useState(true);
   const [info, setInfo] = useState<CaptureInfo | null>(null);
   const [items, setItems] = useState<ViewItem[]>([]);
@@ -113,7 +153,6 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
   const [unseen, setUnseen] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 400 });
   const after = useRef(0);
   const list = useRef<HTMLDivElement>(null);
@@ -231,12 +270,22 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const src = SOURCES.find((s) => s.value === sourceKey)?.source;
+      const src: CaptureSource | null | undefined =
+        sourceKey === ANDROID
+          ? android && {
+              kind: "android",
+              serial: android.serial,
+              package: android.package,
+              tag: android.tag,
+            }
+          : SOURCES.find((s) => s.value === sourceKey)?.source;
       if (!src) return;
       const i = await captureStart(invId, src, record);
       after.current = 0;
       setItems([]);
-      setSelected(null);
+      setRange(null);
+      setFilter(null);
+      setPinned(null);
       setUnseen(0);
       setFollow(true);
       followRef.current = true;
@@ -264,41 +313,81 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
     }
   }
 
+  function select(seq: number, extend: boolean) {
+    setPinned(null);
+    setPinError(null);
+    setRange((r) => (extend && r ? { from: Math.min(r.from, seq), to: Math.max(r.from, seq) } : { from: seq, to: seq }));
+  }
+
+  async function find(requestId: string) {
+    if (!info) return;
+    setError(null);
+    try {
+      const f = await captureFind(info.id, requestId);
+      setFilter({ requestId: f.request_id, items: f.items });
+      setRange(null);
+      pauseView();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  async function pin(from: number, to: number) {
+    if (!info) return;
+    setPinError(null);
+    try {
+      const p = await pinCaptureLines(invId, info.id, from, to, "");
+      setPinned({ title: p.evidence.title, note: p.note });
+      onPinned(p);
+    } catch (e) {
+      setPinError(message(e));
+    }
+  }
+
   const running = info !== null && !ended;
+  const shown: ViewItem[] = filter ? filter.items : items;
   const first = Math.max(0, Math.floor(scroll.top / ROW_PX) - OVERSCAN);
-  const last = Math.min(items.length, Math.ceil((scroll.top + scroll.height) / ROW_PX) + OVERSCAN);
-  const visible = items.slice(first, last);
-  const sel = selected === null ? undefined : items.find((i) => i.seq === selected && i.kind !== "skipped");
+  const last = Math.min(shown.length, Math.ceil((scroll.top + scroll.height) / ROW_PX) + OVERSCAN);
+  const visible = shown.slice(first, last);
+  const inRange = (seq: number) => range !== null && seq >= range.from && seq <= range.to;
+  const picked = range ? shown.filter((i): i is LiveItem => i.kind !== "skipped" && inRange(i.seq)) : [];
+  const sel = picked.length === 1 ? picked[0] : undefined;
   const c = info?.counters;
+  const canStart = sourceKey !== ANDROID || android !== null;
 
   return (
     <div className="page live-page">
       <header className="toolbar">
         <h1 className="toolbar-title">Live capture</h1>
-        <label className="pick">
-          <span>Source</span>
-          <select value={sourceKey} disabled={running || busy} onChange={(e) => setSourceKey(e.target.value)}>
-            {SOURCES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={record} disabled={running || busy} onChange={(e) => setRecord(e.target.checked)} />
-          Record to disk
-        </label>
+        {!running && (
+          <>
+            <label className="pick">
+              <span>Source</span>
+              <select value={sourceKey} disabled={running || busy} onChange={(e) => setSourceKey(e.target.value)}>
+                {SOURCES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={record} disabled={running || busy} onChange={(e) => setRecord(e.target.checked)} />
+              Record to disk
+            </label>
+          </>
+        )}
         {running ? (
           <button type="button" className="btn-primary" disabled={busy} onClick={() => void stop()}>
             {busy ? "Stopping…" : "Stop capture"}
           </button>
         ) : (
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>
+          <button type="button" className="btn-primary" disabled={busy || !canStart} onClick={() => void start()}>
             Start capture
           </button>
         )}
       </header>
+      {sourceKey === ANDROID && !running && <AndroidPicker disabled={busy} onChange={onAndroid} />}
 
       <section className="live-body" aria-label="Live capture">
         {error && (
@@ -327,13 +416,15 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
                 <span className={c.gaps > 0 ? "warn" : undefined}>Gaps {nf.format(c.gaps)}</span>
                 {c.invalid_utf8 + c.truncated + c.partial > 0 && (
                   <span>
-                    Malformed {nf.format(c.invalid_utf8)} invalid UTF-8, {nf.format(c.truncated)} cut, {nf.format(c.partial)} without
-                    line end
+                    Malformed {nf.format(c.invalid_utf8)} invalid UTF-8, {nf.format(c.truncated)} cut, {nf.format(c.partial)}{" "}
+                    without line end
                   </span>
                 )}
               </p>
             )}
-            <p className={`small ${info.recording && ["disk_full", "failed"].includes(info.recording.status) ? "warn" : "muted"}`}>
+            <p
+              className={`small ${info.recording && ["disk_full", "failed"].includes(info.recording.status) ? "warn" : "muted"}`}
+            >
               {recordingText(info)}
             </p>
             {info.stderr_tail.length > 0 && (
@@ -347,9 +438,9 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
           <div className="empty">
             <h2>Watch a source as it runs</h2>
             <p className="muted">
-              Lines stream in as they arrive. Scroll up to read while capture continues; <strong>Stop capture</strong> ends
-              the source. With <strong>Record to disk</strong> the run is kept in this investigation. Device sources arrive
-              next; the synthetic sources exercise the same pipeline.
+              Lines stream in as they arrive. Scroll up to read while capture continues; <strong>Stop capture</strong> ends the
+              source. With <strong>Record to disk</strong> the run is kept in this investigation. Click a line to read it,
+              shift-click to select several, then pin them with a note.
             </p>
           </div>
         )}
@@ -371,10 +462,39 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
                 </button>
               </>
             )}
+            <form
+              className="live-find"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (findText.trim()) void find(findText.trim());
+              }}
+            >
+              <input
+                type="search"
+                value={findText}
+                placeholder="request id"
+                aria-label="Find request id"
+                spellCheck={false}
+                onChange={(e) => setFindText(e.target.value)}
+              />
+              <button type="submit" className="btn-secondary small">
+                Find request
+              </button>
+            </form>
             <span className="muted small">
-              Showing the last {nf.format(items.length)} lines{items.length >= VIEW_MAX ? " (view limit)" : ""}
+              Showing the last {nf.format(items.length)} lines
+              {items.length >= VIEW_MAX ? " (view limit)" : ""}
             </span>
           </div>
+        )}
+        {filter && (
+          <p className="live-filter small" role="status">
+            Request <span className="mono">{filter.requestId}</span>: {nf.format(filter.items.length)}{" "}
+            {filter.items.length === 1 ? "line" : "lines"} in the buffer.{" "}
+            <button type="button" className="btn-link small" onClick={() => setFilter(null)}>
+              Show all lines
+            </button>
+          </p>
         )}
 
         <div
@@ -384,10 +504,10 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
           aria-label="Captured lines"
           tabIndex={0}
           onScroll={onScroll}
-          data-lines={items.length}
+          data-lines={shown.length}
           hidden={!info}
         >
-          <div style={{ height: items.length * ROW_PX, position: "relative" }}>
+          <div style={{ height: shown.length * ROW_PX, position: "relative" }}>
             {visible.map((it, k) => {
               const top = (first + k) * ROW_PX;
               if (it.kind === "skipped") {
@@ -402,12 +522,19 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
               return (
                 <div
                   key={it.seq}
-                  className={`live-row live-${it.kind}${selected === it.seq ? " is-selected" : ""}`}
+                  className={`live-row live-${it.kind}${inRange(it.seq) ? " is-selected" : ""}`}
                   style={{ top }}
-                  onClick={() => setSelected(it.seq)}
+                  aria-selected={inRange(it.seq)}
+                  onClick={(e) => select(it.seq, e.shiftKey)}
                 >
                   <span className="live-seq mono">{it.seq}</span>
-                  <span className="live-time mono">{clock(it.at_ms)}</span>
+                  <span className="live-time mono">{clock(it.log?.device_ms ?? it.at_ms)}</span>
+                  {it.log && (
+                    <span className={`live-level live-level-${it.log.level}`} title={LEVEL[it.log.level] ?? it.log.level}>
+                      {it.log.level}
+                    </span>
+                  )}
+                  {it.log && <span className="live-tag mono">{it.log.tag}</span>}
                   {it.kind === "gap" && <span className="live-kind">⚠ Gap</span>}
                   {it.kind === "lifecycle" && <span className="live-kind">Source</span>}
                   {it.operation && (
@@ -423,14 +550,53 @@ export function LiveView({ investigation, onRunsChanged }: Props) {
           </div>
         </div>
 
-        {sel && sel.kind !== "skipped" && (
+        {range && picked.length > 0 && (
           <section className="live-detail" aria-label="Selected line">
-            <p className="small muted">
-              Line {sel.seq}, generation {sel.generation}, read {clock(sel.at_ms)}
-              {sel.request_id && `, request ${sel.request_id}`}
-              {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}
-            </p>
-            <pre className="mono">{sel.text}</pre>
+            {sel ? (
+              <>
+                <p className="small muted">
+                  Line {sel.seq}, generation {sel.generation}
+                  {sel.log
+                    ? `, device time ${clock(sel.log.device_ms)}, ${LEVEL[sel.log.level] ?? sel.log.level}, tag ${sel.log.tag}, pid ${sel.log.pid}`
+                    : `, read ${clock(sel.at_ms)}`}
+                  {sel.request_id && `, request ${sel.request_id}`}
+                  {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}
+                </p>
+                <pre className="mono">{sel.text}</pre>
+              </>
+            ) : (
+              <p className="small">
+                {nf.format(picked.length)} lines selected ({picked[0]?.seq}–{picked.at(-1)?.seq}).
+              </p>
+            )}
+            <div className="live-detail-actions">
+              {pinned ? (
+                <span className="small" role="status">
+                  Pinned: {pinned.title}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-secondary small"
+                  disabled={picked.length > PIN_MAX}
+                  onClick={() => void pin(range.from, range.to)}
+                >
+                  {picked.length === 1 ? "Pin line" : `Pin ${nf.format(picked.length)} lines`}
+                </button>
+              )}
+              {picked.length > PIN_MAX && <span className="warn small">Select at most {PIN_MAX} lines to pin.</span>}
+              {sel?.request_id && filter?.requestId !== sel.request_id && (
+                <button type="button" className="btn-secondary small" onClick={() => void find(sel.request_id ?? "")}>
+                  Show request {sel.request_id}
+                </button>
+              )}
+            </div>
+            {pinError && (
+              <p className="note-msg note-msg-error" role="alert">
+                <strong>Not pinned.</strong> {pinError}
+              </p>
+            )}
+            {pinned?.note && <NoteEditor note={pinned.note} onSaved={onNoteSaved} autoFocus />}
           </section>
         )}
       </section>

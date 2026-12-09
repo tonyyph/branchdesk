@@ -498,12 +498,23 @@ export interface LiveItem {
   invalid_utf8?: boolean;
   truncated?: boolean;
   partial?: boolean;
+  /** Device log lines: what logcat said about the line. */
+  log?: LogMeta;
+}
+
+export interface LogMeta {
+  /** Device clock, ms since epoch. */
+  device_ms: number;
+  pid: number;
+  tid: number;
+  level: "V" | "D" | "I" | "W" | "E" | "F" | "A";
+  tag: string;
 }
 
 export type CaptureStatus =
   | { status: "starting" }
   | { status: "running" }
-  | { status: "reconnecting"; attempt: number }
+  | { status: "reconnecting"; attempt: number; waiting?: string }
   | { status: "stopping" }
   | { status: "stopped"; reason: string }
   | { status: "failed"; message: string };
@@ -558,6 +569,7 @@ export interface CapturePoll {
 
 export type CaptureSource =
   | { kind: "synthetic"; profile: "steady" | "faults"; rate_per_sec: number }
+  | { kind: "android"; serial: string; package: string | null; tag: string | null }
   | { kind: "smoke_process" };
 
 export function isFinal(s: CaptureStatus): boolean {
@@ -587,6 +599,92 @@ export async function capturePoll(captureId: string, afterSeq: number, max: numb
 
 export function captureList(investigationId: string): Promise<CaptureInfo[]> {
   return invoke<CaptureInfo[]>("capture_list", { investigationId });
+}
+
+export interface CaptureFind {
+  dto_version: number;
+  request_id: string;
+  items: LiveItem[];
+  info: CaptureInfo;
+}
+
+/** Lines of a capture (still in its buffer) that carry this request id. */
+export async function captureFind(captureId: string, requestId: string): Promise<CaptureFind> {
+  return assertVersion(await invoke<CaptureFind>("capture_find", { captureId, requestId }));
+}
+
+/** Pins lines `fromSeq..=toSeq` of a capture (at most 200) as evidence. */
+export async function pinCaptureLines(
+  investigationId: string,
+  captureId: string,
+  fromSeq: number,
+  toSeq: number,
+  noteBody: string | null,
+): Promise<PinDto> {
+  return assertVersion(
+    await invoke<PinDto>("pin_capture_lines", { investigationId, captureId, fromSeq, toSeq, noteBody }),
+  );
+}
+
+// ---- Android (DTO v1, commands/android.rs) ------------------------------------
+
+export interface AdbInfo {
+  path: string;
+  /** e.g. "$ANDROID_HOME", "PATH", "chosen in Branchdesk" */
+  found_by: string;
+  version: string;
+}
+
+export type DeviceState = "device" | "offline" | "unauthorized" | "no_permissions" | "missing" | { other: string };
+
+export interface AndroidDevice {
+  serial: string;
+  state: DeviceState;
+  model: string | null;
+  product: string | null;
+  device: string | null;
+  transport_id: string | null;
+  emulator: boolean;
+  avd: string | null;
+  /** Why it cannot be used now, in words; null when usable. */
+  problem: string | null;
+}
+
+export interface AndroidStatus {
+  dto_version: number;
+  adb: AdbInfo | null;
+  adb_problem: { code: string; message: string } | null;
+  chosen_path: string | null;
+  devices: AndroidDevice[];
+  devices_problem: { code: string; message: string } | null;
+}
+
+export interface AndroidApp {
+  package: string;
+  pids: number[];
+  installed_by_user: boolean;
+}
+
+export async function androidStatus(): Promise<AndroidStatus> {
+  return assertVersion(await invoke<AndroidStatus>("android_status"));
+}
+
+/** Native file picker; null when cancelled. */
+export async function androidChooseAdb(): Promise<AndroidStatus | null> {
+  const s = await invoke<AndroidStatus | null>("android_choose_adb");
+  return s ? assertVersion(s) : null;
+}
+
+export async function androidForgetAdb(): Promise<AndroidStatus> {
+  return assertVersion(await invoke<AndroidStatus>("android_forget_adb"));
+}
+
+export async function androidApps(serial: string): Promise<AndroidApp[]> {
+  return assertVersion(await invoke<{ dto_version: number; apps: AndroidApp[] }>("android_apps", { serial })).apps;
+}
+
+export function deviceName(d: AndroidDevice): string {
+  return `${d.avd ?? d.model ?? "Android device"} (${d.serial})`;
 }
 
 export function captureSimulateWake(): Promise<void> {
@@ -626,6 +724,10 @@ export function smokePhase(): Promise<number> {
 
 export function smokeRepo(): Promise<string | null> {
   return invoke<string | null>("smoke_repo");
+}
+
+export function smokeFakeAdb(action: "restart" | "unplug" | "replug", serial: string): Promise<void> {
+  return invoke("smoke_fake_adb", { action, serial });
 }
 
 export function smokeClose(report: { ok: boolean; checks: SmokeCheck[] }): Promise<void> {

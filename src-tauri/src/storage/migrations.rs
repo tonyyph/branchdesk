@@ -107,9 +107,20 @@ CREATE TABLE git_snapshot (
 CREATE INDEX git_snapshot_by_run ON git_snapshot (run_id, captured_at DESC);
 "#;
 
-pub const MIGRATIONS: &[(i64, &str)] = &[(1, V1_CORE), (2, V2_SESSION), (3, V3_GIT)];
+/// v4 — app settings (e.g. the adb binary the user chose). Values are
+/// paths and flags, never secrets (those go to the Keychain).
+const V4_SETTINGS: &str = r#"
+CREATE TABLE app_setting (
+    key         TEXT PRIMARY KEY CHECK (length(key) BETWEEN 1 AND 100),
+    value       TEXT NOT NULL CHECK (length(value) <= 4096),
+    updated_at  INTEGER NOT NULL
+);
+"#;
 
-pub const LATEST: i64 = 3;
+pub const MIGRATIONS: &[(i64, &str)] =
+    &[(1, V1_CORE), (2, V2_SESSION), (3, V3_GIT), (4, V4_SETTINGS)];
+
+pub const LATEST: i64 = 4;
 
 pub fn user_version(conn: &Connection) -> Result<i64, StoreError> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

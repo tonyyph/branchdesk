@@ -5,6 +5,7 @@ import type {
   Evidence,
   GitFileDiff,
   InvestigationDto,
+  LiveItem,
   Note,
   RowAnchor,
   SearchHit,
@@ -61,9 +62,39 @@ function GitSnapshotLines({ evidence }: { evidence: Evidence }) {
   );
 }
 
+function isLogLines(e: Evidence): boolean {
+  return e.kind === "log_lines" && Array.isArray((e.snapshot as { lines?: unknown }).lines);
+}
+
+function time(ms: number): string {
+  const d = new Date(ms);
+  return `${d.toLocaleTimeString("en-GB", { hour12: false })}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+}
+
+/** Pinned log lines as they were captured (sanitized). */
+function LogSnapshotLines({ evidence }: { evidence: Evidence }) {
+  const lines = (evidence.snapshot as { lines: LiveItem[] }).lines;
+  const shown = lines.slice(0, 40);
+  return (
+    <div className="log-evidence">
+      <pre className="mono small">
+        {shown
+          .map((l) =>
+            l.log
+              ? `${time(l.log.device_ms)} ${l.log.level} ${l.log.tag} (pid ${l.log.pid}): ${l.text}`
+              : `${time(l.at_ms)} ${l.kind === "line" ? "" : `[${l.kind}] `}${l.text}`,
+          )
+          .join("\n")}
+      </pre>
+      {lines.length > shown.length && <p className="muted small">and {lines.length - shown.length} more lines</p>}
+    </div>
+  );
+}
+
 /** The pinned snapshot, read from the store: no run or buffer needed. */
 function Snapshot({ evidence }: { evidence: Evidence }) {
   if (isGit(evidence)) return <GitSnapshotLines evidence={evidence} />;
+  if (isLogLines(evidence)) return <LogSnapshotLines evidence={evidence} />;
   if (!isCompareRow(evidence)) return null;
   const row = evidence.snapshot;
   const status = STATUS[row.status];

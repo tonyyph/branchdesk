@@ -627,7 +627,7 @@ describe("Live capture", () => {
     const [row] = within(log).getAllByText(/"request_id":"req_1"/);
     if (!row) throw new Error("no event row");
     fireEvent.click(row);
-    expect(within(screen.getByRole("region", { name: "Selected line" })).getByText(/request req_1/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Selected line" })).getByText(/, request req_1/)).toBeTruthy();
   });
 
   it("a running capture is shown again after switching views and after a restart", async () => {
@@ -645,5 +645,121 @@ describe("Live capture", () => {
     closeHandlers.clear();
     render(<App />);
     expect(await screen.findByText("Capturing")).toBeTruthy();
+  });
+});
+
+describe("Android capture", () => {
+  async function openAndroid() {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Live");
+    await screen.findByRole("heading", { name: "Live capture" });
+    const source = screen.getByRole("combobox", { name: "Source" });
+    fireEvent.change(source, { target: { value: "android" } });
+    return screen.findByRole("group", { name: "Device" });
+  }
+
+  it("gate: lists devices with their state, picks one of two with the same model, shows its app's lines", async () => {
+    const devices = await openAndroid();
+    expect(screen.getByText(/adb 1\.0\.41 \(36\.0\.0\)/)).toBeTruthy();
+    expect(screen.getByText("(found via Android Studio default SDK)")).toBeTruthy();
+    const radios = within(devices).getAllByRole("radio");
+    expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["emulator-5554", "emulator-5556", "R58M40ABCDE"]);
+    // the unauthorized device cannot be chosen, and says what to do
+    expect((radios[2] as HTMLInputElement).disabled).toBe(true);
+    expect(within(devices).getByText(/accept the USB debugging prompt/)).toBeTruthy();
+    // two usable devices: nothing is chosen for the user, Start waits
+    expect((screen.getByRole("button", { name: "Start capture" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(devices).getByLabelText(/Pixel_B \(emulator-5556\)/));
+    const app = await screen.findByRole("combobox", { name: "App" });
+    await waitFor(() => expect(within(app).getByRole("option", { name: "com.example.ledger (running, pid 5100)" })).toBeTruthy());
+    fireEvent.change(app, { target: { value: "com.example.ledger" } });
+    expect(screen.getByText("Follows the app across restarts")).toBeTruthy();
+
+    click("Start capture");
+    expect(await screen.findByText("Capturing")).toBeTruthy();
+    expect(screen.getByText(/Pixel_B \(emulator-5556\) · com\.example\.ledger, generation 1/)).toBeTruthy();
+    expect(store.captures[0]?.android?.serial).toBe("emulator-5556");
+    const log = screen.getByRole("log", { name: "Captured lines" });
+    await waitFor(() => expect(within(log).getAllByText("ReactNativeJS").length).toBeGreaterThan(0));
+    expect(within(log).getAllByTitle("Info").length).toBeGreaterThan(0);
+    // the picker is hidden while capturing
+    expect(screen.queryByRole("group", { name: "Device" })).toBeNull();
+  });
+
+  it("pins a range of lines with a note, and finds a request", async () => {
+    store.linesPerPoll = 5;
+    await openAndroid();
+    fireEvent.click(screen.getByLabelText(/Pixel_B \(emulator-5556\)/));
+    click("Start capture");
+    await screen.findByText("Capturing");
+    const log = screen.getByRole("log", { name: "Captured lines" });
+    await waitFor(() => expect(Number(log.getAttribute("data-lines"))).toBeGreaterThanOrEqual(5));
+    click("Pause view");
+    fireEvent.click(within(log).getByText(/#1$/));
+    fireEvent.click(within(log).getByText(/#3$/), { shiftKey: true });
+    const detail = screen.getByRole("region", { name: "Selected line" });
+    expect(within(detail).getByText("3 lines selected (1–3).")).toBeTruthy();
+    fireEvent.click(within(detail).getByRole("button", { name: "Pin 3 lines" }));
+    expect(await within(detail).findByText(/^Pinned: 3 lines from Pixel_B/)).toBeTruthy();
+    const ev = store.evidence.find((e) => e.kind === "log_lines");
+    expect((ev?.snapshot as { lines: unknown[] }).lines).toHaveLength(3);
+
+    fireEvent.click(within(log).getByText(/#2$/));
+    fireEvent.click(within(screen.getByRole("region", { name: "Selected line" })).getByRole("button", { name: "Show request req_2" }));
+    expect(await screen.findByText(/: 1 line in the buffer\./)).toBeTruthy();
+    expect(log.getAttribute("data-lines")).toBe("1");
+    click("Show all lines");
+    expect(Number(log.getAttribute("data-lines"))).toBeGreaterThan(1);
+
+    // the pin is in Notes, as captured
+    click("Stop capture");
+    await screen.findByText("Stopped");
+    click("Notes");
+    expect((await screen.findAllByText(/3 lines from Pixel_B/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/I ReactNativeJS \(pid 5100\)/).length).toBeGreaterThan(0);
+  });
+
+  it("says when adb is missing, and what to do", async () => {
+    store.android = {
+      ...store.android,
+      adb: null,
+      devices: [],
+      adb_problem: {
+        code: "adb_not_found",
+        message: "adb was not found (looked in /usr/local/bin/adb). Install Android platform-tools or choose the adb binary.",
+      },
+    };
+    await openAndroidWithoutDevices();
+    expect(await screen.findByText(/adb was not found/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose adb…" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Start capture" }) as HTMLButtonElement).disabled).toBe(true);
+
+    async function openAndroidWithoutDevices() {
+      routeIpc();
+      render(<App />);
+      await openSample();
+      await screen.findByRole("listbox");
+      click("Live");
+      await screen.findByRole("heading", { name: "Live capture" });
+      fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "android" } });
+    }
+  });
+
+  it("shows the wait for an unplugged device in words", async () => {
+    await openAndroid();
+    fireEvent.click(screen.getByLabelText(/Pixel_A \(emulator-5554\)/));
+    click("Start capture");
+    await screen.findByText("Capturing");
+    const cap = store.captures[0];
+    if (!cap) throw new Error("no capture");
+    cap.perPoll = 0;
+    cap.info = { ...cap.info, state: { status: "reconnecting", attempt: 1, waiting: "emulator-5554 is not connected." } };
+    expect(await screen.findByText("Waiting: emulator-5554 is not connected.")).toBeTruthy();
+    // the rest of the workspace stays usable meanwhile
+    click("Notes");
+    expect(await screen.findByRole("heading", { name: "Notes" })).toBeTruthy();
   });
 });

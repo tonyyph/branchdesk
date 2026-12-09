@@ -6,6 +6,7 @@ import {
   appVersion,
   captureList,
   capturePoll,
+  smokeFakeAdb,
   captureSimulateWake,
   captureStart,
   captureStop,
@@ -50,13 +51,16 @@ function saveStatus(): string {
   return document.querySelector("[data-testid=save-status]")?.textContent ?? "";
 }
 
-function waitFor<T>(probe: () => T | null | undefined, timeoutMs = 10_000): Promise<T> {
+function waitFor<T>(probe: () => T | null | undefined, timeoutMs = 10_000, what = ""): Promise<T> {
   const start = performance.now();
   return new Promise((resolve, reject) => {
     const tick = () => {
       const v = probe();
       if (v) return resolve(v);
-      if (performance.now() - start > timeoutMs) return reject(new Error("timed out waiting for UI"));
+      if (performance.now() - start > timeoutMs) {
+        const page = document.querySelector(".toolbar-title")?.textContent ?? "?";
+        return reject(new Error(`timed out waiting for UI${what ? ` (${what})` : ""} on page ${page}`));
+      }
       setTimeout(tick, 50);
     };
     tick();
@@ -301,6 +305,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   await smokeLayout(1280, 800, 1);
   document.querySelector<HTMLInputElement>(`input[name=theme][value=${themeBefore}]`)?.click();
   await livePhaseOne(checks);
+  await androidPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -649,4 +654,145 @@ async function livePhaseOne(checks: SmokeCheck[]) {
       return "child capture left running; closing the window must end it (checked by the script)";
     }),
   );
+}
+
+// ---- Android through the fake adb (stage 08) -----------------------------------------
+
+/** What the Live view shows, for failure messages. */
+function liveDiag(): string {
+  const rows = liveRows();
+  return JSON.stringify({
+    state: textOf(".live-state"),
+    counters: textOf("[data-testid=live-counters]"),
+    rows: rows.length,
+    first: rows.slice(0, 4),
+    stderr: textOf(".live-status details pre").slice(0, 300),
+  });
+}
+
+function liveRows(): string[] {
+  return [...document.querySelectorAll(".live-list .live-row")].map((r) => r.textContent ?? "");
+}
+
+async function androidPhaseOne(checks: SmokeCheck[]) {
+  let captureId = "";
+  checks.push(
+    await check("android.devices_listed_one_of_two_chosen", async () => {
+      goTo("Live");
+      const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
+      setSelect(select, "android");
+      const radios = await waitFor(() => {
+        const r = [...document.querySelectorAll<HTMLInputElement>(".android-devices input[type=radio]")];
+        return r.length === 3 ? r : null;
+      }).catch(() => {
+        throw new Error(`device list: ${JSON.stringify(textOf(".android-picker") || textOf(".live-page").slice(0, 300))}`);
+      });
+      const picker = textOf(".android-picker");
+      expect(/adb 1\.0\.41 \(99\.0\.0-fake\)/.test(picker) && picker.includes("found via BRANCHDESK_ADB"), picker.slice(0, 200));
+      expect(radios[2]?.disabled === true && picker.includes("accept the USB debugging prompt"), "unauthorized device refused with the fix");
+      expect(picker.includes("Pixel_A (emulator-5554)") && picker.includes("Pixel_B (emulator-5556)"), "two emulators of one model told apart");
+      expect(buttonNamed("Start capture")?.disabled === true, "Start waits for a choice");
+      radios[1]?.click();
+      const app = await waitFor(() => {
+        const s = document.querySelectorAll<HTMLSelectElement>(".android-filter select")[0];
+        return s && [...s.options].some((o) => o.value === "com.example.ledger") ? s : null;
+      }, 10_000, `app list: ${textOf(".android-filter")}`);
+      setSelect(app, "com.example.ledger");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      if (rec?.checked) rec.click();
+      (await waitFor(() => buttonNamed("Start capture")))?.click();
+      await waitFor(() => textOf(".live-state").includes("Capturing") || null, 10_000, "capturing").catch(() => {
+        throw new Error(
+          `not capturing: state ${JSON.stringify(textOf(".live-state"))}, alert ${JSON.stringify(textOf(".live-page [role=alert]"))}, start disabled ${String(buttonNamed("Start capture")?.disabled)}`,
+        );
+      });
+      const inv0 = await currentInvestigation();
+      const deadline = performance.now() + 15_000;
+      let n = 0;
+      while (n < 20 && performance.now() < deadline) {
+        const cap = (await captureList(inv0)).find((c) => c.state.status === "running" && c.label.includes("emulator-5556"));
+        n = cap ? (await capturePoll(cap.id, 0, 5000)).items.filter((i) => i.log?.tag === "ReactNativeJS").length : 0;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (n < 20) throw new Error(`few app lines (${n}): ${liveDiag()}`);
+      const inv = await currentInvestigation();
+      const cap = (await captureList(inv)).find((c) => c.state.status === "running" && c.label.includes("emulator-5556"));
+      expect(cap?.label === "Pixel_B (emulator-5556) · com.example.ledger", `label ${cap?.label ?? "none"}`);
+      if (!cap) throw new Error("no running Android capture");
+      captureId = cap.id;
+      const p = await capturePoll(cap.id, 0, 5000);
+      const lines = p.items.filter((i) => i.kind === "line");
+      expect(lines.every((i) => i.log?.pid === 5100), "only the app's pid");
+      expect(lines.every((i) => i.request_id?.startsWith("req_emulator-5556_")), "only the chosen device");
+      expect(lines.every((i) => !i.text.includes("not-a-real-secret") && !i.text.includes("abc123secret")), "redacted");
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      return `3 devices (1 unauthorized, refused); Pixel_B (emulator-5556) chosen; ${lines.length} lines, all pid 5100 of com.example.ledger, all from emulator-5556`;
+    }),
+  );
+  checks.push(
+    await check("android.app_restart_followed", async () => {
+      await smokeFakeAdb("restart", "emulator-5556");
+      await waitFor(() => liveRows().some((r) => r.includes("com.example.ledger restarted: pid 5100 → 5200")), 10_000);
+      const marker = (await capturePoll(captureId, 0, 5000)).items.find((i) => i.text.includes("restarted: pid 5100 → 5200"));
+      if (!marker) throw new Error("no restart marker item");
+      let newPid = 0;
+      const deadline = performance.now() + 5000;
+      while (!newPid && performance.now() < deadline) {
+        const later = (await capturePoll(captureId, marker.seq, 5000)).items;
+        newPid = later.find((i) => i.log?.pid === 5200)?.log?.pid ?? 0;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(newPid === 5200, "lines from the new pid follow");
+      return "marker \"com.example.ledger restarted: pid 5100 → 5200\" shown; lines from pid 5200 follow";
+    }),
+  );
+  checks.push(
+    await check("android.unplug_gap_workspace_usable_replug", async () => {
+      // pin a line first, with a note
+      const row = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".live-list .live-row")].find((r) => r.textContent?.includes("ReactNativeJS")));
+      buttonNamed("Pause view")?.click();
+      row.click();
+      (await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".live-detail button")].find((b) => b.textContent === "Pin line")))?.click();
+      await waitFor(() => textOf(".live-detail").includes("Pinned: 1 line from Pixel_B (emulator-5556)"));
+      const before = (await capturePoll(captureId, 0, 1)).info;
+      await smokeFakeAdb("unplug", "emulator-5556");
+      await waitFor(() => textOf(".live-state").includes("Waiting: emulator-5556 is not connected."), 10_000);
+      await waitFor(() => liveRows().some((r) => r.includes("Gap") && r.includes("exit code 255")));
+      // the workspace keeps working while the device is away
+      goTo("Notes");
+      await waitFor(() => textOf(".page").includes("1 line from Pixel_B (emulator-5556)") && textOf(".page").includes("ReactNativeJS (pid 5100)"));
+      await shot("android-notes-while-unplugged", checks);
+      goTo("Live");
+      await waitFor(() => textOf(".live-state").includes("Waiting:"));
+      await shot("android-unplugged", checks);
+      await smokeFakeAdb("replug", "emulator-5556");
+      await waitFor(() => textOf(".live-state").includes("Capturing") && textOf(".live-state").includes("generation 2"), 15_000);
+      await new Promise((r) => setTimeout(r, 800));
+      let all: { request_id?: string; kind: string }[] = [];
+      let after = 0;
+      for (;;) {
+        const p = await capturePoll(captureId, after, 5000);
+        if (p.items.length === 0) break;
+        after = p.items.at(-1)?.seq ?? after;
+        all = all.concat(p.items);
+      }
+      const ids = all.filter((i) => i.kind === "line" && i.request_id).map((i) => i.request_id);
+      expect(new Set(ids).size === ids.length, `${ids.length - new Set(ids).size} lines repeated after reconnect`);
+      const t = performance.now();
+      buttonNamed("Stop capture")?.click();
+      await waitFor(() => textOf(".live-state").startsWith("Stopped"), 10_000);
+      const ms = Math.round(performance.now() - t);
+      return `pinned before unplug; waiting shown + gap; Notes usable while unplugged; generation 2 after replug; ${ids.length} request lines, none repeated; stopped in ${ms} ms (gen 1 ended at seq ${before.last_seq})`;
+    }),
+  );
+}
+
+async function shot(name: string, checks: SmokeCheck[]) {
+  try {
+    const path = await smokeCapture(name);
+    if (path) checks.push({ name: `shot.${name}`, ok: true, detail: path });
+  } catch (e) {
+    checks.push({ name: `shot.${name}`, ok: false, detail: String(e) });
+  }
 }

@@ -8,14 +8,29 @@ use serde_json::Value;
 
 use super::event::{REDACTED, SENSITIVE_KEYS};
 
-/// Replaces the value of every sensitive key (any depth) with `[REDACTED]`.
-/// `null` stays `null`. Returns how many values were replaced.
+/// Whether a JSON key names a secret: the contract's keys, or any key that
+/// contains one of the free-text secret words (`token`, `csrf_token`,
+/// `X-Api-Key`, `db_password`, `cookie`…). Errs toward hiding
+/// (`tokenizer` is hidden too), like `redact_line`.
+pub fn is_secret_key(k: &str) -> bool {
+    if SENSITIVE_KEYS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
+        return true;
+    }
+    let lower = k.to_ascii_lowercase().replace('-', "_");
+    TEXT_SECRET_KEYS
+        .iter()
+        .any(|w| lower.contains(&w.replace('-', "_")))
+        || lower.contains("cookie")
+}
+
+/// Replaces the value of every secret key (any depth, see `is_secret_key`)
+/// with `[REDACTED]`. `null` stays `null`. Returns how many values were replaced.
 pub fn redact(value: &mut Value) -> usize {
     match value {
         Value::Object(map) => {
             let mut n = 0;
             for (k, v) in map.iter_mut() {
-                if SENSITIVE_KEYS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
+                if is_secret_key(k) {
                     if !(v.is_null() || v.as_str() == Some(REDACTED)) {
                         *v = Value::String(REDACTED.to_owned());
                         n += 1;
@@ -217,5 +232,31 @@ mod tests {
             })
         );
         assert_eq!(redact(&mut v), 0, "idempotent");
+    }
+
+    /// Regression (stage 08): a mobile log line `{"token": "..."}` reached the
+    /// live view and the recording because only the contract's exact keys
+    /// were redacted in JSON.
+    #[test]
+    fn redacts_keys_that_contain_a_secret_word() {
+        let mut v = json!({
+            "token": "t1", "csrfToken": "t2", "X-Api-Key": "k", "db_password": "p",
+            "Set-Cookie": "c", "session": {"refreshToken": "r"},
+            "request_id": "req_1", "tokens_used": 3, "operation": "sync"
+        });
+        assert_eq!(redact(&mut v), 7);
+        assert_eq!(v["request_id"], "req_1");
+        assert_eq!(v["operation"], "sync");
+        assert_eq!(v["tokens_used"], "[REDACTED]", "errs toward hiding");
+        for k in [
+            "id",
+            "request_id",
+            "operation_id",
+            "step",
+            "kind",
+            "message",
+        ] {
+            assert!(!is_secret_key(k), "{k}");
+        }
     }
 }

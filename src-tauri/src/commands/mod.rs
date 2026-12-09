@@ -1,5 +1,6 @@
 //! Thin Tauri commands: validate input, call domain/adapters, map to DTOs.
 
+pub mod android;
 pub mod capture;
 pub mod dto;
 pub mod git;
@@ -285,6 +286,30 @@ pub fn smoke_repo() -> Option<String> {
         return None;
     }
     std::env::var("BRANCHDESK_SMOKE_REPO").ok()
+}
+
+/// Smoke only: drives the fake adb (`src-tauri/tests/fake-adb/adb`) the
+/// smoke script set up in `FAKE_ADB_DIR`: an app restart, unplugging and
+/// plugging a device back. Writes the fake's state files, nothing else.
+#[tauri::command]
+pub fn smoke_fake_adb(action: String, serial: String) -> Result<(), dto::CommandError> {
+    let refuse = |m: &str| dto::CommandError {
+        code: "invalid",
+        message: m.to_owned(),
+    };
+    if !SMOKE.load(Ordering::Relaxed) {
+        return Err(refuse("smoke only"));
+    }
+    let dir = std::env::var_os("FAKE_ADB_DIR").ok_or_else(|| refuse("no fake adb"))?;
+    crate::sources::adb::check_serial(&serial).map_err(|e| refuse(&e.to_string()))?;
+    let dir = std::path::Path::new(&dir);
+    let r = match action.as_str() {
+        "restart" => std::fs::write(dir.join(format!("{serial}.restart")), ""),
+        "unplug" => std::fs::write(dir.join(format!("{serial}.state")), "missing"),
+        "replug" => std::fs::write(dir.join(format!("{serial}.state")), "device"),
+        _ => return Err(refuse("unknown action")),
+    };
+    r.map_err(|e| refuse(&e.to_string()))
 }
 
 #[tauri::command]

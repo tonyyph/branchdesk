@@ -1,0 +1,103 @@
+#!/bin/sh
+# Fake adb for tests and the native smoke. Synthetic data only.
+# State lives in $FAKE_ADB_DIR (default: next to this script's caller):
+#   devices            output of `adb devices -l`
+#   <serial>.state     device | unauthorized | offline | missing
+#   <serial>.avd       emulator AVD name
+#   <serial>.pid       pid of com.example.ledger (absent: not running)
+#   <serial>.restart   touch it: the app restarts with pid+100
+#   <serial>.log       what logcat printed so far (a reconnect replays its
+#                      last 5 lines, as `logcat -T` repeats lines at the cursor)
+#   logcat.pids        pid of every logcat this script ran
+D="${FAKE_ADB_DIR:?FAKE_ADB_DIR is not set}"
+PKG=com.example.ledger
+
+if [ "$1" = "version" ]; then
+  echo "Android Debug Bridge version 1.0.41"
+  echo "Version 99.0.0-fake"
+  echo "Installed as $0"
+  exit 0
+fi
+if [ "$1" = "devices" ]; then
+  echo "List of devices attached"
+  cat "$D/devices" 2>/dev/null
+  echo
+  exit 0
+fi
+[ "$1" = "-s" ] || { echo "fake adb: unsupported: $*" >&2; exit 2; }
+S="$2"
+shift 2
+state() { cat "$D/$S.state" 2>/dev/null || echo missing; }
+gone() {
+  case "$(state)" in
+    missing) echo "error: device '$S' not found" >&2 ;;
+    unauthorized) echo "error: device unauthorized." >&2 ;;
+    offline) echo "error: device offline" >&2 ;;
+  esac
+}
+[ "$(state)" = device ] || { gone; [ "$1" = "logcat" ] && exit 255; exit 1; }
+
+case "$1" in
+  get-state) echo device; exit 0 ;;
+  emu) cat "$D/$S.avd" 2>/dev/null; echo OK; exit 0 ;;
+  shell)
+    shift
+    case "$1" in
+      echo) echo "$(date +%s).000000" ;;
+      pidof) [ -f "$D/$S.pid" ] || exit 1; cat "$D/$S.pid" ;;
+      ps)
+        echo "USER           PID NAME"
+        echo "root             1 init"
+        echo "system         554 system_server"
+        [ -f "$D/$S.pid" ] && echo "u0_a201      $(cat "$D/$S.pid") $PKG"
+        echo "u0_a90        3001 com.example.other"
+        ;;
+      pm) echo "package:$PKG"; echo "package:com.example.notes" ;;
+      *) echo "fake adb: unsupported shell: $*" >&2; exit 2 ;;
+    esac
+    exit 0
+    ;;
+  logcat) ;;
+  *) echo "fake adb: unsupported: $*" >&2; exit 2 ;;
+esac
+
+echo $$ >> "$D/logcat.pids"
+LOG="$D/$S.log"
+emit() {
+  printf '%s\n' "$1" >> "$LOG"
+  printf '%s\n' "$1"
+}
+# the cursor repeats a few lines already sent
+[ -f "$LOG" ] && tail -n 5 "$LOG"
+# device clock in ms; continues after the last line sent
+ms=$(( $(date +%s) * 1000 ))
+if [ -f "$LOG" ]; then
+  last=$(tail -n 1 "$LOG" | awk '{ split($1, t, "."); print t[1] * 1000 + t[2] }')
+  [ -n "$last" ] && [ "$last" -ge "$ms" ] && ms=$(( last + 1 ))
+fi
+echo "--------- beginning of main"
+# request ids continue across reconnects
+n=$( [ -f "$LOG" ] && wc -l < "$LOG" | tr -d ' ' || echo 0 )
+while :; do
+  if [ "$(state)" != device ]; then gone; exit 255; fi
+  ts=$(printf '%d.%03d' $(( ms / 1000 )) $(( ms % 1000 )))
+  if [ -f "$D/$S.restart" ]; then
+    old=$(cat "$D/$S.pid")
+    new=$(( old + 100 ))
+    rm -f "$D/$S.restart"
+    emit "$(printf '%15s %5d %5d I %s: %s' "$ts" 354 354 Zygote "Process $old exited due to signal 9 (Killed)")"
+    echo "$new" > "$D/$S.pid"
+    emit "$(printf '%15s %5d %5d I %s: %s' "$ts" 554 588 ActivityManager "Start proc $new:$PKG/u0a201 for next-top-activity {$PKG/$PKG.Main}")"
+  fi
+  if [ -f "$D/$S.pid" ]; then
+    pid=$(cat "$D/$S.pid")
+    # (bash 3.2 mangles braces inside "$(...)", so build the JSON first)
+    json='{"operation":"refresh_transactions","step":"http.request","correlation":{"request_id":"req_'"${S}_$n"'"},"payload":{"token":"not-a-real-secret"}}'
+    emit "$(printf '%15s %5d %5d I %s: %s' "$ts" "$pid" "$pid" ReactNativeJS "$json")"
+  fi
+  emit "$(printf '%15s %5d %5d D %s: %s' "$ts" 554 600 ActivityManager "noise $n from system_server")"
+  emit "$(printf '%15s %5d %5d W %s: %s' "$ts" 3001 3001 OtherApp "other app line $n token=abc123secret")"
+  n=$(( n + 1 ))
+  ms=$(( ms + 7 ))
+  sleep 0.02
+done

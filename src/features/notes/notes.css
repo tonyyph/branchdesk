@@ -199,3 +199,11 @@
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+
+.log-evidence pre {
+  margin: var(--space-1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16em;
+  overflow: auto;
+}

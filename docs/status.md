@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 07 done → next is 08.** Last updated 2026-12-08 (day 1).
-Stages 01–06 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f` on `master`). Stage 07 is uncommitted in the working tree.
+**Current stage: 08 done → next is 09.** Last updated 2026-12-09.
+Stages 01–07 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a` on `master`). Stage 08 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,7 +31,10 @@ Stages 01–06 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f` on `mas
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/07/` (earlier sets kept in `04/`–`06/`) | PASS, 12 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/08/` (earlier sets kept in `04/`–`07/`) | PASS, 14 shots |
+| `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 08 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 39, cargo 102 unit + 4 contract + 1 git flow + 2 capture flow + 1 android flow (fake adb) + 2 kill/reopen, 1 ignored (device gate); device gate run separately on 2 emulators: PASS (twice); `pnpm smoke` / `smoke:shots` PASS, 3 launches (38 + 8 + 4 checks incl. 14 shots), no child process and no adb logcat left after any launch.
 
 After stage 07 (2026-12-08): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 35, cargo 94 unit (23 capture) + 4 contract + 1 git flow + 2 capture flow + 2 kill/reopen; capture unit tests re-run 3 more times, all pass; `pnpm smoke` PASS, 3 launches (24 + 6 + 4 checks), repo unchanged and **no child process left after any launch**; `pnpm smoke:shots` PASS (45 incl. 12 shots).
 
@@ -220,6 +223,40 @@ Pending / not verified:
 - Git state at live-run start runs in the background; it is covered by stage 06 code but not asserted in the smoke for live runs.
 - The Live view shows the last 5000 lines; older lines are in the Rust buffer / recording but there is no scrollback past that or search yet.
 
+## Stage 08 — Android over adb · done (physical-device checks pending)
+
+Adapter (`src-tauri/src/sources/adb.rs`):
+- **Finding adb**, in order: `BRANCHDESK_ADB`, the binary chosen in Branchdesk (setting, migration **v4** `app_setting`), `$ANDROID_HOME` / `$ANDROID_SDK_ROOT` `/platform-tools/adb`, `~/Library/Android/sdk/platform-tools/adb`, `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`. A candidate must answer `adb version`. The UI says which rule found it. **Choose adb…** is a native file picker run from Rust (the WebView never names a binary); *Find adb automatically* forgets the choice.
+- **Allowlist**: only `version`, `devices -l`, `-s S get-state`, `-s S emu avd name`, `-s S shell pidof|ps -A -o USER,PID,NAME|pm list packages -3|echo $EPOCHREALTIME`, `-s S logcat -v epoch -b main,system,crash -T <time>`; everything else is refused before spawning. Every device command carries `-s <serial>`. Serial, package, tag and time are checked before they reach argv (`adb shell` hands arguments to the device shell). Timeout 10 s, output cap 1 MiB. Nothing changes the device (no install, `am`, `pm clear`). The shared adb server daemon is adb's own and is left alone.
+- **Devices**: serial, state (device / offline / unauthorized / no permissions / other / not connected) with what to do in words, model, transport id, and the **AVD name** for emulators (two emulators here report the same model `sdk_gphone64_arm64`; the list says `Pixel (emulator-5554)` vs `Pixel_4_XL_API_32 (emulator-5556)`). A device that is not usable cannot be chosen; the start command re-checks and refuses it (`device_not_ready`, `device_not_found`).
+- **Apps**: running app processes (from `ps`, app users only) merged with third-party packages; "All processes" or one package; optional tag filter.
+
+Capture source (`capture/source.rs`, on the stage 07 supervisor):
+- `adb logcat` is a child **owned by the capture** (own process group, stopped like any source). A filter task between logcat and the supervisor keeps lines of the app's pids (and tag), and follows the app: `ActivityManager: Start proc N:pkg`, `Got obituary`, `Zygote: Process N exited`, plus `pidof` every 2 s as a fallback. Markers in the stream: "Following pkg (pid …)", "pkg is not running; waiting for it to start", "pkg started (pid N)", "pkg restarted: pid A → B", "pkg process N ended".
+- Lines keep their logcat header as `log {device_ms, pid, tid, level, tag}` (new optional field in `LiveItem`, golden unchanged); the message is what gets parsed, so JSON messages are redacted structurally and their `request_id` / operation / step are found.
+- **Disconnect**: logcat ends (exit 255) → gap "The source ended (exit code 255). Reconnecting (attempt 1)." Before restarting, the supervisor asks the source whether it is there (`get-state`); while not, the capture is `reconnecting` with `waiting: "emulator-5556 is not connected."` (or offline / unauthorized), shown in words, **without using up restarts**, for up to 10 min, then it stops with the reason. When the device is back, the next generation starts logcat with `-T <last device time seen>`: lines logged while away are read, lines already shown are skipped (same ms: by content hash). Restarts of the app while away are reported from the pid lists.
+- **Pin**: shift-click selects a range; *Pin line(s)* stores up to 200 lines as evidence `log_lines` (sanitized text, device time, level, tag, pid, request id) with an inline note; Notes shows them from the store. **Find request** / *Show request req_…*: lines in the buffer with that request id (`capture_find`).
+- IPC (DTO v1): `android_status`, `android_choose_adb`, `android_forget_adb`, `android_apps`, `capture_start` with `{kind: "android", serial, package, tag}`, `capture_find`, `pin_capture_lines`; smoke only: `smoke_fake_adb`.
+
+**Privacy fix (regression test added):** JSON redaction only hid the contract's exact keys (`access_token`, `password`, …), so a log line `{"payload":{"token":"…"}}` reached the live view and the recording. Found by the emulator gate. `redact()` now also hides any key containing a secret word (`token`, `csrfToken`, `X-Api-Key`, `db_password`, `Set-Cookie`, …), like the free-text redaction; it errs toward hiding (`tokens_used` is hidden). The contract's ingest check is unchanged.
+
+**UI bug fixed (found by the native smoke):** the device picker reported the chosen app in an effect after render, so *Start capture* clicked right after choosing an app could start "all processes". It now reports the choice in the same event. Also: `capture_start` ignored Android requests (the Rust test called the inner function); it now goes through `resolve_request`, which the fake-adb test drives with the JSON the WebView sends. Source and *Record to disk* controls are hidden while capturing (they showed defaults, not the running capture's settings).
+
+Verified on this Mac:
+- Parser tests (6) on transcripts shaped like adb 36 / Android 12–14 output (made-up packages): every device state incl. `no permissions (…)` and noise lines, AVD name, version, epoch parsing, input checks (`x; reboot`, `$(id)`, `-s`…), allowlist (install / reboot / root / `emu kill` refused), `ps` + packages merge, logcat epoch lines incl. tags with spaces and invalid UTF-8, process events.
+- `tests/android_flow.rs` with **`src-tauri/tests/fake-adb/adb`** (shell script, synthetic devices; controlled through files): device list + names; unauthorized / unknown serial / bad package refused before anything starts; only the chosen device's and app's lines; level/tag; secrets redacted; request search; pin 3 lines + note; app restart 5100 → 5200 followed; unplug → gap + `waiting` (+ "offline" named); replug → generation 2 and **no line shown twice although the fake replays its last 5 lines** (mutation check: with the dedupe disabled the test fails); stop → every logcat the fake ran is gone; app not running → waited for, then followed.
+- UI tests (4): device list with states, unauthorized not selectable, nothing pre-chosen with two usable devices, app picker, lines with level/tag; pin a shift-selected range + find a request + Notes shows the pin; adb missing message; waiting state in words while Notes stays usable.
+- **Gate on two real emulators** (adb 36.0.0 from Android Studio's SDK, AVDs `Pixel` = API 34 and `Pixel_4_XL_API_32`, both arm64, run headless `-read-only`; same model name): both listed and told apart; capture on `emulator-5556` only (tag filter and `com.android.settings` by package) — a JSON line logged on 5554 did not appear, the one on 5556 did, redacted, `request_id` found and searchable; **app restart `am force-stop` + `am start`: "com.android.settings restarted: pid 11790 → 11977"** and 151 lines from the new pid; **unplug = `adb emu kill` of 5556 mid-capture: both captures `waiting: not connected` after 1.7 s, gap recorded; while away a line was pinned with a note and the investigation reopened from the store; 5554 untouched**; emulator booted again after 4.8 s → generation 2, a new line arrived, the old one still shown once; stop → no `logcat` process left. Run twice (second run numbers above). Emulators were shut down afterwards.
+- **Native smoke** (real `.app`, fake adb via `BRANCHDESK_ADB`): device list (3, unauthorized refused with its fix, two emulators of one model told apart), Pixel_B chosen, 24 lines all pid 5100 of the app, all from emulator-5556; restart marker and lines from pid 5200; pinned a line, unplugged → "Waiting: emulator-5556 is not connected." + gap, **Notes usable and showing the pin while unplugged**, replugged → generation 2, 35 request lines none repeated, stopped in 51 ms. After each of the 3 launches the script checks every logcat pid the fake ran: none left. Stage 07 numbers re-measured: 500 lines/s p95 112 ms, 0 dropped. Screenshots `docs/screenshots/08/` (`android-unplugged.png`, `android-notes-while-unplugged.png` + earlier set), reviewed.
+
+Pending / not verified:
+- **Physical phone with a USB cable**: no phone was attached to this Mac. Unplugging a real cable, the `unauthorized` prompt, `offline` and `no permissions` were seen only in transcripts and the fake adb, not on a device. Gate step to do by hand: `pnpm dev` → Live → Android device → phone → app → Start → pull the cable → "Waiting: … not connected." → plug back → generation 2, no repeated lines → Stop.
+- Wireless debugging (`adb pair` / mDNS serials) accepted by the serial check but not tried.
+- The native file picker for adb was not driven (the smoke uses `BRANCHDESK_ADB`); its cancel path is untested natively.
+- Logcat reconnect uses the device clock; if the device clock jumps backwards between generations, lines older than the cursor are skipped. Device time and Mac read time are both shown (device time for log lines, read time for markers), so rows from a device whose clock differs from the Mac's are not in one time order.
+- `pidof` polling costs one adb call every 2 s per app capture. Very chatty devices (system-wide capture) were not measured for throughput.
+- Orphan sweep after a hard crash and real sleep/wake (from stage 07) are still open; an adb logcat child left by a `kill -9` of Branchdesk would keep running until the device goes away.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -230,6 +267,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 08
+## Next: stage 09
 
-Start from `docs/branchdesk-playbook.md` prompt 08. Hooks ready: `SourceSpec::Process { label, argv }` runs any allowlisted binary under the supervisor (process group, stop/grace/kill, stderr drain, reconnect with generations); add the adb source in `sources/` and a `SourceRequest` variant — the WebView must still not pass argv. Open items for 08: orphan sweep after a crash, real sleep/wake hook, week-3 gate with a device. Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 09 (backend log + HTTP). Hooks ready: `SourceSpec` + `LineFormat` for a new source kind (a JSONL tail or a user-chosen service), `capture_find` for request ids across a capture, `log_lines` evidence. Open from 08: physical-phone checks above; from 07: crash orphan sweep, real sleep/wake. Blocker 1 (arm64 Rust) still open.

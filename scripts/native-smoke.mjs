@@ -115,6 +115,45 @@ writeFileSync(
     "",
   ].join("\n"),
 );
+// ---- fake adb: two emulators of the same model and one unauthorized phone ----
+const fakeAdb = join(ROOT, "src-tauri/tests/fake-adb/adb");
+const fakeAdbDir = join(childDir, "fake-adb");
+mkdirSync(fakeAdbDir, { recursive: true });
+writeFileSync(
+  join(fakeAdbDir, "devices"),
+  [
+    "emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1",
+    "emulator-5556          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:2",
+    "R58M40ABCDE            unauthorized usb:1-1 transport_id:3",
+    "",
+  ].join("\n"),
+);
+for (const [serial, state, avd, pid] of [
+  ["emulator-5554", "device", "Pixel_A", "4100"],
+  ["emulator-5556", "device", "Pixel_B", "5100"],
+  ["R58M40ABCDE", "unauthorized", "", ""],
+]) {
+  writeFileSync(join(fakeAdbDir, `${serial}.state`), state);
+  writeFileSync(join(fakeAdbDir, `${serial}.avd`), `${avd}\n`);
+  if (pid) writeFileSync(join(fakeAdbDir, `${serial}.pid`), pid);
+}
+function leftoverLogcats() {
+  const f = join(fakeAdbDir, "logcat.pids");
+  if (!existsSync(f)) return { started: 0, alive: [] };
+  const pids = readFileSync(f, "utf8").split(/\s+/).filter(Boolean).map(Number);
+  return {
+    started: pids.length,
+    alive: pids.filter((p) => {
+      try {
+        process.kill(p, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+  };
+}
+
 function leftoverChildren() {
   if (!existsSync(pidsFile)) return { started: 0, alive: [] };
   const pids = readFileSync(pidsFile, "utf8").split(/\s+/).filter(Boolean).map(Number);
@@ -154,6 +193,8 @@ function runPhase(phase) {
         BRANCHDESK_DATA_DIR: dataDir,
         BRANCHDESK_SMOKE_REPO: repo,
         BRANCHDESK_SMOKE_CHILD: childScript,
+        BRANCHDESK_ADB: fakeAdb,
+        FAKE_ADB_DIR: fakeAdbDir,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -202,6 +243,14 @@ for (const phase of PHASES) {
     break;
   }
   console.log(`smoke: phase ${phase}: ${kids.started} child process(es) started so far, none left running`);
+  const cats = leftoverLogcats();
+  if (cats.alive.length > 0) {
+    console.log(`smoke: phase ${phase} left adb logcat running: ${cats.alive.join(", ")} → FAIL`);
+    for (const p of cats.alive) process.kill(p, "SIGKILL");
+    ok = false;
+    break;
+  }
+  console.log(`smoke: phase ${phase}: ${cats.started} adb logcat process(es) started so far, none left running`);
 }
 if (ok) {
   rmSync(dataDir, { recursive: true, force: true });

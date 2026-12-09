@@ -57,6 +57,7 @@ pub fn run() {
             commands::smoke_finish,
             commands::smoke_phase,
             commands::smoke_repo,
+            commands::smoke_fake_adb,
             commands::smoke_close,
             commands::window_close_ready,
             commands::workspace::workspace_open,
@@ -82,6 +83,12 @@ pub fn run() {
             commands::capture::capture_poll,
             commands::capture::capture_list,
             commands::capture::capture_simulate_wake,
+            commands::capture::capture_find,
+            commands::capture::pin_capture_lines,
+            commands::android::android_status,
+            commands::android::android_choose_adb,
+            commands::android::android_forget_adb,
+            commands::android::android_apps,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Branchdesk")

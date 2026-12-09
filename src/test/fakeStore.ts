@@ -7,6 +7,8 @@ import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
 import type {
+  AndroidDevice,
+  AndroidStatus,
   CaptureInfo,
   CapturePoll,
   CompareResult,
@@ -39,7 +41,21 @@ interface FakeCapture {
   info: CaptureInfo;
   items: LiveItem[];
   perPoll: number;
+  /** Android captures: logcat metadata on every line. */
+  android?: { serial: string; pid: number } | undefined;
 }
+
+const fakeDevice = (serial: string, state: AndroidDevice["state"], avd: string | null, problem: string | null): AndroidDevice => ({
+  serial,
+  state,
+  model: avd ? "sdk_gphone64_arm64" : null,
+  product: null,
+  device: null,
+  transport_id: null,
+  emulator: serial.startsWith("emulator-"),
+  avd,
+  problem,
+});
 
 export class FakeStore {
   workspace: Workspace = structuredClone(G.workspace_open.workspace);
@@ -56,6 +72,18 @@ export class FakeStore {
   linesPerPoll = 40;
   /** Recording status a fake capture reports while running. */
   recordingStatus: "recording" | "disk_full" = "recording";
+  android: AndroidStatus = {
+    dto_version: 1,
+    adb: { path: "/Users/fixture/Library/Android/sdk/platform-tools/adb", found_by: "Android Studio default SDK", version: "1.0.41 (36.0.0)" },
+    adb_problem: null,
+    chosen_path: null,
+    devices: [
+      fakeDevice("emulator-5554", "device", "Pixel_A", null),
+      fakeDevice("emulator-5556", "device", "Pixel_B", null),
+      fakeDevice("R58M40ABCDE", "unauthorized", null, "unauthorized: unlock the device and accept the USB debugging prompt."),
+    ],
+    devices_problem: null,
+  };
   private tick = 1000;
   /** Set to make a command fail (error injection). */
   failures: Partial<Record<string, { code: string; message: string }>> = {};
@@ -281,8 +309,17 @@ export class FakeStore {
         }
         const t = this.now();
         const runId = this.id("run");
-        const source = a.source as { kind: string; profile?: string };
-        const label = source.profile === "faults" ? "Synthetic with faults" : "Synthetic, 500 lines/s";
+        const source = a.source as { kind: string; profile?: string; serial?: string; package?: string | null };
+        const device = source.kind === "android" ? this.android.devices.find((d) => d.serial === source.serial) : undefined;
+        if (source.kind === "android") {
+          if (!device) throw { code: "device_not_found", message: `${source.serial} is not connected. Refresh the device list.` };
+          if (device.problem) throw { code: "device_not_ready", message: `${device.avd ?? "Android device"} (${device.serial}) is ${device.problem}` };
+        }
+        const label = device
+          ? `${device.avd ?? "Android device"} (${device.serial}) · ${source.package ?? "all processes"}`
+          : source.profile === "faults"
+            ? "Synthetic with faults"
+            : "Synthetic, 500 lines/s";
         this.runs.push({
           id: runId,
           investigation_id: String(a.investigationId),
@@ -309,7 +346,12 @@ export class FakeStore {
             ? { status: "recording", file: `${runId}.jsonl`, bytes: 0, limit_bytes: 536870912, lines: 0, dropped: 0, message: null }
             : null,
         };
-        this.captures.push({ info, items: [], perPoll: this.linesPerPoll });
+        this.captures.push({
+          info,
+          items: [],
+          perPoll: this.linesPerPoll,
+          android: device ? { serial: device.serial, pid: 5100 } : undefined,
+        });
         return v({ dto_version: 1, ...info });
       }
       case "capture_poll": {
@@ -328,6 +370,50 @@ export class FakeStore {
             .filter((c) => c.info.owner === a.investigationId && c.info.state.status === "running")
             .map((c) => this.stopCapture(c.info.id).capture),
         );
+      case "capture_find": {
+        const c = this.captures.find((x) => x.info.id === a.captureId);
+        if (!c) throw { code: "capture_not_found", message: "this capture does not exist" };
+        const rid = String(a.requestId);
+        const items = c.items.filter((i) => i.kind === "line" && (i.request_id === rid || i.text.includes(rid)));
+        return v({ dto_version: 1, request_id: rid, items, info: c.info });
+      }
+      case "pin_capture_lines": {
+        const c = this.captures.find((x) => x.info.id === a.captureId);
+        if (!c) throw { code: "capture_not_found", message: "this capture does not exist" };
+        const lines = c.items.filter((i) => i.seq >= Number(a.fromSeq) && i.seq <= Number(a.toSeq));
+        if (lines.length === 0) throw { code: "not_found", message: "those lines have left the live buffer" };
+        if (lines.length > 200) throw { code: "invalid", message: `pin at most 200 lines at once (${lines.length} selected)` };
+        const t = this.now();
+        const ev: Evidence = {
+          id: this.id("ev"),
+          investigation_id: String(a.investigationId),
+          kind: "log_lines",
+          title: `${lines.length} ${lines.length === 1 ? "line" : "lines"} from ${c.info.label}`,
+          snapshot: { schema: 1, source: c.info.label, lines },
+          provenance: { capture_id: c.info.id, from_seq: a.fromSeq, to_seq: a.toSeq },
+          live_ref: null,
+          created_at: t,
+        };
+        this.evidence.push(ev);
+        const note = typeof a.noteBody === "string" ? this.newNote(ev.investigation_id, ev.id, a.noteBody, t) : null;
+        return v({ dto_version: 1, evidence: ev, note });
+      }
+      case "android_status":
+        return v(structuredClone(this.android));
+      case "android_choose_adb":
+        return v(null);
+      case "android_forget_adb":
+        this.android.chosen_path = null;
+        return v(structuredClone(this.android));
+      case "android_apps":
+        return v({
+          dto_version: 1,
+          serial: a.serial,
+          apps: [
+            { package: "com.example.ledger", pids: [5100], installed_by_user: true },
+            { package: "com.example.notes", pids: [], installed_by_user: true },
+          ],
+        });
       case "capture_list":
         return v(this.captures.filter((c) => c.info.owner === a.investigationId).map((c) => c.info));
       case "session_save":
@@ -345,7 +431,15 @@ export class FakeStore {
     if (!template) throw new Error("golden has no event line");
     for (let k = 0; k < c.perPoll; k++) {
       const seq = c.items.length + 1;
-      c.items.push({ ...template, seq, at_ms: Date.now(), request_id: `req_${seq}`, text: `${template.text} #${seq}` });
+      const at = Date.now();
+      c.items.push({
+        ...template,
+        seq,
+        at_ms: at,
+        request_id: `req_${seq}`,
+        text: `${template.text} #${seq}`,
+        ...(c.android ? { log: { device_ms: at, pid: c.android.pid, tid: c.android.pid, level: "I" as const, tag: "ReactNativeJS" } } : {}),
+      });
     }
     const n = c.items.length;
     c.info = {

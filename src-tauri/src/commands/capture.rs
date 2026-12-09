@@ -49,6 +49,12 @@ pub enum SourceRequest {
         profile: Profile,
         rate_per_sec: u32,
     },
+    /// Logs of one Android device; optionally one app and/or one tag.
+    Android {
+        serial: String,
+        package: Option<String>,
+        tag: Option<String>,
+    },
     /// Native smoke only: a shell script the smoke harness wrote
     /// (`BRANCHDESK_SMOKE_CHILD`), to check child cleanup for real.
     SmokeProcess,
@@ -72,6 +78,10 @@ pub fn resolve(req: &SourceRequest, smoke: bool) -> Result<SourceSpec, CommandEr
                 lines_before_exit: Some(500),
             }))
         }
+        SourceRequest::Android { .. } => Err(CommandError {
+            code: "invalid",
+            message: "Android sources are resolved with the device list".into(),
+        }),
         SourceRequest::SmokeProcess => {
             let script = std::env::var("BRANCHDESK_SMOKE_CHILD")
                 .ok()
@@ -85,6 +95,37 @@ pub fn resolve(req: &SourceRequest, smoke: bool) -> Result<SourceSpec, CommandEr
                 argv: vec!["/bin/sh".into(), script],
             })
         }
+    }
+}
+
+/// Every source the WebView may ask for, checked and built in Rust.
+/// `configured`: the adb the user chose, if any.
+pub async fn resolve_request(
+    req: &SourceRequest,
+    configured: Option<std::path::PathBuf>,
+    smoke: bool,
+) -> Result<SourceSpec, CommandError> {
+    match req {
+        SourceRequest::Android {
+            serial,
+            package,
+            tag,
+        } => {
+            let blank = |v: &Option<String>| {
+                v.as_deref()
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(str::to_owned)
+            };
+            super::android::resolve(
+                configured,
+                serial,
+                blank(package).as_deref(),
+                blank(tag).as_deref(),
+            )
+            .await
+        }
+        other => resolve(other, smoke),
     }
 }
 
@@ -134,8 +175,12 @@ pub fn start(
                 source_id: match &spec {
                     SourceSpec::Synthetic(_) => "synthetic".into(),
                     SourceSpec::Process { .. } => "process".into(),
+                    SourceSpec::Adb(a) => format!("android:{}", a.serial),
                 },
-                kind: "tool".into(),
+                kind: match &spec {
+                    SourceSpec::Adb(_) => "mobile".into(),
+                    _ => "tool".into(),
+                },
                 event_count: 0,
             }],
         },
@@ -204,10 +249,9 @@ pub async fn capture_start(
     source: SourceRequest,
     record: bool,
 ) -> Result<CaptureDto, CommandError> {
-    let spec = resolve(
-        &source,
-        super::SMOKE.load(std::sync::atomic::Ordering::Relaxed),
-    )?;
+    let configured = store.with(super::android::chosen)?;
+    let smoke = super::SMOKE.load(std::sync::atomic::Ordering::Relaxed);
+    let spec = resolve_request(&source, configured, smoke).await?;
     let info = store.with(|s| start(s, &host, &investigation_id, spec, record))?;
     // Git context at run start, off the IPC path (stage 06 adapter, read-only)
     if let Some(run_id) = info.run_id.clone() {
@@ -283,6 +327,138 @@ pub async fn capture_list(
     investigation_id: String,
 ) -> Result<Vec<CaptureInfo>, CommandError> {
     Ok(host.supervisor.list(Some(&investigation_id)))
+}
+
+#[derive(Debug, Serialize)]
+pub struct FindDto {
+    pub dto_version: u32,
+    pub request_id: String,
+    pub items: Vec<LiveItem>,
+    pub info: CaptureInfo,
+}
+
+/// Lines of a capture that carry `request_id` (still in its buffer).
+#[tauri::command]
+pub async fn capture_find(
+    host: tauri::State<'_, CaptureHost>,
+    capture_id: String,
+    request_id: String,
+) -> Result<FindDto, CommandError> {
+    let request_id = request_id.trim().to_owned();
+    if request_id.is_empty() || request_id.len() > 200 {
+        return Err(CommandError {
+            code: "invalid",
+            message: "type a request id (at most 200 characters)".into(),
+        });
+    }
+    let (items, info) = host.supervisor.find(&capture_id, &request_id, 2000)?;
+    Ok(FindDto {
+        dto_version: DTO_VERSION,
+        request_id,
+        items,
+        info,
+    })
+}
+
+pub const PIN_MAX_LINES: usize = 200;
+
+/// Pins lines `from..=to` of a capture as evidence (the sanitized text as
+/// shown, with device time, level, tag, pid), with an optional first note.
+pub fn pin_lines(
+    store: &mut Store,
+    host: &CaptureHost,
+    investigation_id: &str,
+    capture_id: &str,
+    from_seq: u64,
+    to_seq: u64,
+    note_body: Option<&str>,
+) -> Result<super::workspace::PinDto, CommandError> {
+    let invalid = |m: String| CommandError {
+        code: "invalid",
+        message: m,
+    };
+    if to_seq < from_seq {
+        return Err(invalid("the last line is before the first".into()));
+    }
+    let (items, info) = host.supervisor.range(capture_id, from_seq, to_seq)?;
+    let lines: Vec<&LiveItem> = items
+        .iter()
+        .filter(|i| i.kind != crate::capture::ItemKind::Lifecycle || to_seq == from_seq)
+        .collect();
+    if lines.is_empty() {
+        return Err(CommandError {
+            code: "not_found",
+            message: "those lines have left the live buffer".into(),
+        });
+    }
+    if lines.len() > PIN_MAX_LINES {
+        return Err(invalid(format!(
+            "pin at most {PIN_MAX_LINES} lines at once ({} selected)",
+            lines.len()
+        )));
+    }
+    if info.owner != investigation_id {
+        return Err(invalid(
+            "this capture belongs to another investigation".into(),
+        ));
+    }
+    let mut ids: Vec<&str> = lines
+        .iter()
+        .filter_map(|i| i.request_id.as_deref())
+        .collect();
+    ids.dedup();
+    let title = match (lines.len(), ids.as_slice()) {
+        (1, _) => format!("1 line from {}", info.label),
+        (n, [one]) => format!("{n} lines of request {one} from {}", info.label),
+        (n, _) => format!("{n} lines from {}", info.label),
+    };
+    let evidence = crate::storage::NewEvidence {
+        kind: "log_lines".into(),
+        title,
+        snapshot: json!({
+            "schema": 1,
+            "source": info.label,
+            "lines": lines,
+        }),
+        provenance: json!({
+            "capture_id": info.id,
+            "run_id": info.run_id,
+            "from_seq": from_seq,
+            "to_seq": to_seq,
+            "generations": lines.iter().map(|i| i.generation).collect::<std::collections::BTreeSet<_>>(),
+        }),
+        live_ref: Some(json!({"capture_id": info.id, "from_seq": from_seq, "to_seq": to_seq})),
+    };
+    let (evidence, note) = store.pin(investigation_id, evidence, note_body)?;
+    Ok(super::workspace::PinDto {
+        dto_version: DTO_VERSION,
+        evidence,
+        note,
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn pin_capture_lines(
+    store: tauri::State<'_, StoreState>,
+    host: tauri::State<'_, CaptureHost>,
+    investigation_id: String,
+    capture_id: String,
+    from_seq: u64,
+    to_seq: u64,
+    note_body: Option<String>,
+) -> Result<super::workspace::PinDto, CommandError> {
+    store.with(|s| {
+        pin_lines(
+            s,
+            &host,
+            &investigation_id,
+            &capture_id,
+            from_seq,
+            to_seq,
+            note_body.as_deref(),
+        )
+    })
 }
 
 /// Same path as a real wake notification (not wired to macOS yet).

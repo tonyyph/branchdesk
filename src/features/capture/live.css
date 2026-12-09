@@ -154,3 +154,98 @@
     scroll-behavior: auto;
   }
 }
+
+/* ---- Android source (stage 08) ---- */
+.android-picker {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.android-adb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.android-adb p {
+  flex: 1 1 320px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.android-devices {
+  display: grid;
+  gap: var(--space-1);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.android-device {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+.android-device.is-unusable {
+  color: var(--text-muted);
+}
+.android-problem {
+  display: block;
+  color: var(--warning);
+}
+.android-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.android-filter select {
+  max-width: 360px;
+}
+.android-filter input {
+  width: 14ch;
+}
+.live-find {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.live-find input {
+  width: 18ch;
+}
+.live-filter {
+  margin: 0;
+}
+.live-level {
+  flex: none;
+  width: 2ch;
+  text-align: center;
+  font-weight: 600;
+  border-radius: var(--radius-s);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.live-level-W {
+  color: var(--warning);
+}
+.live-level-E,
+.live-level-F,
+.live-level-A {
+  color: var(--missing);
+}
+.live-tag {
+  flex: none;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+.live-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
