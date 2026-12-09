@@ -18,6 +18,6 @@ export default defineConfig(() => ({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "packages/*/src/**/*.test.ts", "examples/*/src/**/*.test.ts"],
   },
 }));

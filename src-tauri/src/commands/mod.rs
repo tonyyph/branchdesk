@@ -7,6 +7,7 @@ pub mod databases;
 pub mod dto;
 pub mod git;
 pub mod http;
+pub mod imports;
 pub mod ios;
 pub mod recorded;
 pub mod workspace;
@@ -450,7 +451,12 @@ mod tests {
             [
                 "payload.**.duration_ms",
                 "payload.**.render_ms",
-                "payload.**.attempt"
+                "payload.**.attempt",
+                "payload.**.request_id",
+                "payload.**.operation_id",
+                "payload.**.trace_id",
+                "payload.**.span_id",
+                "payload.**.parent_span_id"
             ]
         );
     }

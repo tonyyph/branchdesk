@@ -230,3 +230,24 @@ fn unified_log_ndjson_lines() {
     );
     assert_eq!(parse_timestamp("yesterday"), None);
 }
+
+/// Seen on Xcode 26.4 with Expo Go (React Native): console.log lines carry a
+/// time, level and thread prefix and no subsystem.
+#[test]
+fn react_native_console_lines_are_unwrapped() {
+    let line = r#"{"messageType":"Default","eventType":"logEvent","subsystem":"","category":"","processImagePath":"\/x\/Expo Go.app\/Expo Go","timestamp":"2026-12-09 23:53:25.220000+0700","eventMessage":"2026-12-09 23:53:25.220 [info][tid:com.facebook.react.runtime.JavaScript] {\"schema_version\":1,\"step\":\"cache.merge\"}","processID":91539,"threadID":3}"#;
+    let StreamEvent::Log(l) = parse_stream_line(line) else {
+        panic!()
+    };
+    assert_eq!(
+        (l.level, l.tag.as_str(), l.process.as_str()),
+        ('I', "Expo Go:javascript", "Expo Go")
+    );
+    assert_eq!(l.message, r#"{"schema_version":1,"step":"cache.merge"}"#);
+    assert_eq!(
+        strip_rn_prefix("2026-12-09 23:53:25.220 [error][tid:main] boom"),
+        Some(('E', "boom"))
+    );
+    assert_eq!(strip_rn_prefix("[info][tid:x] not a stamp"), None);
+    assert_eq!(strip_rn_prefix("plain message"), None);
+}

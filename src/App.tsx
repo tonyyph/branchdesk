@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   appVersion,
   compareRecordedRuns,
+  importRunFile,
   captureStopInvestigation,
   investigationCreate,
   investigationOpen,
@@ -524,6 +525,13 @@ export default function App() {
               onCompare={(baseline, candidate) => {
                 setRecordedPair({ baseline, candidate });
                 setView("compare");
+              }}
+              onImport={async () => {
+                const r = await importRunFile(inv.investigation.id);
+                if (r) {
+                  setInv((cur) => (cur && cur.investigation.id === r.run.investigation_id ? { ...cur, runs: [...cur.runs, r.run] } : cur));
+                }
+                return r;
               }}
             />
           )}

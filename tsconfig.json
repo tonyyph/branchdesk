@@ -20,6 +20,6 @@
     "noImplicitOverride": true,
     "types": ["vite/client"]
   },
-  "include": ["src"],
+  "include": ["src", "packages/rn-trace/src", "examples/ledger-demo/src"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

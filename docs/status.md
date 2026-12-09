@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 11 done → next is 12.** Last updated 2026-12-09.
-Stages 01–10 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba87a`, `a67ad84`, `bcc1a8b`, `d42eb9a` on `master`). Stage 11 is uncommitted in the working tree.
+**Current stage: 12 done → next is 13.** Last updated 2026-12-10.
+Stages 01–11 are committed (… `d42eb9a`, `7da0bbd` on `master`). Stage 12 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -33,8 +33,12 @@ Stages 01–10 are committed (`482bb7d`, `5e6ed99`, `4c3df27`, `4bb826f`, `cbba8
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
 | `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/11/` (earlier sets kept in `04/`–`10/`); needs Homebrew PostgreSQL (`initdb`, `pg_ctl`) for its throw-away cluster | PASS, 19 shots |
 | `BRANCHDESK_IOS_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_GATE_SERIAL=<adb serial> cargo test --manifest-path src-tauri/Cargo.toml --test ios_device -- --ignored --nocapture` | iOS Simulator gate on a real simulator (shuts it down and boots it again) + a real Android run, compared | PASS (see stage 10) |
+| `node --experimental-strip-types --experimental-sqlite --no-warnings examples/ledger-demo/scripts/make-runs.ts [out]` | ledger demo: good + bad run files and the backend DB without a phone (stage 12) | ok, 16 + 16 events |
+| `BRANCHDESK_DEMO_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_DEMO_METRO=exp://127.0.0.1:8082 cargo test --manifest-path src-tauri/Cargo.toml --test demo_device -- --ignored --nocapture` | ledger demo app in Expo Go on a real simulator, captured, compared, DB queried (needs Metro: `cd examples/ledger-demo/app && npx expo start --port 8082`) | PASS (see stage 12) |
 | `cargo test --manifest-path src-tauri/Cargo.toml --lib keychain_round_trip -- --ignored` | real login-Keychain round trip (own service name, item removed) | PASS |
 | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 12 (2026-12-10): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 56 (incl. 4 rn-trace + 2 ledger demo), cargo 129 unit + all flows incl. **demo_flow (2, runs the demo with node)**, ignored: Keychain, Android gate, iOS gate, demo device gate (run separately: PASS); `pnpm smoke` PASS (48 checks in launch 1 incl. 2 demo checks; 1 earlier run failed `http.send_once…` once on a timeout, then passed in 3 runs); `smoke:shots` PASS but **its screenshots were deleted** (see stage 12).
 
 After stage 11 (2026-12-09): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 49; cargo 127 unit + 4 contract + 1 git flow + 2 capture flow + 1 android flow + 1 backend flow + 1 ios flow + 1 cross-platform compare + 1 db flow + 2 kill/reopen, plus **sql_postgres (a throw-away PostgreSQL 16.15 cluster)** and db_flow (SQLite fixture), ignored: Keychain, Android gate, iOS gate; `pnpm smoke` PASS 4 runs in a row after fixes (+ `smoke:shots` PASS twice): the user's PostgreSQL and SQLite unchanged after every run, no Branchdesk session left open, no Keychain item left.
 
@@ -369,6 +373,33 @@ Pending / not verified:
 - Pinned rows keep the 4,096-character preview of long values, not the full value.
 - The hang seen twice in the smoke layout check (above).
 
+## Stage 12 — React Native helper + end-to-end demo · done (human gate pending)
+
+**Helper** `packages/rn-trace/` (`@branchdesk/rn-trace`, one TS file, no deps, no native module, README): `createTracer({runId, enabled?, allowlist?, hideKeys?, sink?…})` → `operation(name)` → `step`, `snapshot` (allowlisted paths such as `after.transactions[].id`; no allowlist → empty payload marked truncated), `request({method, route})` → attempt with `headers` (`X-Request-Id`, `X-Operation-Id`) + `response()` / `error()`; retries = new attempt, same operation. Payloads are functions, evaluated only when enabled; **default `enabled = __DEV__`** (production emits nothing, evaluates nothing, adds no headers). Secret-looking keys → `[REDACTED]`; oversize lines replaced by a note. `fetch` is never patched; lines go to `console.log` (logcat `ReactNativeJS`, iOS unified log).
+
+**Demo** `examples/ledger-demo/` (fake data, README): pure `mergeTransactions(cache, incoming, good|bad)` (bad matches by id only → optimistic `local_…` row stays → Demo Coffee twice), shared scenario `src/flow.ts` (pay → background → foreground → refresh → merge → render), loopback backend `backend/server.ts` (node:sqlite, `seed.sql`, `--host` for a phone on Wi-Fi) that logs v1 events with the app's request **and operation** ids and echoes the request id; `scripts/make-runs.ts` makes `out/good.jsonl` / `out/bad.jsonl` (10 app + 6 backend events each) and the bad run's DB without a phone; Expo app `app/` (Expo SDK 58 / RN 0.88, Expo Go; Run good / Run bad buttons and a `…/--/run?mode=` deep link; host per platform: iOS `127.0.0.1`, Android emulator `10.0.2.2`, phone `EXPO_PUBLIC_DEMO_BACKEND`). `node_modules`, `.expo`, `out/` are git-ignored.
+
+**Branchdesk changes**
+- **Import a run file…** (Runs): native picker (Rust) → `parse_jsonl` with Branchdesk's limits (≤ 64 MB) → a recorded run with origin `{kind: "import", file, run_ids, events, parse_errors}` and per-source counts; Branchdesk keeps a copy in `<data>/imports/<run>.jsonl`. Bad lines are reported by number and reason only; a file with no valid event is refused (`no_events`). Imported runs are compared like recorded live runs, and their request ids are offered as SQL parameters.
+- Compare: request/operation/trace/span ids inside payloads are **volatile by default** (`**.request_id` …): found when a backend echoed the random request id in its body and the comparison reported it as the first difference (regression test; golden regenerated, shape unchanged).
+- iOS adapter: React Native's `console.log` prefix (`2026-… [info][tid:…] `) is unwrapped so the event line parses (seen on Xcode 26.4 + Expo Go; unit test).
+- The contract requires `seq` from 1: the helper and the backend first counted from 0 — caught by `demo_flow`, fixed.
+
+Verified on this Mac:
+- vitest: helper (v1 events, correlation, retries, off in production with no evaluation, allowlist, sanitize/oversize/throwing payload), demo (merge deterministic; scenario good/bad against a fake fetch, header ids = event ids), UI import test (cancel, unreadable file, two imports preselected, compare).
+- `tests/demo_flow.rs`: runs `make-runs.ts` with node, parses both files (0 errors, 10 + 6 events, every app request has its backend `http.received`), imports both, compare → **first difference `refresh_transactions / cache.merge` on `mobile.app`, `after_count: 2 → 3`**; only `cache.merge` and `render.list` change; imported request ids offered; the bad POST id on the backend DB → **1 row `tx_1001 cr_55`**. Plus import refusals (no events, bad lines by number, no content leaked).
+- **iOS Simulator, real** (iPhone 17 Pro, iOS 26.4, Expo Go, `tests/demo_device.rs`, run twice, PASS after the fixes above): per run a fresh backend + Branchdesk capture of process "Expo Go" + backend log tail, deep link → 10 app events each; the POST request id finds its 3 backend lines (http.received, db.insert, http.response); compare of the two app recordings → first difference `cache.merge` (`after_count: 2 → 3`); DB by the bad request id → `tx_1001`.
+- **Android emulator, real** (AVD `Pixel`, Expo Go via `10.0.2.2`): 10 `mobile.android` events in logcat `ReactNativeJS` (`seq` from 1, `after_count` 3), backend 6 lines all carrying the app's operation ids. Checked with adb/logcat directly, not through a Branchdesk capture of this app (the adb path itself is covered by stage 08's gate).
+- **Native smoke**: the script runs the README's headless command, the real **Import a run file…** button imports `good.jsonl` then `bad.jsonl` (in smoke the picker reads a queue file the script wrote), Compare shows `cache.merge … after_count: 2 → 3`; in Databases a new query on the demo DB, `:request_id` filled from the imported ids: exactly one id → 1 row `tx_1001 (cr_55, Demo Coffee)`.
+
+Pending / not verified:
+- **Gate: another person follows the README and makes two runs without changing Branchdesk code** — needs someone else; only I followed it (paths A and B).
+- Screenshots: `pnpm smoke:shots` passed, but another app's window was in front of the Branchdesk window and the window captures showed it (private browsing content), so `docs/screenshots/12/` was deleted. Re-run `pnpm smoke:shots` with nothing covering the window. The capture method takes the screen area of the window, not the window itself; earlier sets may deserve a look.
+- Physical phones (iOS device, Android over USB/Wi-Fi with `--host 0.0.0.0`): not tried. Expo dev builds / bare RN: not tried (Expo Go only).
+- The Android run of the demo app was not captured through Branchdesk's Live UI in a test (iOS was).
+- `http.send_once_confirm_resend_secret_hidden` timed out once in the smoke (backend line of the send), passed in the 3 runs after; no change made in that area.
+- Port 8081 was taken by another Metro on this Mac; the README uses 8082.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
@@ -379,6 +410,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 12
+## Next: stage 13
 
-Start from `docs/branchdesk-playbook.md` prompt 12 (React Native helper + end-to-end demo). Hooks: request ids flow from mobile captures into SQL parameters and HTTP correlation; the DB fixture and the backend fake can seed the demo. Open: TLS against a real remote DB, pins on recorded comparisons (10), physical Android (08), crash orphans / real sleep-wake (07), Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 13. Hooks: imported run files and recorded live runs compare in one screen; the ledger demo (`examples/ledger-demo`) gives a reproducible good/bad pair with backend and DB. Open: the stage 12 human gate (README by another person), screenshots of stage 12, physical phones, TLS against a real remote DB, Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.

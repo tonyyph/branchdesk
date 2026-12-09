@@ -776,6 +776,22 @@ export async function compareRecordedRuns(baselineRunId: string, candidateRunId:
   return assertVersion(await invoke<CompareResult>("compare_recorded_runs", { baselineRunId, candidateRunId }));
 }
 
+/** A run file imported through the native picker (event contract v1 lines). Mirrors `commands::imports::ImportedDto`. */
+export interface ImportedRun {
+  dto_version: number;
+  run: StoredRun;
+  events: number;
+  sources: { source_id: string; kind: string; event_count: number }[];
+  /** "line N: reason (kind)", never line content */
+  errors: string[];
+  errors_total: number;
+}
+/** Opens the native file picker; null when cancelled. */
+export async function importRunFile(investigationId: string): Promise<ImportedRun | null> {
+  const r = await invoke<ImportedRun | null>("import_run_file", { investigationId });
+  return r ? assertVersion(r) : null;
+}
+
 export function smokeBackendUrl(): Promise<string | null> {
   return invoke<string | null>("smoke_backend_url");
 }
@@ -1051,8 +1067,9 @@ export function dbRequestIds(investigationId: string): Promise<string[]> {
 export async function pinDbRows(investigationId: string, token: string, rows: number[], columns: number[], noteBody: string | null): Promise<PinDto> {
   return assertVersion(await invoke<PinDto>("pin_db_rows", { investigationId, token, rows, columns, noteBody }));
 }
-export function smokeDbSqlite(workspaceId: string): Promise<DbProfile | null> {
-  return invoke<DbProfile | null>("smoke_db_sqlite", { workspaceId });
+/** Smoke only: the fixture SQLite file, or ("demo") the ledger demo backend's database. */
+export function smokeDbSqlite(workspaceId: string, which: "fixture" | "demo" = "fixture"): Promise<DbProfile | null> {
+  return invoke<DbProfile | null>("smoke_db_sqlite", { workspaceId, which });
 }
 export function smokeDbPostgres(): Promise<{ host: string; port: number; database: string; user: string; password: string } | null> {
   return invoke("smoke_db_postgres");

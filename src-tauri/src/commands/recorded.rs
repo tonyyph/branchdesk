@@ -157,8 +157,18 @@ pub fn read_recorded(
         code: "run_not_comparable",
         message: format!("{} cannot be compared: {why}", run.label),
     };
+    if run.origin.get("kind").and_then(Value::as_str) == Some("import") {
+        let events = super::imports::imported_events(data_dir, run_id)?;
+        return Ok(RecordedRun {
+            run,
+            events,
+            skipped_lines: 0,
+        });
+    }
     if run.origin.get("kind").and_then(Value::as_str) != Some("capture") {
-        return Err(not_comparable("it is not a recorded live run"));
+        return Err(not_comparable(
+            "it is not a recorded live run or an imported file",
+        ));
     }
     if run.persistence != "recorded" {
         return Err(not_comparable("it was not recorded to disk"));

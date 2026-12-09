@@ -137,6 +137,9 @@ export class FakeStore {
   private now() {
     return 1_765_184_400_000 + ++this.tick * 1000;
   }
+  /** File names the fake picker returns, in order (null = cancelled, "broken" = unreadable). */
+  importQueue: (string | null)[] = [];
+
   private id(p: string) {
     return `${p}_f${++this.tick}`;
   }
@@ -743,6 +746,32 @@ export class FakeStore {
             { bundle_id: "com.apple.Preferences", pid: 900, executable: "Preferences", display_name: "Settings" },
           ],
         });
+      case "import_run_file": {
+        // next queued file name; null = the user cancelled the picker
+        const name = this.importQueue.length > 0 ? this.importQueue.shift() : "good";
+        if (name === null || name === undefined) return v(null);
+        if (name === "broken") {
+          throw { code: "no_events", message: "no event in broken.jsonl could be read; first problem: line 1: expected value (json)" };
+        }
+        const t = Date.now();
+        const sources = [
+          { source_id: "mobile.app", kind: "mobile", event_count: 10 },
+          { source_id: "backend.api", kind: "backend", event_count: 6 },
+        ];
+        const run: StoredRun = {
+          id: this.id("run"),
+          investigation_id: String(a.investigationId),
+          label: `Imported: ${name}`,
+          role: null,
+          persistence: "recorded",
+          origin: { kind: "import", file: `${name}.jsonl`, run_ids: [name], events: 16, parse_errors: 0 } as StoredRun["origin"],
+          event_count: 16,
+          created_at: t,
+          sources,
+        };
+        this.runs.push(run);
+        return v({ dto_version: 1, run: structuredClone(run), events: 16, sources, errors: [], errors_total: 0 });
+      }
       case "compare_recorded_runs": {
         const label = (id: unknown) => this.runs.find((r) => r.id === id)?.label ?? String(id);
         return v({

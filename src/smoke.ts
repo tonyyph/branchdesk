@@ -327,6 +327,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   await backendPhaseOne(checks);
   await iosPhaseOne(checks);
   await dbPhaseOne(checks);
+  await demoPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -1166,6 +1167,87 @@ async function waitForAsync(probe: () => Promise<boolean>, timeoutMs: number, wh
 }
 
 // ---- the user's databases (stage 11) -----------------------------------------------------
+
+const DEMO_SQL =
+  "SELECT t.id, t.client_ref, t.status, t.amount_minor, t.merchant FROM payment_requests r JOIN transactions t ON t.id = r.transaction_id WHERE r.request_id = :request_id";
+
+/** Stage 12: the ledger demo's two runs (made by its README's headless command), imported as files. */
+async function demoPhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("demo.import_two_runs_and_compare", async () => {
+      goTo("Runs");
+      const section = await waitFor(() => byLabel("Recorded live runs"), 10_000, "recorded runs");
+      for (const mode of ["good", "bad"]) {
+        const btn = await waitFor(() => [...section.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Import a run file…" && !b.disabled), 10_000, "import button");
+        btn.click();
+        await waitFor(() => (section.querySelector("[role=status]")?.textContent?.includes(`Imported: ${mode}:`) ? true : null), 15_000, `imported ${mode}`).catch(() => {
+          throw new Error(`import ${mode}: ${section.querySelector("[role=status],[role=alert]")?.textContent ?? "no message"}`);
+        });
+      }
+      const status = section.querySelector("[role=status]")?.textContent ?? "";
+      expect(status.includes("16 events from backend.api (6), mobile.app (10)"), status);
+      const selects = [...section.querySelectorAll<HTMLSelectElement>("select")];
+      expect(selects[0]?.selectedOptions[0]?.textContent?.startsWith("Imported: good") === true, `baseline ${selects[0]?.selectedOptions[0]?.textContent}`);
+      expect(selects[1]?.selectedOptions[0]?.textContent?.startsWith("Imported: bad") === true, `candidate ${selects[1]?.selectedOptions[0]?.textContent}`);
+      buttonNamed("Compare these runs")?.click();
+      await waitFor(() => (document.body.textContent ?? "").includes("Recorded live runs.") || null, 10_000, "recorded compare");
+      const list = await waitFor(() => document.querySelector("[role=listbox]"), 15_000, "compare rows");
+      await waitFor(() => (list.querySelectorAll("[role=option]").length > 0 ? true : null), 15_000, "rows");
+      const finding = await waitFor(() => (textOf("[aria-label=Result]").includes("cache.merge") ? textOf("[aria-label=Result]") : null), 10_000, "first difference").catch(() => {
+        throw new Error(`result: ${textOf("[aria-label=Result]").slice(0, 300)}`);
+      });
+      expect(finding.includes("after_count: 2 → 3"), finding.slice(0, 300));
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      await shot("compare-imported-demo", checks);
+      buttonNamed("Back to the sample comparison")?.click();
+      await waitFor(() => (!(document.body.textContent ?? "").includes("Recorded live runs.") ? true : null), 10_000, "back to sample");
+      return `imported good + bad (16 events each, mobile.app + backend.api); first difference: ${finding.slice(0, 140)}`;
+    }),
+  );
+  checks.push(
+    await check("demo.request_id_from_import_finds_db_row", async () => {
+      const ws = (await workspaceOpen()).workspace.id;
+      const p = await smokeDbSqlite(ws, "demo");
+      if (!p) throw new Error("no demo SQLite");
+      goTo("Notes");
+      await waitFor(() => (textOf(".toolbar-title") !== "Databases" ? true : null), 5000, "left Databases");
+      goTo("Databases");
+      const item = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".http-list button")].find((b) => b.textContent?.includes(p.name)), 10_000, "demo profile listed");
+      item.click();
+      buttonNamed("New query")?.click();
+      const q = await waitFor(() => byLabel("Saved query"), 5000, "query editor");
+      const nameBox = labelled<HTMLInputElement>(q, "Query name");
+      if (nameBox) setInput(nameBox, "Demo: transaction of a request");
+      const sqlBox = q.querySelector<HTMLTextAreaElement>("textarea");
+      if (!sqlBox) throw new Error("no SQL box");
+      setTextArea(sqlBox, DEMO_SQL);
+      const pname = await waitFor(() => byLabel<HTMLInputElement>("Parameter 1 name"), 5000, "parameter row");
+      setInput(pname, "request_id");
+      const fill = await waitFor(() => byLabel<HTMLSelectElement>("Fill :request_id from a request id"), 5000, "request id picker");
+      // the demo's ids look like req_<12 hex>; the imported runs offer four of them
+      const demoIds = [...fill.options].map((o) => o.value).filter((v) => /^req_[0-9a-f]{12}$/.test(v));
+      expect(demoIds.length >= 4, `imported request ids offered: ${demoIds.join(", ")}`);
+      const hits: string[] = [];
+      const seen: string[] = [];
+      for (const id of demoIds) {
+        setSelect(fill, id);
+        const res = await runAndWait(`Run on ${p.name}`);
+        if (res.getAttribute("role") === "alert") throw new Error(`query failed: ${res.textContent}`);
+        seen.push(`${id}: ${(res.textContent ?? "").slice(0, 80)}`);
+        if ((res.textContent ?? "").includes("tx_1001")) hits.push(id);
+      }
+      // only the bad run's POST is in this database (the bad run's backend), and it made one row
+      expect(hits.length === 1, `ids with a row: ${hits.join(", ")}; value box ${byLabel<HTMLInputElement>("Value of :request_id")?.value}; ${seen.join(" | ")}`);
+      setSelect(fill, hits[0] ?? "");
+      const last = await runAndWait(`Run on ${p.name}`);
+      const body = last.textContent ?? "";
+      expect(body.includes("1 row") && body.includes("cr_55") && body.includes("Demo Coffee"), body.slice(0, 200));
+      await shot("db-demo-request", checks);
+      return `${demoIds.length} imported request ids offered; ${hits[0]} → 1 row tx_1001 (cr_55, Demo Coffee) in the demo backend's database`;
+    }),
+  );
+}
 
 const GATE_SQL =
   "SELECT t.id, t.client_ref, t.status, t.amount, t.merchant, t.note, t.created_at, t.receipt, t.card_token FROM payment_requests r JOIN transactions t ON t.id = r.transaction_id WHERE r.request_id = :request_id";

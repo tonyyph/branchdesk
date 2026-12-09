@@ -461,6 +461,22 @@ pub fn recent_request_ids(
             }
         }
     }
+    // imported and recorded runs of the investigation
+    if let Ok(view) = store.open_investigation(investigation_id) {
+        for run in view.runs.iter().rev() {
+            if run.origin.get("kind").and_then(Value::as_str) == Some("import") {
+                if let Ok(events) = super::imports::imported_events(&caps.data_dir, &run.id) {
+                    for e in &events {
+                        if let Some(r) = &e.correlation.request_id {
+                            if !out.contains(r) && out.len() < 100 {
+                                out.push(r.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     let inv = store.investigation(investigation_id)?;
     if let Some(sample) = inv
         .origin
@@ -556,17 +572,24 @@ pub async fn db_choose_sqlite<R: tauri::Runtime>(
         .map(Some)
 }
 
-/// Smoke only: the fixture SQLite file the smoke script built.
+/// Smoke only: the fixture SQLite file the smoke script built, or (`demo`)
+/// the ledger demo backend's database the smoke generated.
 #[tauri::command]
 pub async fn smoke_db_sqlite(
     store: tauri::State<'_, StoreState>,
     host: tauri::State<'_, DbHost>,
     workspace_id: String,
+    which: Option<String>,
 ) -> Result<Option<ProfileDto>, CommandError> {
     if !super::SMOKE.load(Ordering::Relaxed) {
         return Ok(None);
     }
-    let Ok(path) = std::env::var("BRANCHDESK_SMOKE_SQLITE") else {
+    let var = if which.as_deref() == Some("demo") {
+        "BRANCHDESK_SMOKE_DEMO_SQLITE"
+    } else {
+        "BRANCHDESK_SMOKE_SQLITE"
+    };
+    let Ok(path) = std::env::var(var) else {
         return Ok(None);
     };
     store

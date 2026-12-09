@@ -9,7 +9,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -297,6 +297,23 @@ const sqliteDigest = () => createHash("sha256").update(readFileSync(sqliteFile))
 const sqliteBefore = sqliteDigest();
 console.log(`smoke: throw-away PostgreSQL on 127.0.0.1:${pgPort} (${pgBefore}); SQLite fixture ${sqliteBefore.slice(0, 12)}`);
 
+// Stage 12: the ledger demo, generated the way its README says (headless
+// runs), so the smoke imports real good/bad run files and queries the demo
+// backend's database. The import button "picks" the files in queue.txt.
+const demoDir = join(childDir, "ledger-demo");
+{
+  const r = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--experimental-sqlite", "--no-warnings", "scripts/make-runs.ts", demoDir],
+    { cwd: join(ROOT, "examples/ledger-demo"), encoding: "utf8" },
+  );
+  if (r.status !== 0) throw new Error(`ledger demo make-runs: ${r.stderr}`);
+  writeFileSync(join(demoDir, "queue.txt"), "good.jsonl\nbad.jsonl\n");
+  // its own name, so it is not confused with the fixture's ledger.sqlite in the profile list
+  renameSync(join(demoDir, "ledger.sqlite"), join(demoDir, "demo-backend.sqlite"));
+  console.log(`smoke: ledger demo runs → ${demoDir} (${r.stdout.trim().split("\n").length} lines of summary)`);
+}
+
 // 1: fresh store, gate + note + layouts, then close the window like a user.
 // 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
 const PHASES = [1, 2, 3];
@@ -323,6 +340,8 @@ function runPhase(phase) {
         FAKE_SIMCTL_DIR: fakeSimDir,
         BRANCHDESK_SMOKE_BACKEND_URL: backendUrl,
         BRANCHDESK_KEYCHAIN_SERVICE: keychainService,
+        BRANCHDESK_SMOKE_IMPORT_DIR: demoDir,
+        BRANCHDESK_SMOKE_DEMO_SQLITE: join(demoDir, "demo-backend.sqlite"),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

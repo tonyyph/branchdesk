@@ -502,3 +502,37 @@ fn twenty_thousand_good_vs_good_is_clean() {
     let res = cmp(&b, &c);
     assert_eq!(res.verdict, Verdict::NoDifference);
 }
+
+/// Regression (stage 12, seen with the ledger demo on the iOS Simulator):
+/// the backend echoed the request id in its JSON body, the app logged the
+/// body, and the comparison reported that random id as the first
+/// difference instead of the cache merge.
+#[test]
+fn correlation_ids_echoed_in_payloads_are_volatile() {
+    let mut good = run("good");
+    let mut bad = run("good");
+    for (side, rid) in [(&mut good, "req_aaaa"), (&mut bad, "req_bbbb")] {
+        for e in side.iter_mut() {
+            if e.step == "http.response" {
+                e.payload
+                    .insert("body_request_id".into(), Value::String("same".into()));
+                e.payload.insert(
+                    "echo".into(),
+                    serde_json::json!({"request_id": rid, "trace_id": rid, "operation_id": rid}),
+                );
+            }
+        }
+    }
+    let c = cmp(&good, &bad);
+    assert!(
+        c.first_difference.is_none(),
+        "ids in payloads are not differences: {:?}",
+        c.first_difference.as_ref().map(|f| &f.reason)
+    );
+    // a business field with the same shape still counts
+    for e in bad.iter_mut().filter(|e| e.step == "http.response") {
+        e.payload
+            .insert("body_request_id".into(), Value::String("other".into()));
+    }
+    assert!(cmp(&good, &bad).first_difference.is_some());
+}

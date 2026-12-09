@@ -22,6 +22,11 @@ release (stage 16) states only what was tested.
 - **Databases (read only)**: PostgreSQL (tested with 16.15; non-superuser
   role required; TLS required off this Mac) and SQLite files; saved queries
   with bound parameters; typed results; pins of chosen rows.
+- **Run files**: import a JSON-lines file of event-contract v1 events (any
+  sources) and compare it like a recorded run. **React Native helper**
+  (`packages/rn-trace`, opt-in, off in production builds) and an end-to-end
+  demo with fake data (`examples/ledger-demo`, tested in Expo Go on an iOS
+  Simulator and an Android emulator).
 
 ### Known limits
 

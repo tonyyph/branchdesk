@@ -971,6 +971,35 @@ describe("iOS Simulator", () => {
   });
 });
 
+describe("Importing run files", () => {
+  it("imports two run files, compares them, and reports a file it cannot read", async () => {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    click("Runs");
+    let section = await screen.findByRole("region", { name: "Recorded live runs" });
+    store.importQueue = [null, "broken", "good", "bad"];
+    fireEvent.click(within(section).getByRole("button", { name: "Import a run file…" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("import_run_file", expect.objectContaining({})));
+    expect(screen.queryByRole("alert")).toBeNull(); // cancelled: nothing to say
+    fireEvent.click(within(section).getByRole("button", { name: "Import a run file…" }));
+    expect((await within(section).findByRole("alert")).textContent).toMatch(/no event in broken\.jsonl could be read/);
+    fireEvent.click(within(section).getByRole("button", { name: "Import a run file…" }));
+    expect((await within(section).findByRole("status")).textContent).toMatch(/Imported: good: 16 events from mobile\.app \(10\), backend\.api \(6\)/);
+    section = screen.getByRole("region", { name: "Recorded live runs" });
+    fireEvent.click(within(section).getByRole("button", { name: "Import a run file…" }));
+    await waitFor(() => expect(within(section).getByRole("status").textContent).toMatch(/Imported: bad/));
+    expect(within(section).getAllByRole("listitem").filter((li) => /imported file, mobile\.app \+ backend\.api · 16 events/.test(li.textContent ?? ""))).toHaveLength(2);
+    expect((within(section).getByRole("combobox", { name: "Baseline" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toMatch(/Imported: good/);
+    expect((within(section).getByRole("combobox", { name: "Candidate" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toMatch(/Imported: bad/);
+    click("Compare these runs");
+    expect(await screen.findByText(/Recorded live runs\./)).toBeTruthy();
+    const [good, bad] = store.runs.filter((r) => r.origin.kind === "import");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("compare_recorded_runs", { baselineRunId: good?.id, candidateRunId: bad?.id }));
+  });
+});
+
 describe("Live view switching", () => {
   /** Regression (stage 10, seen as a smoke flake since stage 09): a poll of
    * the capture shown before answered after `setInfo(new capture)` but

@@ -59,3 +59,20 @@ account, no server.
 - TLS is required for databases that are not on this Mac.
 - Pinned rows keep the values as returned (secret columns hidden), with the
   query, its parameter values, the time and the environment.
+
+## Try it end to end: the ledger demo
+
+`examples/ledger-demo/README.md` walks through one bug from the phone to the
+database with fake data. Fastest path (no phone, Node ≥ 22.6):
+
+```sh
+cd examples/ledger-demo
+node --experimental-strip-types --experimental-sqlite --no-warnings scripts/make-runs.ts
+```
+
+Then in Branchdesk: **Runs → Import a run file…** → `out/good.jsonl`, again →
+`out/bad.jsonl` → **Compare these runs** (first difference: `cache.merge`);
+**Databases → Add SQLite file…** → `out/ledger.sqlite`, query by the bad
+run's request id → one row. The README also covers the app on an iOS
+Simulator (backend at `127.0.0.1`) or Android emulator (`10.0.2.2`), and the
+file format for teams that do not use the `packages/rn-trace` helper.

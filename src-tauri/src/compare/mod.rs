@@ -31,7 +31,19 @@ pub use volatile::VolatilePath;
 
 /// Defaults for the event contract v1 fixtures: timing and retry counters.
 /// Correlation IDs, `seq`, `source_time` and `ingest_time` are never compared.
-pub const DEFAULT_VOLATILE: &[&str] = &["**.duration_ms", "**.render_ms", "**.attempt"];
+/// Timing, retry counters and correlation ids copied into payloads (e.g. a
+/// request id a backend echoes in its body): they differ between any two
+/// runs and say nothing about the behaviour being compared.
+pub const DEFAULT_VOLATILE: &[&str] = &[
+    "**.duration_ms",
+    "**.render_ms",
+    "**.attempt",
+    "**.request_id",
+    "**.operation_id",
+    "**.trace_id",
+    "**.span_id",
+    "**.parent_span_id",
+];
 
 /// Buckets larger than this (m × n) are paired by order and flagged ambiguous.
 const MAX_BUCKET_CELLS: usize = 4096;

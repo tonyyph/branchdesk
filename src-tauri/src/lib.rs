@@ -102,6 +102,7 @@ pub fn run() {
             commands::ios::ios_status,
             commands::ios::ios_apps,
             commands::recorded::compare_recorded_runs,
+            commands::imports::import_run_file,
             commands::databases::db_workspace,
             commands::databases::db_save_profile,
             commands::databases::db_choose_sqlite,

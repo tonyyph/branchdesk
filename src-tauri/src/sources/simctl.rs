@@ -618,6 +618,14 @@ pub fn parse_stream_line(line: &str) -> StreamEvent {
                 (Some(sub), None) => sub.to_owned(),
                 _ => process.clone(),
             };
+            // React Native's console.log arrives as
+            // `2026-12-09 23:53:25.220 [info][tid:com.facebook.react.runtime.JavaScript] <message>`
+            let (level, tag, message) = match strip_rn_prefix(message) {
+                Some((rn_level, rest)) => {
+                    (rn_level, format!("{process}:javascript"), rest.to_owned())
+                }
+                None => (level, tag, message.to_owned()),
+            };
             StreamEvent::Log(LogLine {
                 ms: s("timestamp").and_then(parse_timestamp),
                 pid: v.get("processID").and_then(Value::as_i64).unwrap_or(0) as i32,
@@ -625,7 +633,7 @@ pub fn parse_stream_line(line: &str) -> StreamEvent {
                 level,
                 tag,
                 process,
-                message: message.to_owned(),
+                message,
             })
         }
         Some("lossEvent") => StreamEvent::Loss {
@@ -636,6 +644,33 @@ pub fn parse_stream_line(line: &str) -> StreamEvent {
         },
         None => StreamEvent::Unknown,
     }
+}
+
+/// `YYYY-MM-DD HH:MM:SS.mmm [level][tid:…] rest` (React Native's log
+/// function) → (level letter, rest).
+pub fn strip_rn_prefix(m: &str) -> Option<(char, &str)> {
+    let b = m.as_bytes();
+    let stamp_ok = b.len() > 25
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b[10] == b' '
+        && b[13] == b':'
+        && b[16] == b':'
+        && b[..4].iter().all(u8::is_ascii_digit);
+    if !stamp_ok {
+        return None;
+    }
+    let after = m.get(m.find(" [")? + 2..)?;
+    let (lvl, rest) = after.split_once("][tid:")?;
+    let (_, rest) = rest.split_once("] ")?;
+    let level = match lvl {
+        "error" => 'E',
+        "warn" => 'W',
+        "info" | "log" => 'I',
+        "trace" | "debug" => 'D',
+        _ => 'N',
+    };
+    Some((level, rest))
 }
 
 #[cfg(test)]
