@@ -150,19 +150,32 @@ function Snapshot({ evidence }: { evidence: Evidence }) {
   const row = evidence.snapshot;
   const status = STATUS[row.status];
   return (
-    <p className="snapshot-line small">
+    <p className="snapshot-line pin-line small">
       <span className={`status status-${row.status}`}>
         <span className="glyph" aria-hidden="true">
           {status.glyph}
         </span>
         {status.label}
       </span>{" "}
-      <span className="mono">{changeSummary(row) || "no field changes"}</span>
+      <span className="mono muted">{changeSummary(row) || "no field changes"}</span>
     </p>
   );
 }
 
 const SEARCH_DELAY_MS = 250;
+
+/** The snippet with the first match of the query marked (case-insensitive). */
+function Marked({ text, q }: { text: string; q: string }) {
+  const i = text.toLocaleLowerCase().indexOf(q.toLocaleLowerCase());
+  if (!q || i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
+}
 
 export function NotesView({ workspaceId, investigation, onOpenRow, onOpenHit, onNoteCreated, onNoteSaved }: Props) {
   const [query, setQuery] = useState("");
@@ -223,82 +236,92 @@ export function NotesView({ workspaceId, investigation, onOpenRow, onOpenHit, on
         </button>
       </header>
       <section className="content notes-content">
-        {createError && (
-          <p className="note-msg note-msg-error" role="alert">
-            <strong>Not saved.</strong> {createError}
-          </p>
-        )}
-        {q && (
-          <section aria-label="Search results" className="search-results">
-            {!results ? (
-              <p className="muted" role="status">
-                Searching…
-              </p>
-            ) : results.error ? (
-              <p className="note-msg note-msg-error" role="alert">
-                Search failed: {results.error}
-              </p>
-            ) : results.hits && results.hits.length === 0 ? (
-              <p className="muted" role="status">
-                Nothing in this workspace matches “{q}”.
-              </p>
-            ) : (
-              <ul className="hits">
-                {results.hits?.map((h) => (
-                  <li key={`${h.kind}:${h.id}`}>
-                    <button type="button" className="hit" onClick={() => onOpenHit(h)}>
-                      <span className="hit-title">
-                        <span className="mono">{h.title}</span>
-                        <span className="muted small">
-                          {h.kind === "note" ? "Note" : "Pin"} in {h.investigation_title}, {formatWhen(h.updated_at)}
-                        </span>
-                      </span>
-                      {h.kind === "note" && <span className="hit-snippet">{h.snippet || "(empty note)"}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
-        {notes.length === 0 ? (
-          <div className="empty">
-            <h2>No notes yet</h2>
-            <p className="muted">
-              In Compare, select a row and choose <strong>Pin and add note</strong>; in Git, pin a file or hunk. What
-              you pin is saved with the note, so it stays readable after the runs or the branch are gone.
+        <div className="notes-column">
+          {createError && (
+            <p className="note-msg note-msg-error" role="alert">
+              <strong>Not saved.</strong> {createError}
             </p>
-          </div>
-        ) : (
-          <ul className="note-list" aria-label="Notes in this investigation">
-            {notes.map((n) => {
-              const ev = n.evidence_id ? evidenceById.get(n.evidence_id) : undefined;
-              const anchor = ev?.provenance.anchor;
-              return (
-                <li key={n.id} className="note-card">
-                  <div className="note-card-head">
-                    <h2 className="note-card-title">
-                      {ev ? <span className="mono">{ev.title}</span> : "Note"}
-                    </h2>
-                    {anchor && (
-                      <button type="button" className="btn-link small" onClick={() => onOpenRow(anchor)}>
-                        Show row in Compare
+          )}
+          {q && (
+            <section aria-label="Search results" className="search-results">
+              {!results ? (
+                <p className="muted" role="status">
+                  Searching…
+                </p>
+              ) : results.error ? (
+                <p className="note-msg note-msg-error" role="alert">
+                  Search failed: {results.error}
+                </p>
+              ) : results.hits && results.hits.length === 0 ? (
+                <p className="muted" role="status">
+                  Nothing in this workspace matches “{q}”.
+                </p>
+              ) : (
+                <ul className="hits">
+                  <li className="hits-count" aria-hidden="true">
+                    {results.hits?.length === 1 ? "1 result" : `${results.hits?.length ?? 0} results`} for “{q}”
+                  </li>
+                  {results.hits?.map((h) => (
+                    <li key={`${h.kind}:${h.id}`}>
+                      <button type="button" className="hit" onClick={() => onOpenHit(h)}>
+                        <span className="hit-title">
+                          <span className="mono">{h.title}</span>
+                          <span className="faint small">
+                            {h.kind === "note" ? "Note" : "Pin"} in {h.investigation_title}, {formatWhen(h.updated_at)}
+                          </span>
+                        </span>
+                        {h.kind === "note" && (
+                          <span className="hit-snippet">{h.snippet ? <Marked text={h.snippet} q={q} /> : "(empty note)"}</span>
+                        )}
                       </button>
-                    )}
-                  </div>
-                  {ev && <Snapshot evidence={ev} />}
-                  <NoteEditor
-                    note={n}
-                    onSaved={onNoteSaved}
-                    autoFocus={n.id === focusId}
-                    label={ev ? `Note on ${ev.title}` : "Note"}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {notes.length === 0 ? (
+            <div className="empty">
+              <h2>No notes yet</h2>
+              <p className="muted">
+                In Compare, select a row and choose <strong>Pin and add note</strong>; in Git, pin a file or hunk. What
+                you pin is saved with the note, so it stays readable after the runs or the branch are gone.
+              </p>
+            </div>
+          ) : (
+            <ul className="note-list" aria-label="Notes in this investigation">
+              {notes.map((n) => {
+                const ev = n.evidence_id ? evidenceById.get(n.evidence_id) : undefined;
+                const anchor = ev?.provenance.anchor;
+                return (
+                  <li key={n.id} className="note-card">
+                    <div className="note-card-head">
+                      <h2 className="note-card-title">
+                        {ev ? <span className="mono">{ev.title}</span> : "Note"}
+                      </h2>
+                      <span className="faint small note-card-meta">
+                        {ev ? `Pinned ${formatWhen(ev.created_at)}` : `Written ${formatWhen(n.created_at)}`}
+                      </span>
+                      {anchor && (
+                        <button type="button" className="btn-link small" onClick={() => onOpenRow(anchor)}>
+                          Show row in Compare
+                        </button>
+                      )}
+                    </div>
+                    {ev && <Snapshot evidence={ev} />}
+                    <NoteEditor
+                      note={n}
+                      onSaved={onNoteSaved}
+                      autoFocus={n.id === focusId}
+                      label={ev ? `Note on ${ev.title}` : "Note"}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </section>
     </div>
   );
