@@ -7,7 +7,8 @@
 }
 
 .compare-toolbar {
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  flex-wrap: wrap; /* at large text sizes the verdict moves to a second line rather than being cut */
 }
 .pair {
   display: flex;
@@ -34,13 +35,10 @@
   background: var(--surface);
 }
 .verdict {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto; /* the result is never cut: the run pickers shrink first */
   text-align: right;
   color: var(--text-muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* the finding: the one sentence the whole screen exists for */
@@ -440,4 +438,29 @@
 }
 .recorded-pick select {
   max-width: 360px;
+}
+/* ---- Find in timeline (stage 14) ---- */
+.compare-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.compare-find input {
+  flex: 0 1 280px;
+  min-width: 120px;
+}
+/* the inspector's left edge can be dragged (stage 14); not in drawer mode */
+.inspector-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+@media (max-width: 1079px) {
+  .inspector-edge {
+    display: none;
+  }
 }

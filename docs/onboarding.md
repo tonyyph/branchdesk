@@ -92,3 +92,24 @@ file format for teams that do not use the `packages/rn-trace` helper.
    **Save as Markdown…** writes it where you choose; closing the panel writes
    nothing. Secrets and redacted fields appear as `[REDACTED]`. Editing notes
    later does not change a file already exported; earlier exports stay listed.
+
+## Keyboard and menus
+
+Every command is in the menu bar and in the action palette (**⌘K**: type a few
+letters of any word, Return runs it; an action that cannot run says why).
+
+| Keys | Does |
+|---|---|
+| ⌘K | Action palette |
+| ⌘F | Find in the view you are in (Compare timeline, Notes, Live) |
+| ⌘1 … ⌘9 | Compare, Runs, Notes, Git, Live, HTTP, Databases, Retest, Export |
+| ⌘J | Jump to the first difference |
+| ⌘N / ⌘O | New investigation / choose the workspace repository |
+| ⇧⌘O / ⇧⌘E | Import a run file / Export as Markdown |
+| ⌘= ⌘- ⌘0 | Larger / smaller / actual size |
+| ⌘/ | Keyboard shortcuts |
+
+In the Compare find field, Return goes to the next match, ⇧Return to the
+previous one, Esc clears it. The sidebar and the row details can be resized
+by dragging their edge, or with ← → (⇧ for bigger steps) after Tab-ing to it;
+Return or a double-click resets the width. Widths and zoom are kept.

@@ -142,11 +142,11 @@ export const Timeline = forwardRef<TimelineHandle, Props>(function Timeline({ re
                   )}
                 </span>
                 <Rail state={rails[r.index] ?? "joined"} />
-                <span className="opstep">
+                <span className="opstep" title={`${r.operation} ${r.step}`}>
                   <span className="op">{r.operation}</span>
                   <span className="step mono">{r.step}</span>
                 </span>
-                <span className="src mono">{sources[r.source]?.label}</span>
+                <span className="src mono" title={sources[r.source]?.label}>{sources[r.source]?.label}</span>
                 <span className="change mono">{changeSummary(r)}</span>
               </div>
             );

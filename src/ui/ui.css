@@ -1,0 +1,65 @@
+/* ---- shared primitives (stage 14) ---- */
+.splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  margin-left: -4px;
+  cursor: col-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background-color 120ms;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after {
+  background: var(--accent);
+  width: 2px;
+  left: 3px;
+}
+.splitter:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .splitter::after {
+    transition: none;
+  }
+}
+.copy-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  cursor: default;
+}
+.copy-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.path-text {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.path-head {
+  flex: 0 1 auto;
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.path-tail {
+  flex: 0 0 auto;
+}

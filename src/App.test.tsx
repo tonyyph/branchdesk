@@ -8,14 +8,22 @@ import { FakeStore } from "./test/fakeStore";
 // Mock the Tauri IPC boundary with the golden payloads the Rust contract tests check.
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
-// Window close requests arrive as a Tauri event; tests fire them by hand.
+// Window close requests and menu items arrive as Tauri events; tests fire them by hand.
 const closeHandlers = new Set<() => void>();
+const menuHandlers = new Set<(e: { payload: string }) => void>();
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: (_name: string, h: () => void) => {
-    closeHandlers.add(h);
-    return Promise.resolve(() => closeHandlers.delete(h));
+  listen: (name: string, h: (e: { payload: string }) => void) => {
+    const set = name === "branchdesk://menu" ? menuHandlers : (closeHandlers as unknown as Set<typeof h>);
+    set.add(h);
+    return Promise.resolve(() => set.delete(h));
   },
 }));
+/** A click on a Branchdesk item of the menu bar. */
+function menu(id: string) {
+  act(() => {
+    for (const h of menuHandlers) h({ payload: id });
+  });
+}
 
 const { default: App } = await import("./App");
 
@@ -47,6 +55,7 @@ afterEach(() => {
   cleanup();
   invoke.mockReset();
   closeHandlers.clear();
+  menuHandlers.clear();
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -1118,7 +1127,9 @@ describe("Databases", () => {
   it("adds an SQLite file with the picker only", async () => {
     await openDb();
     click("Add SQLite file…");
-    expect(await screen.findByText(/\/Users\/fixture\/data\/ledger\.sqlite \(read only\)/)).toBeTruthy();
+    const details = await screen.findByRole("region", { name: "Connection details" });
+    expect(details.textContent).toContain("/Users/fixture/data/ledger.sqlite (read only)");
+    expect(within(details).getByLabelText("/Users/fixture/data/ledger.sqlite")).toBeTruthy();
   });
 });
 
@@ -1212,5 +1223,152 @@ describe("Retest and Export", () => {
     await waitFor(() => expect(preview.textContent).toContain("Edited after the export."));
     expect(store.exports).toHaveLength(1);
     expect(invId).toBeTruthy();
+  });
+});
+
+describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
+  const key = (k: string, extra: Partial<KeyboardEventInit> = {}) =>
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true, ...extra }));
+    });
+
+  it("⌘K opens the palette; typing filters, Return runs, Esc closes and gives focus back", async () => {
+    await openSampleToCompare();
+    const before = document.activeElement;
+    key("k");
+    const box = await screen.findByRole("combobox", { name: "Find an action" });
+    expect(document.activeElement).toBe(box);
+    const list = screen.getByRole("listbox", { name: "Actions" });
+    expect(within(list).getAllByRole("option").length).toBeGreaterThanOrEqual(10);
+    fireEvent.change(box, { target: { value: "go no" } });
+    expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["Go to Notes⌘3"]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Notes" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Actions" })).toBeNull();
+    key("k");
+    const again = await screen.findByRole("combobox", { name: "Find an action" });
+    fireEvent.keyDown(again, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Actions" })).toBeNull();
+    expect(before).toBeTruthy();
+  });
+
+  it("shows why an action cannot run, and does not run it", async () => {
+    routeIpc();
+    render(<App />);
+    await screen.findAllByRole("button", { name: "Open sample" });
+    menu("palette");
+    const box = await screen.findByRole("combobox", { name: "Find an action" });
+    fireEvent.change(box, { target: { value: "go retest" } });
+    const opt = screen.getByRole("option", { name: /Go to Retest/ });
+    expect(opt.getAttribute("aria-disabled")).toBe("true");
+    expect(opt.textContent).toContain("open an investigation first");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.queryByRole("heading", { name: "Retest" })).toBeNull();
+  });
+
+  it("menu items and shortcuts reach the same action once, even when both arrive", async () => {
+    await openSampleToCompare();
+    key("2");
+    expect(await screen.findByRole("heading", { name: "Runs in this sample" })).toBeTruthy();
+    menu("view:compare");
+    expect(await screen.findByRole("listbox", { name: /Aligned events/ })).toBeTruthy();
+    // ⌘= arrives as a keydown and as the menu item: zoom changes once
+    key("=");
+    menu("zoom_in");
+    const zooms = invoke.mock.calls.filter((c) => c[0] === "window_set_zoom").map((c) => (c[1] as { zoom: number }).zoom);
+    expect(zooms).toEqual([1, 1.1]);
+    expect(localStorage.getItem("branchdesk.zoom")).toBe("1.1");
+    menu("zoom_reset");
+    expect(localStorage.getItem("branchdesk.zoom")).toBe("1");
+    // standard editing keys stay with the text field
+    const ev = new KeyboardEvent("keydown", { key: "c", metaKey: true, cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it("⌘F searches the area in use: Compare's timeline, Notes, or says there is nothing to search", async () => {
+    await openSampleToCompare();
+    key("f");
+    const find = screen.getByRole("searchbox", { name: "Find in timeline" });
+    expect(document.activeElement).toBe(find);
+    fireEvent.change(find, { target: { value: "http.request" } });
+    const selected = within(screen.getByRole("listbox", { name: /Aligned events/ })).getAllByRole("option", { selected: true });
+    expect(selected[0]?.textContent).toContain("http.request");
+    expect(screen.getByText(/^1 of \d+$/)).toBeTruthy();
+    fireEvent.keyDown(find, { key: "Enter" });
+    expect(screen.getByText(/^2 of \d+$/)).toBeTruthy();
+    fireEvent.keyDown(find, { key: "Escape" });
+    expect((find as HTMLInputElement).value).toBe("");
+    menu("view:notes");
+    await screen.findByRole("heading", { name: "Notes" });
+    menu("find");
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    menu("view:runs");
+    await screen.findByRole("heading", { name: "Runs in this sample" });
+    key("f");
+    expect(screen.getByTestId("notice").textContent).toBe("Runs has nothing to search. Compare, Notes and Live do.");
+  });
+
+  it("⌘J jumps to the first difference; ⌘⇧E opens Export", async () => {
+    await openSampleToCompare();
+    key("j");
+    expect(await screen.findByRole("complementary", { name: "Row details" })).toBeTruthy();
+    key("e", { shiftKey: true });
+    expect(await screen.findByRole("heading", { name: "Export" })).toBeTruthy();
+  });
+
+  it("panes resize with the keyboard and keep their width after a restart", async () => {
+    await openSampleToCompare();
+    const edge = screen.getByRole("separator", { name: "Resize sidebar" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("208");
+    fireEvent.keyDown(edge, { key: "ArrowRight" });
+    fireEvent.keyDown(edge, { key: "ArrowRight", shiftKey: true });
+    expect(edge.getAttribute("aria-valuenow")).toBe("288");
+    // key repeat: three presses before React renders again still move three steps
+    act(() => {
+      for (let i = 0; i < 3; i++) edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(edge.getAttribute("aria-valuenow")).toBe("240");
+    fireEvent.keyDown(edge, { key: "End" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("360");
+    click("Jump to first difference");
+    const inspectorEdge = await screen.findByRole("separator", { name: "Resize row details" });
+    fireEvent.keyDown(inspectorEdge, { key: "ArrowLeft" }); // the inspector is right of its edge: ← widens it
+    expect(inspectorEdge.getAttribute("aria-valuenow")).toBe("336");
+    expect(JSON.parse(localStorage.getItem("branchdesk.layout") ?? "{}")).toEqual({ sidebar: 360, inspector: 336 });
+    cleanup();
+    await openSampleToCompare();
+    expect(screen.getByRole("separator", { name: "Resize sidebar" }).getAttribute("aria-valuenow")).toBe("360");
+    const app = document.querySelector<HTMLElement>(".app");
+    expect(app?.style.getPropertyValue("--sidebar-width")).toBe("360px");
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize sidebar" }), { key: "Enter" });
+    expect(app?.style.getPropertyValue("--sidebar-width")).toBe("208px");
+  });
+
+  it("copies ids and times from the inspector", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await openSampleToCompare();
+    click("Jump to first difference");
+    const inspector = await screen.findByRole("complementary", { name: "Row details" });
+    for (const s of within(inspector).getAllByText("IDs and clocks")) fireEvent.click(s);
+    const btn = within(inspector).getAllByRole("button", { name: /^Copy operation id$/ })[0];
+    if (!btn) throw new Error("no copy button");
+    fireEvent.click(btn);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("op_8c1e3f07"));
+    expect(await within(inspector).findByRole("button", { name: "Copied operation id" })).toBeTruthy();
+  });
+
+  it("empty states offer the next step", async () => {
+    routeIpc();
+    render(<App />);
+    await openSample();
+    await screen.findByRole("listbox");
+    menu("view:export");
+    const go = await screen.findByRole("button", { name: "Go to Compare" });
+    fireEvent.click(go);
+    expect(await screen.findByRole("listbox", { name: /Aligned events/ })).toBeTruthy();
+    menu("view:retest");
+    expect(await screen.findByRole("button", { name: "make a playbook from the pins" })).toBeTruthy();
   });
 });

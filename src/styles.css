@@ -561,3 +561,24 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* status bar: shortcut feedback on the left, version on the right */
+.statusbar {
+  display: flex;
+  gap: var(--space-3);
+}
+.statusbar-notice {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.statusbar-notice:empty {
+  flex: 0 0 0;
+}
+.app {
+  position: relative;
+}
+.sidebar-edge {
+  left: var(--sidebar-width);
+}

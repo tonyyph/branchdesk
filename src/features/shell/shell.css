@@ -1,0 +1,80 @@
+/* ---- action palette, pane splitters, copy buttons (stage 14) ---- */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: color-mix(in srgb, var(--canvas, #000) 30%, transparent);
+}
+.palette {
+  width: min(560px, calc(100vw - 48px));
+  max-height: 60vh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m, 10px);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+}
+.palette-input {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: var(--space-3) var(--space-4);
+  font: inherit;
+  font-size: 1.05em;
+  background: transparent;
+  color: inherit;
+}
+.palette-input:focus-visible {
+  outline: none;
+}
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow: auto;
+}
+.palette-group {
+  padding: var(--space-2) var(--space-4) 2px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.palette-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 6px var(--space-4);
+  cursor: default;
+}
+.palette-item.is-active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.palette-item.is-disabled {
+  color: var(--text-muted);
+}
+.palette-item.is-active.is-disabled {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+}
+.palette-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.palette-reason {
+  font-size: var(--text-xs);
+}
+.palette-key {
+  font: inherit;
+  font-size: var(--text-xs);
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.palette-empty {
+  padding: var(--space-3) var(--space-4);
+}

@@ -30,6 +30,7 @@ import type {
 import { NoteEditor } from "../notes/NoteEditor";
 import "../http/http.css";
 import "./database.css";
+import { PathText } from "../../ui/PathText";
 
 interface Props {
   workspaceId: string;
@@ -314,7 +315,14 @@ export function DatabaseView({ workspaceId, investigation, onPinned, onNoteSaved
       <div className="http-layout db-layout">
         <nav className="http-list" aria-label="Connections and queries">
           <h2 className="small muted">Connections</h2>
-          {profiles.length === 0 && <p className="muted small">None yet. Your databases are only read, never changed.</p>}
+          {profiles.length === 0 && (
+            <p className="muted small">
+              None yet. Your databases are only read, never changed.{" "}
+              <button type="button" className="btn-link small" onClick={() => void addSqlite()}>
+                Add an SQLite file
+              </button>
+            </p>
+          )}
           <ul>
             {profiles.map((p) => (
               <li key={p.id}>
@@ -437,11 +445,13 @@ export function DatabaseView({ workspaceId, investigation, onPinned, onNoteSaved
             <section className="db-profile" aria-label="Connection details">
               <p className="small">
                 <strong>{profile.name}</strong> · {profile.env} ·{" "}
-                <span className="mono">
-                  {profile.config.kind === "postgres"
-                    ? `${profile.config.user}@${profile.config.host}:${profile.config.port}/${profile.config.database}`
-                    : `${profile.config.path} (read only)`}
-                </span>{" "}
+                {profile.config.kind === "postgres" ? (
+                  <span className="mono">{`${profile.config.user}@${profile.config.host}:${profile.config.port}/${profile.config.database}`}</span>
+                ) : (
+                  <>
+                    <PathText path={profile.config.path} /> <span className="mono">(read only)</span>
+                  </>
+                )}{" "}
                 {profile.config.kind === "postgres" && <span className="muted">{profile.has_password ? "password in Keychain" : "no password"}</span>}
               </p>
               <div className="http-line">

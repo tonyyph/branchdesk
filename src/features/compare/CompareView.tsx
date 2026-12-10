@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import { Splitter } from "../../ui/Splitter";
+import { INSPECTOR, autoInspector } from "../shell/layout";
 import { compareSampleRuns, isCommandError } from "../../ipc/contract";
 import type { CompareResult, CompareRow, RowAnchor } from "../../ipc/contract";
 import { anchorOf, findAnchoredRow } from "./anchor";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 import type { TimelineHandle } from "./Timeline";
-import { VERDICT } from "./format";
+import { VERDICT, changeSummary } from "./format";
 import "./compare.css";
 
 type State =
@@ -30,6 +32,9 @@ interface Props {
   renderPin?(result: CompareResult, row: CompareRow): ReactNode;
   /** Shown under the toolbar (Git context of the two runs). */
   context?: ReactNode;
+  /** Inspector width set by dragging its edge; null follows the window. */
+  inspectorWidth?: number | null;
+  onInspectorWidth?(width: number | null): void;
 }
 
 const KIND_LABEL = {
@@ -91,6 +96,14 @@ function Finding({ result, onJump }: { result: CompareResult; onJump(): void }) 
   );
 }
 
+/** What "Find in timeline" searches: operation, step, source, change, field paths, ids. */
+function rowText(result: CompareResult, r: CompareRow): string {
+  const ids = [r.baseline, r.candidate].flatMap((e) => (e ? Object.values(e.correlation ?? {}) : []));
+  return [r.operation, r.step, result.sources[r.source]?.label ?? "", changeSummary(r), ...r.field_diffs.map((d) => d.path), ...ids]
+    .join(" ")
+    .toLowerCase();
+}
+
 export function CompareView({
   runs,
   load = compareSampleRuns,
@@ -102,6 +115,8 @@ export function CompareView({
   onSelectionChange,
   renderPin,
   context,
+  inspectorWidth = null,
+  onInspectorWidth,
 }: Props) {
   const [attempt, setAttempt] = useState(0);
   const pairKey = `${baseline}\u0000${candidate}`;
@@ -116,6 +131,7 @@ export function CompareView({
     open: false,
   });
   const timeline = useRef<TimelineHandle>(null);
+  const [find, setFind] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -181,6 +197,32 @@ export function CompareView({
     }
   }
 
+  const hits = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    if (!result || !q) return [];
+    return result.rows.filter((r) => rowText(result, r).includes(q)).map((r) => r.index);
+  }, [result, find]);
+  const hitAt = selected !== null ? hits.indexOf(selected) : -1;
+
+  function findNext(dir: 1 | -1) {
+    if (hits.length === 0) return;
+    const from = selected ?? -1;
+    const next = dir === 1 ? (hits.find((i) => i > from) ?? hits[0]) : ([...hits].reverse().find((i) => i < from) ?? hits[hits.length - 1]);
+    if (next !== undefined) select(next, current.open);
+  }
+
+  function onFindKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      findNext(e.shiftKey ? -1 : 1);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setFind("");
+      timeline.current?.focus();
+    }
+  }
+
   const row = result && selected !== null ? result.rows[selected] : undefined;
   const runOptions = runs.map((r) => (
     <option key={r.run_id} value={r.run_id}>
@@ -189,7 +231,11 @@ export function CompareView({
   ));
 
   return (
-    <div className="compare" onKeyDown={onKeyDown}>
+    <div
+      className="compare"
+      onKeyDown={onKeyDown}
+      style={inspectorWidth ? ({ "--inspector-width": `${inspectorWidth}px` } as CSSProperties) : undefined}
+    >
       <header className="toolbar compare-toolbar">
         <div className="pair">
           <label className="pick">
@@ -217,7 +263,7 @@ export function CompareView({
         <p className="verdict" aria-live="polite">
           {state.status === "loading" ? "Comparing…" : result ? VERDICT[result.verdict] : ""}
         </p>
-        <button type="button" className="btn-primary" onClick={jump} disabled={firstRow === null}>
+        <button type="button" className="btn-primary" data-action="jump-first-difference" onClick={jump} disabled={firstRow === null}>
           Jump to first difference
         </button>
       </header>
@@ -255,6 +301,36 @@ export function CompareView({
               The pinned row is not part of this comparison any more. Its snapshot is kept in Notes.
             </p>
           )}
+          <div className="compare-find" role="search" aria-label="Find in timeline">
+            <input
+              type="search"
+              data-find
+              aria-label="Find in timeline"
+              placeholder="Find step, field or id"
+              value={find}
+              onChange={(e) => {
+                const q = e.target.value;
+                setFind(q);
+                const t = q.trim().toLowerCase();
+                const first = t && result ? result.rows.find((r) => rowText(result, r).includes(t)) : undefined;
+                if (first) select(first.index, current.open);
+              }}
+              onKeyDown={onFindKey}
+            />
+            {find.trim() && (
+              <>
+                <span className="small muted" aria-live="polite">
+                  {hits.length === 0 ? "No match" : `${hitAt >= 0 ? hitAt + 1 : "–"} of ${hits.length}`}
+                </span>
+                <button type="button" className="btn-icon" aria-label="Previous match" title="Previous match (⇧Return)" disabled={hits.length === 0} onClick={() => findNext(-1)}>
+                  ↑
+                </button>
+                <button type="button" className="btn-icon" aria-label="Next match" title="Next match (Return)" disabled={hits.length === 0} onClick={() => findNext(1)}>
+                  ↓
+                </button>
+              </>
+            )}
+          </div>
           <div className={`compare-body${inspectorOpen && row ? " has-inspector" : ""}`}>
             <Timeline
               ref={timeline}
@@ -263,6 +339,19 @@ export function CompareView({
               onSelect={setSelected}
               onOpen={(i) => select(i, true)}
             />
+            {inspectorOpen && row && onInspectorWidth && (
+              <div className="inspector-edge" style={{ right: `var(--inspector-width)` }}>
+                <Splitter
+                  label="Resize row details"
+                  pane="right"
+                  value={inspectorWidth ?? autoInspector()}
+                  min={INSPECTOR.min}
+                  max={INSPECTOR.max}
+                  initial={autoInspector()}
+                  onChange={onInspectorWidth}
+                />
+              </div>
+            )}
             {inspectorOpen && row && (
               <Inspector result={result} row={row} onClose={closeInspector} extras={renderPin?.(result, row)} />
             )}

@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 13 done → next is 14.** Last updated 2026-12-10.
-Stages 01–12 are committed (… `7da0bbd`, `6e49909` on `master`). Stage 13 is uncommitted in the working tree.
+**Current stage: 14 done → next is 15.** Last updated 2026-12-10.
+Stages 01–13 are committed (… `6e49909`, `5823f70` on `master`). Stage 14 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -31,12 +31,14 @@ Stages 01–12 are committed (… `7da0bbd`, `6e49909` on `master`). Stage 13 is
 | `pnpm smoke --release --skip-build` | same smoke on the release bundle | PASS 4/4 in 2.2 s |
 | `node scripts/gen-fixtures.mjs --check` | fixture files match generator | ok, 7 files |
 | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` | compare benchmark (stage 03) | see stage 03 table |
-| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/13/` (earlier sets kept in `04/`–`11/`); needs Homebrew PostgreSQL (`initdb`, `pg_ctl`) for its throw-away cluster | PASS, 19 shots |
+| `pnpm smoke:shots` | native smoke + window screenshots into `docs/screenshots/14/` (earlier sets kept in `04/`–`13/`); needs Homebrew PostgreSQL (`initdb`, `pg_ctl`) for its throw-away cluster, and since stage 14 **Accessibility** permission for the terminal (System Events reads the menu bar and AX tree, presses menu items) | PASS, 96 checks, 32 shots |
 | `BRANCHDESK_IOS_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_GATE_SERIAL=<adb serial> cargo test --manifest-path src-tauri/Cargo.toml --test ios_device -- --ignored --nocapture` | iOS Simulator gate on a real simulator (shuts it down and boots it again) + a real Android run, compared | PASS (see stage 10) |
 | `node --experimental-strip-types --experimental-sqlite --no-warnings examples/ledger-demo/scripts/make-runs.ts [out]` | ledger demo: good + bad run files and the backend DB without a phone (stage 12) | ok, 16 + 16 events |
 | `BRANCHDESK_DEMO_GATE=1 BRANCHDESK_GATE_UDID=<booted udid> BRANCHDESK_DEMO_METRO=exp://127.0.0.1:8082 cargo test --manifest-path src-tauri/Cargo.toml --test demo_device -- --ignored --nocapture` | ledger demo app in Expo Go on a real simulator, captured, compared, DB queried (needs Metro: `cd examples/ledger-demo/app && npx expo start --port 8082`) | PASS (see stage 12) |
 | `cargo test --manifest-path src-tauri/Cargo.toml --lib keychain_round_trip -- --ignored` | real login-Keychain round trip (own service name, item removed) | PASS |
 | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd of the 2nd device> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` | week-3 gate on two real devices/emulators (`emulator-5554`, `emulator-5556` by default; the 2nd is closed and booted again) | PASS on 2 emulators (see stage 08) |
+
+After stage 14 (2026-12-10): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 70 (12 new: palette, menu/shortcut dedupe, ⌘F per view, ⌘J/⇧⌘E, panes by keyboard + restart + key repeat, copy ids, empty-state actions, `PathText`, `droppedFromFront`, shortcut matching, palette filter incl. Vietnamese), cargo 158 passed / 0 failed / 4 ignored (incl. `menu` unit test); `pnpm smoke` PASS; `pnpm smoke:shots` PASS (96 checks, 32 shots, 3 launches). Not clean on the first try: one `smoke:shots` run failed `http.send_once_confirm_resend_secret_hidden` on a timeout (same check as stage 12, passed on retry, no change); one hung at the first `screencapture` before any stage-14 step (as in stage 13, retry passed); one failed `shell.panes…` ("no inspector edge", see `docs/ux-review-14.md`, check made to open the inspector itself). All 32 screenshots in `docs/screenshots/14/` were looked at: only the Branchdesk window, synthetic data.
 
 After stage 13 (2026-12-10): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 58 (incl. 2 Retest/Export UI tests), cargo 157 passed / 0 failed / 4 ignored (Keychain, Android, iOS, demo device gates) incl. new `handoff_flow` and the `handoff.v1.json` IPC golden; one earlier `pnpm test` run had the old `Compare > shows loading, then a recoverable error` vitest fail once (timing, under the parallel cargo build), then 3/3 vitest runs + the full run passed, no change made there; `pnpm smoke` PASS (after 3 layout fixes), `pnpm smoke:shots` PASS (72 checks, 22 shots, 3 launches; one earlier `smoke:shots` run hung at the first `screencapture` before any stage-13 step and timed out, the retry passed). All 23 screenshots in `docs/screenshots/13/` were looked at: only the Branchdesk window, synthetic data.
 
@@ -402,6 +404,33 @@ Pending / not verified:
 - `http.send_once_confirm_resend_secret_hidden` timed out once in the smoke (backend line of the send), passed in the 3 runs after; no change made in that area.
 - Port 8081 was taken by another Metro on this Mac; the README uses 8082.
 
+## Stage 14 — macOS polish · done (VoiceOver by a person pending)
+
+Findings, fixes and what is still open: **`docs/ux-review-14.md`**. Information-loss fixes came first; no colour was changed.
+
+**Menu bar** (`src-tauri/src/menu.rs`): Branchdesk / File (New Investigation ⌘N, Open Repository… ⌘O, Import a Run File… ⇧⌘O, Export as Markdown… ⇧⌘E) / Edit (standard items + Find… ⌘F) / View (Action Palette… ⌘K, the nine views ⌘1–⌘9, Jump to First Difference ⌘J, Zoom In/Out/Actual Size ⌘= ⌘- ⌘0, Full Screen) / Window / Help (Keyboard Shortcuts ⌘/). App items are sent to the WebView as `branchdesk://menu` with the item id; Rust accepts only the known ids. ⌘O is "open a workspace" in this app's terms: the repository of the local workspace, through the stage 06 native folder picker (the WebView names no path).
+
+**One action list** (`src/features/shell/commands.ts`, built in `App.tsx`) serves the menu, the keys and the palette, so they cannot drift; a press seen both by the WebView and by the menu runs once (400 ms, only across the two sources). Actions that cannot run say why ("open an investigation first"). ⌘F focuses the find field of the view in use (`data-find`: Compare timeline — new find bar with n of m, Return / ⇧Return / Esc —, Notes, Live) or says that the view has nothing to search. **Action palette** ⌘K (`ActionPalette.tsx`): 24 real actions, word-start filter, ↑↓ Return Esc, focus trapped and given back. **Zoom** ⌘= ⌘- ⌘0 (0.75–2.0, `window_set_zoom`, kept).
+
+**Panes**: `src/ui/Splitter.tsx` (`role=separator` with value/min/max, drag, ←/→ by 16 px, ⇧ by 64, Home/End, Return or double-click resets) for the sidebar (176–360) and the Compare row details (280–560, "automatic" until moved). Kept in `localStorage` (`branchdesk.layout`, like the theme). **Copy**: `src/ui/CopyButton.tsx` beside ids and clocks in the Compare inspector (and one for the event's ids + time as JSON) and in the Live line details ("Copy id", "Copy time", "Copy line"). **Long paths**: `src/ui/PathText.tsx` (start of the path gives way, last two parts stay, full path in tooltip + VoiceOver label) in Git and Databases. **Live** keeps the line being read in place when old lines leave the 5,000-line view while paused. **Empty states** with an action in Export, Retest, Databases, HTTP. Adapter errors were already at their source (Live header, stream lines, form errors) — no change.
+
+Verified on this Mac (native, `pnpm smoke`, real `.app`):
+- `shell.menu_bar_has_items_and_shortcuts`: read through System Events — 10 items with the expected key + modifiers (so every accelerator string parsed at launch).
+- `shell.menu_items_run_actions`: menu items pressed through AX (no key events): View › Compare, Action Palette… (focus in the box), Notes, Edit › Find… (Notes search, then Compare's find), Zoom In (1280 → 1163 css px), Actual Size.
+- `shell.real_keystroke_cmd_k`: one real ⌘K, sent only after the script checked that Branchdesk was frontmost — palette opened once.
+- `a11y.ax_tree_compare_for_voiceover`: AX tree of Compare with the inspector open: 302 elements, 23 buttons, all named; both splitters (`AXSplitter`), the find field and the timeline list exposed.
+- `shell.panes_resize_and_layout_holds` + `restart.pane_widths_restored` (launch 2): sidebar 256 px after restart. WebView storage is shared with the real app (same bundle id), so the smoke saves the person's layout first and puts it back in launch 3 (`restart.person_layout_put_back`).
+- `a11y.vietnamese_long_title_zoom150`: File › New Investigation, long Vietnamese title and note (diacritics, ₫) at 100 % and 150 %: title wraps, nothing cut, still on that note. `a11y.compare_zoom150`. `layout.{compare,live,notes}-{1280x800,1024x700}` + shots.
+- `layoutProblems` (used by many checks) now also fails on: cut comparison verdict, a path end outside the window, Git strip text under its link.
+
+Pending / not verified:
+- **VoiceOver used by a person** (reading order, rotor, how it sounds). The AX check proves names and roles only.
+- System **Reduce Motion**, **Increase Contrast**, macOS text size: not toggled (they change the person's Mac). Reduced motion is handled in CSS (global rule) — code review only.
+- Keyboard-only through the HTTP, Databases and Retest forms in the native app (jsdom tests only).
+- ⌘O's folder picker itself was not opened by the smoke (same Rust picker as stage 06).
+- Seen once each, not reproduced, cause unknown: a view switch back to the sample investigation between two shots, and the inspector closed between two checks (`docs/ux-review-14.md`).
+- Retest editor inputs are narrow at 1280 px (values whole elsewhere); Notes search placeholder cut at 150 %.
+
 ## Stage 13 — playbooks, retest, Markdown handoff · done (QA gate pending)
 
 **Playbook** (`domain/playbook.rs`, pure): QA steps, milestones (`operation` + `step`, optional source kind), saved-query refs (query + profile, `:param` bound to the request id of a milestone's event, expected row count) and assertions (milestone + payload path such as `payload.after.transactions[0].id` / `[len]` + expected JSON). **New playbook from pins** drafts one from the investigation's evidence: each compare-row pin → a milestone and ≤ 8 assertions with the *good run's* values; each database pin → a query ref bound to the event that sent the pinned request id (prefers `http.request`), expecting the pinned row count. Everything is editable before **Save playbook** (revision bumps on each save; validation: unique milestone names, path syntax, bound query needs a parameter, size limits).
@@ -435,6 +464,6 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 14
+## Next: stage 15
 
-Start from `docs/branchdesk-playbook.md` prompt 14. Hooks: playbooks + retest records (pass/fail/inconclusive) and Markdown exports stored per investigation (`export_record`). Open: the stage 13 QA gate (a QA person retests from one exported file), the stage 12 human gate (README by another person), physical phones, TLS against a real remote DB, Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 15 (hardening, load, recovery). Hooks from 14: the unexplained view switch / closed inspector seen once each in the smoke (`docs/ux-review-14.md`) is a candidate race to look for in the recovery tests. Open: VoiceOver by a person (14), the stage 13 QA gate, the stage 12 human gate, physical phones, TLS against a real remote DB, Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.

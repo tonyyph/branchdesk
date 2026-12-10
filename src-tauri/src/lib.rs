@@ -2,6 +2,7 @@ pub mod capture;
 pub mod commands;
 pub mod compare;
 pub mod domain;
+pub mod menu;
 pub mod sources;
 pub mod storage;
 
@@ -25,6 +26,8 @@ pub fn run() {
     tauri::Builder::default()
         // used from Rust only (folder picker); the WebView gets no dialog permission
         .plugin(tauri_plugin_dialog::init())
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {
             use tauri::Manager;
             let data_dir = match std::env::var_os("BRANCHDESK_DATA_DIR") {
@@ -68,8 +71,10 @@ pub fn run() {
             commands::smoke_fake_adb,
             commands::smoke_fake_simctl,
             commands::smoke_log,
+            commands::smoke_ax_result,
             commands::smoke_close,
             commands::window_close_ready,
+            commands::window_set_zoom,
             commands::workspace::workspace_open,
             commands::workspace::investigation_create,
             commands::workspace::investigation_rename,

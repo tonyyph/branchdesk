@@ -33,6 +33,14 @@ release (stage 16) states only what was tested.
   of the exact text, chosen fields, escaped Markdown and hidden secrets,
   saved through the macOS save panel and kept as written.
 
+### Mac app
+
+- Menu bar with shortcuts for every main command, an action palette (⌘K),
+  find in the current view (⌘F), resizable panes and app zoom, kept between
+  launches. Ids and times can be copied where they are shown. VoiceOver
+  labels on controls (checked through the accessibility tree; a full
+  VoiceOver session by a person is still to do).
+
 ### Known limits
 
 - Unified-log events logged while a simulator was shut down cannot be

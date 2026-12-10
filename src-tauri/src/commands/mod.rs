@@ -198,6 +198,25 @@ pub fn smoke_layout<R: Runtime>(
     window.set_zoom(zoom).map_err(|e| e.to_string())
 }
 
+/// View → Zoom In / Out / Actual Size. The WebView keeps the level (like the
+/// theme) and sets it again at launch. Bounded to 50 %–200 %.
+#[tauri::command]
+pub fn window_set_zoom<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    zoom: f64,
+) -> Result<(), CommandError> {
+    if !(0.5..=2.0).contains(&zoom) || !zoom.is_finite() {
+        return Err(CommandError {
+            code: "invalid",
+            message: "zoom must be between 50 % and 200 %".into(),
+        });
+    }
+    window.set_zoom(zoom).map_err(|e| CommandError {
+        code: "window",
+        message: e.to_string(),
+    })
+}
+
 /// Smoke only: capture the window region to `$BRANCHDESK_SHOTS_DIR/<name>.png`
 /// with macOS `screencapture`. Returns `None` when no directory is configured.
 #[tauri::command]
@@ -303,6 +322,29 @@ pub fn smoke_log(line: String) {
     if SMOKE.load(Ordering::Relaxed) {
         let line: String = line.chars().filter(|c| !c.is_control()).take(600).collect();
         println!("BRANCHDESK_SMOKE PROGRESS {line}");
+    }
+}
+
+/// Smoke only: the answer of the smoke script to an `AX_REQUEST <name>` line
+/// (menu bar and accessibility checks run outside the app through System
+/// Events). `None` until the script has written it.
+#[tauri::command]
+pub fn smoke_ax_result(name: String) -> Result<Option<serde_json::Value>, String> {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return Err("smoke mode is off".into());
+    }
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("bad name".into());
+    }
+    let Some(dir) = std::env::var_os("BRANCHDESK_SMOKE_AX_DIR") else {
+        return Ok(None);
+    };
+    let path = std::path::PathBuf::from(dir).join(format!("{name}.json"));
+    match std::fs::read_to_string(&path) {
+        Ok(t) => serde_json::from_str(&t)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        Err(_) => Ok(None),
     }
 }
 

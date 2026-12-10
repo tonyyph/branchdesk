@@ -305,7 +305,14 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
       )}
       <div className="http-layout">
         <nav className="http-list" aria-label="Saved requests">
-          {ws?.requests.length === 0 && <p className="muted small">No saved request yet.</p>}
+          {ws?.requests.length === 0 && (
+            <p className="muted small">
+              No saved request yet. Fill in the form and press Send; it is saved for next time.{" "}
+              <button type="button" className="btn-link small" onClick={() => document.querySelector<HTMLInputElement>(".http-main input")?.focus()}>
+                Start a request
+              </button>
+            </p>
+          )}
           <ul>
             {ws?.requests.map((r) => (
               <li key={r.id}>

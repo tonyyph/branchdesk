@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { CompareEvent, CompareResult, CompareRow } from "../../ipc/contract";
 import { CONFIDENCE, LARGE_PAYLOAD_CHARS, NOTE, PREVIEW_LINES, STATUS, short } from "./format";
+import { CopyButton } from "../../ui/CopyButton";
 
 function timeOf(iso: string): string {
   const t = iso.indexOf("T");
@@ -79,7 +80,8 @@ function Payload({ label, event, runLabel }: { label: string; event: CompareEven
         {label} <span className="muted">({runLabel})</span>
       </h3>
       <p className="event-line mono">
-        {event.source_id}, seq {event.seq}, {timeOf(event.ingest_time)}
+        {event.source_id}, seq {event.seq}, {timeOf(event.ingest_time)}{" "}
+        <CopyButton text={JSON.stringify({ source: event.source_id, seq: event.seq, ingest_time: event.ingest_time, ...event.correlation })} what={`${label.toLowerCase()} event ids and time`} />
       </p>
       {gapLine && <p className="large-note">Capture gap: {gapLine}</p>}
       <details className="event-details">
@@ -88,7 +90,9 @@ function Payload({ label, event, runLabel }: { label: string; event: CompareEven
           {meta.map(([k, v]) => (
             <div key={k}>
               <dt>{k}</dt>
-              <dd className="mono">{v}</dd>
+              <dd className="mono">
+                {v} {v && <CopyButton text={v} what={k} />}
+              </dd>
             </div>
           ))}
         </dl>

@@ -211,6 +211,7 @@ export function NotesView({ workspaceId, investigation, onOpenRow, onOpenHit, on
         <h1 className="toolbar-title">Notes</h1>
         <input
           type="search"
+          data-find
           className="search"
           placeholder="Search notes and pins in this workspace"
           aria-label="Search notes and pins in this workspace"

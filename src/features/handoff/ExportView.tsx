@@ -18,6 +18,7 @@ import {
 import "../http/http.css";
 import "./handoff.css";
 import { VerdictBadge } from "./RetestView";
+import { goToView } from "../shell/navigate";
 
 interface Props {
   investigation: InvestigationDto;
@@ -242,7 +243,14 @@ export function ExportView({ investigation }: Props) {
           })()}
 
           <h2 className="small">Pinned evidence</h2>
-          {catalog.evidence.length === 0 && <p className="muted small">Nothing pinned yet.</p>}
+          {catalog.evidence.length === 0 && (
+            <p className="muted small">
+              Nothing pinned yet. Pin a row in Compare, lines in Live or rows in Databases.{" "}
+              <button type="button" className="btn-link small" onClick={() => goToView("compare")}>
+                Go to Compare
+              </button>
+            </p>
+          )}
           <ul className="export-evidence">
             {catalog.evidence.map((e) => {
               const c = choice(e.id);

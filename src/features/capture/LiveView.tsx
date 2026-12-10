@@ -21,6 +21,7 @@ import { IosPicker } from "./IosPicker";
 import type { IosChoice } from "./IosPicker";
 import { liveMetrics, recordFrame } from "./metrics";
 import "./live.css";
+import { CopyButton } from "../../ui/CopyButton";
 
 interface Props {
   workspaceId: string;
@@ -147,6 +148,14 @@ const STATE_WORD: Record<CaptureInfo["state"]["status"], string> = {
   stopped: "stopped",
   failed: "failed",
 };
+
+/** How many items left the front between two views of the list (appends keep object identity). */
+export function droppedFromFront<T>(before: readonly T[], after: readonly T[]): number {
+  const first = after[0];
+  if (first === undefined || before.length === 0) return 0;
+  const at = before.indexOf(first);
+  return at > 0 ? at : 0;
+}
 
 export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, onNoteSaved }: Props) {
   const invId = investigation.investigation.id;
@@ -276,11 +285,18 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
     };
   }, [captureId]);
 
-  // after each commit: keep following, and measure read → frame
+  // after each commit: keep following; when paused, keep the line being read
+  // in place even though old lines left the top of the view
+  const shownBefore = useRef<ViewItem[]>([]);
   useLayoutEffect(() => {
     liveMetrics.commits += 1;
     const el = list.current;
     if (el && followRef.current) el.scrollTop = el.scrollHeight;
+    else if (el) {
+      const gone = droppedFromFront(shownBefore.current, items);
+      if (gone > 0) el.scrollTop = Math.max(0, el.scrollTop - gone * ROW_PX);
+    }
+    shownBefore.current = items;
     const batch = fresh.current;
     fresh.current = [];
     if (batch.length) requestAnimationFrame(() => recordFrame(batch));
@@ -566,6 +582,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
             >
               <input
                 type="search"
+                data-find
                 value={findText}
                 placeholder="request id"
                 aria-label="Find request id"
@@ -656,7 +673,10 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
                     ? `, device time ${clock(sel.log.device_ms)}, ${LEVEL[sel.log.level] ?? sel.log.level}, tag ${sel.log.tag}, pid ${sel.log.pid}`
                     : `, read ${clock(sel.at_ms)}`}
                   {sel.request_id && `, request ${sel.request_id}`}
-                  {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}
+                  {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}{" "}
+                  {sel.request_id && <CopyButton text={sel.request_id} what="request id" short="id" />}
+                  <CopyButton text={sel.log ? clock(sel.log.device_ms) : clock(sel.at_ms)} what="time" short="time" />
+                  <CopyButton text={sel.text} what="line" short="line" />
                 </p>
                 <pre className="mono">{sel.text}</pre>
               </>

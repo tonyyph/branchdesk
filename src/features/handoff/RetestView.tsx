@@ -17,6 +17,7 @@ import {
 } from "../../ipc/contract";
 import "../http/http.css";
 import "./handoff.css";
+import { goToView } from "../shell/navigate";
 
 interface Props {
   investigation: InvestigationDto;
@@ -214,7 +215,15 @@ export function RetestView({ investigation }: Props) {
       <div className="http-layout handoff-layout">
         <nav className="http-list" aria-label="Playbooks">
           <h2 className="small muted">Playbooks</h2>
-          {playbooks.length === 0 && <p className="muted small">None yet. Pin a compare row or database rows, then make a playbook from the pins.</p>}
+          {playbooks.length === 0 && (
+            <p className="muted small">
+              None yet. Pin a compare row or database rows, then{" "}
+              <button type="button" className="btn-link small" onClick={() => void newDraft()}>
+                make a playbook from the pins
+              </button>
+              .
+            </p>
+          )}
           <ul>
             {playbooks.map((p) => (
               <li key={p.id}>
@@ -396,7 +405,17 @@ export function RetestView({ investigation }: Props) {
           {!editing?.id ? (
             <p className="muted small">Save the playbook first.</p>
           ) : runs.length === 0 ? (
-            <p className="muted small">No recorded run yet. Record one in Live or import a run file in Runs.</p>
+            <p className="muted small">
+              No recorded run yet.{" "}
+              <button type="button" className="btn-link small" onClick={() => goToView("live")}>
+                Record one in Live
+              </button>{" "}
+              or{" "}
+              <button type="button" className="btn-link small" onClick={() => goToView("runs")}>
+                import a run file
+              </button>
+              .
+            </p>
           ) : (
             <>
               <label className="pick">

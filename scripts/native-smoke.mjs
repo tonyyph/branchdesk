@@ -320,6 +320,111 @@ const exportDir = join(childDir, "export");
 mkdirSync(exportDir, { recursive: true });
 writeFileSync(join(exportDir, "cancel-once"), "");
 
+// Stage 14: menu bar and accessibility checks run here, outside the app,
+// through System Events (needs Accessibility permission for this terminal).
+// The app asks with an "AX_REQUEST <name> <arg>" progress line and polls
+// smoke_ax_result(<name>). Menu items are pressed through AX (no key
+// events); a real keystroke is sent only if Branchdesk itself is frontmost.
+const axDir = join(childDir, "ax");
+mkdirSync(axDir, { recursive: true });
+
+function osa(script) {
+  const r = spawnSync("osascript", ["-e", script], { encoding: "utf8", timeout: 60_000 });
+  if (r.status !== 0) throw new Error((r.stderr || r.error?.message || "osascript failed").trim().slice(0, 400));
+  return r.stdout.trim();
+}
+const q = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+function axAnswer(pid, request, arg) {
+  const name = request.replace(/-\d+$/, "");
+  const proc = `(first application process whose unix id is ${pid})`;
+  if (name === "menu") {
+    const out = osa(`tell application "System Events"
+  set p to ${proc}
+  set out to ""
+  repeat with mb in menu bar items of menu bar 1 of p
+    set out to out & "BAR" & tab & (name of mb as text) & linefeed
+  end repeat
+  repeat with mname in {"File", "Edit", "View", "Help"}
+    repeat with mi in menu items of menu 1 of menu bar item mname of menu bar 1 of p
+      set c to ""
+      set m to ""
+      try
+        set c to value of attribute "AXMenuItemCmdChar" of mi as text
+      end try
+      try
+        set m to value of attribute "AXMenuItemCmdModifiers" of mi as text
+      end try
+      set out to out & mname & tab & (name of mi as text) & tab & c & tab & m & linefeed
+    end repeat
+  end repeat
+  return out
+end tell`);
+    const items = out.split("\n").map((l) => l.split("\t"));
+    return { ok: true, detail: `${items.length} lines`, data: items };
+  }
+  if (name === "click") {
+    const [menu, item] = arg.split("/");
+    osa(`tell application "System Events" to click menu item ${q(item)} of menu 1 of menu bar item ${q(menu)} of menu bar 1 of ${proc}`);
+    return { ok: true, detail: `pressed ${arg}` };
+  }
+  if (name === "key") {
+    // only when Branchdesk is in front: never type into another app
+    const res = osa(`tell application "System Events"
+  set p to ${proc}
+  set frontmost of p to true
+  delay 0.4
+  if frontmost of p then
+    keystroke ${q(arg)} using command down
+    return "sent"
+  end if
+  return "not frontmost"
+end tell`);
+    return { ok: res === "sent", detail: res };
+  }
+  if (name === "tree") {
+    const out = osa(`tell application "System Events"
+  set p to ${proc}
+  set out to ""
+  set els to entire contents of window 1 of p
+  repeat with e in els
+    set r to ""
+    set d to ""
+    set n to ""
+    try
+      set r to role of e as text
+    end try
+    try
+      set d to description of e as text
+    end try
+    try
+      set n to name of e as text
+    end try
+    set out to out & r & tab & n & tab & d & linefeed
+  end repeat
+  return out
+end tell`);
+    const rows = out.split("\n").map((l) => l.split("\t"));
+    return { ok: true, detail: `${rows.length} elements`, data: rows };
+  }
+  return { ok: false, detail: `unknown request ${name}` };
+}
+
+function onAxRequest(pid, line) {
+  const m = line.match(/AX_REQUEST (\S+)(?: (.*))?$/);
+  if (!m) return;
+  const [, name, arg = ""] = m;
+  setTimeout(() => {
+    let res;
+    try {
+      res = axAnswer(pid, name, arg.trim());
+    } catch (e) {
+      res = { ok: false, detail: String(e.message ?? e) };
+    }
+    writeFileSync(join(axDir, `${name}.json`), JSON.stringify(res));
+  }, 10);
+}
+
 // 1: fresh store, gate + note + layouts, then close the window like a user.
 // 2: restart, restored row + note, type and close at once.  3: restart, check the DB.
 const PHASES = [1, 2, 3];
@@ -348,14 +453,20 @@ function runPhase(phase) {
         BRANCHDESK_KEYCHAIN_SERVICE: keychainService,
         BRANCHDESK_SMOKE_IMPORT_DIR: demoDir,
         BRANCHDESK_SMOKE_EXPORT_DIR: exportDir,
+        BRANCHDESK_SMOKE_AX_DIR: axDir,
         BRANCHDESK_SMOKE_DEMO_SQLITE: join(demoDir, "demo-backend.sqlite"),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
+    let pending = "";
     child.stdout.on("data", (d) => {
       out += d;
       process.stdout.write(d);
+      pending += d;
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const l of lines) if (l.includes("AX_REQUEST ")) onAxRequest(child.pid, l);
     });
     child.stderr.on("data", (d) => process.stderr.write(d));
     const killer = setTimeout(() => {

@@ -1318,3 +1318,18 @@ export async function exportSave(
 export function exportGet(exportId: string): Promise<ExportRecord> {
   return invoke<ExportRecord>("export_get", { exportId });
 }
+
+// ---- desktop shell (stage 14) -------------------------------------------------------
+// Mirrors `menu.rs`: the menu bar sends Branchdesk items as `branchdesk://menu` with their id.
+
+export async function onMenu(handler: (id: string) => void): Promise<() => void> {
+  return listen<string>("branchdesk://menu", (e) => handler(e.payload));
+}
+/** View → Zoom: 0.5–2.0. */
+export function windowSetZoom(zoom: number): Promise<void> {
+  return invoke("window_set_zoom", { zoom });
+}
+/** Smoke only: result of an AX request answered by scripts/native-smoke.mjs. */
+export function smokeAxResult(name: string): Promise<{ ok: boolean; detail: string; data?: unknown } | null> {
+  return invoke("smoke_ax_result", { name });
+}

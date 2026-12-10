@@ -23,6 +23,7 @@ import { NoteEditor } from "../notes/NoteEditor";
 import { formatWhen } from "../notes/time";
 import { HunkText, fileStat, headLabel, noHunksReason } from "./DiffText";
 import "./git.css";
+import { PathText } from "../../ui/PathText";
 
 interface Props {
   workspace: Workspace;
@@ -127,7 +128,7 @@ export function GitView(props: Props) {
         {repo && (
           <p className="repo-line" title={repo.root}>
             <span className="repo-name">{repo.name}</span>
-            <span className="mono muted small">{repo.root}</span>
+            <PathText path={repo.root} className="muted small" />
           </p>
         )}
         {(repo || !ctx) && (

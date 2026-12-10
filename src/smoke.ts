@@ -29,6 +29,7 @@ import {
   smokeFinish,
   smokeLayout,
   exportCatalog,
+  smokeAxResult,
   exportGet,
   noteCreate,
   noteSave,
@@ -151,6 +152,22 @@ function layoutProblems(): string[] {
   }
   const changed = document.querySelector<HTMLElement>(".row-changed .status");
   if (changed && changed.scrollWidth > changed.clientWidth + 1) out.push("Changed label truncated");
+  // stage 14: a path shown with PathText keeps its last parts inside the window
+  for (const tail of document.querySelectorAll<HTMLElement>(".path-tail")) {
+    const r = tail.getBoundingClientRect();
+    if (r.width > 0 && r.right > vw + 0.5) out.push(`path end cut: ${tail.textContent}`);
+  }
+  // stage 14: at 150 % the Git strip was squeezed and "Open Git context" covered its text
+  const strip = document.querySelector<HTMLElement>(".git-strip .strip-diff");
+  const link = document.querySelector<HTMLElement>(".git-strip > button, .git-strip > a");
+  if (strip && link) {
+    const a = strip.getBoundingClientRect();
+    const b = link.getBoundingClientRect();
+    if (a.right > b.left + 0.5 && a.left < b.right && a.bottom > b.top + 0.5 && a.top < b.bottom) out.push("Git strip text under its link");
+  }
+  // stage 14: the comparison verdict ("Runs differ") was cut to "Ru…" at 1024 px and at 125 %
+  const verdict = document.querySelector<HTMLElement>(".compare-toolbar .verdict");
+  if (verdict && verdict.textContent && verdict.scrollWidth > verdict.clientWidth + 1) out.push(`verdict truncated: ${verdict.textContent}`);
   const head = document.querySelector(".inspector-head button")?.getBoundingClientRect();
   if (head && head.right > vw + 0.5) out.push("inspector close button off screen");
   return out;
@@ -333,6 +350,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   await dbPhaseOne(checks);
   await demoPhaseOne(checks);
   await handoffPhaseOne(checks);
+  await shellPhaseOne(checks);
   goTo("Compare");
   await reopenInspector();
   await settle(); // let the session save settle before closing
@@ -340,6 +358,13 @@ export async function runSmokeIfRequested(): Promise<void> {
 }
 
 async function phaseTwo(checks: SmokeCheck[]) {
+  checks.push(
+    await check("restart.pane_widths_restored", async () => {
+      const edge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize sidebar']"), 10_000, "sidebar edge");
+      expect(edge.getAttribute("aria-valuenow") === "256", `sidebar ${edge.getAttribute("aria-valuenow")} after restart`);
+      return "sidebar 256 px after restart";
+    }),
+  );
   checks.push(
     await check("restart.row_and_note_restored", async () => {
       const inspector = await waitFor(() => document.querySelector<HTMLElement>("aside.inspector"));
@@ -409,7 +434,19 @@ async function phaseTwo(checks: SmokeCheck[]) {
   );
 }
 
+const SAVED_LAYOUT = "branchdesk.smoke.saved-layout";
+
 async function phaseThree(checks: SmokeCheck[]) {
+  checks.push(
+    await check("restart.person_layout_put_back", async () => {
+      const saved = localStorage.getItem(SAVED_LAYOUT);
+      if (saved === null) return "nothing to put back";
+      if (saved === "") localStorage.removeItem("branchdesk.layout");
+      else localStorage.setItem("branchdesk.layout", saved);
+      localStorage.removeItem(SAVED_LAYOUT);
+      return saved ? `layout ${saved} put back` : "no layout before the smoke: removed";
+    }),
+  );
   checks.push(
     await check("keychain.smoke_items_removed", async () => {
       const ws = (await workspaceOpen()).workspace.id;
@@ -1248,6 +1285,8 @@ async function demoPhaseOne(checks: SmokeCheck[]) {
       const last = await runAndWait(`Run on ${p.name}`);
       const body = last.textContent ?? "";
       expect(body.includes("1 row") && body.includes("cr_55") && body.includes("Demo Coffee"), body.slice(0, 200));
+      const cut = layoutProblems();
+      expect(cut.length === 0, cut.join("; "));
       await shot("db-demo-request", checks);
       return `${demoIds.length} imported request ids offered; ${hits[0]} → 1 row tx_1001 (cr_55, Demo Coffee) in the demo backend's database`;
     }),
@@ -1483,4 +1522,224 @@ async function handoffPhaseOne(checks: SmokeCheck[]) {
       return `preview with steps, build, expected/actual, retest, evidence, questions; marked JWT, Keychain token and card token absent; cancelled panel wrote nothing; saved ${saved} (${ids} export) = preview; note edited afterwards, export unchanged`;
     }),
   );
+}
+
+// ---- stage 14: menu bar, shortcuts, accessibility, panes, text size ------------------
+
+let axSeq = 0;
+/** Asks scripts/native-smoke.mjs to do something through System Events (outside the app). */
+async function ax(kind: string, arg = ""): Promise<{ ok: boolean; detail: string; data?: unknown }> {
+  const name = `${kind}-${++axSeq}`;
+  await smokeLog(`AX_REQUEST ${name} ${arg}`);
+  const start = performance.now();
+  for (;;) {
+    const r = await smokeAxResult(name);
+    if (r) return r;
+    if (performance.now() - start > 60_000) throw new Error(`no answer to ${kind} ${arg}`);
+    await new Promise((res) => setTimeout(res, 100));
+  }
+}
+
+async function pressMenu(path: string) {
+  const r = await ax("click", path);
+  if (!r.ok) throw new Error(`menu ${path}: ${r.detail}`);
+}
+
+function pressEscape(el: Element | null) {
+  el?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+}
+
+async function shellPhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("shell.menu_bar_has_items_and_shortcuts", async () => {
+      const r = await ax("menu");
+      if (!r.ok) throw new Error(r.detail);
+      const rows = r.data as string[][];
+      const bar = rows.filter((x) => x[0] === "BAR").map((x) => x[1]);
+      const item = (menu: string, name: string) => rows.find((x) => x[0] === menu && x[1] === name);
+      // AXMenuItemCmdModifiers: 0 = ⌘ only, 1 = ⇧⌘
+      const want: [string, string, string, string][] = [
+        ["File", "New Investigation", "N", "0"],
+        ["File", "Open Repository…", "O", "0"],
+        ["File", "Import a Run File…", "O", "1"],
+        ["File", "Export as Markdown…", "E", "1"],
+        ["Edit", "Find…", "F", "0"],
+        ["Edit", "Copy", "C", "0"],
+        ["View", "Action Palette…", "K", "0"],
+        ["View", "Notes", "3", "0"],
+        ["View", "Jump to First Difference", "J", "0"],
+        ["Help", "Keyboard Shortcuts", "/", "0"],
+      ];
+      const bad = want.filter(([m, n, c, mod]) => {
+        const x = item(m, n);
+        return !x || x[2] !== c || x[3] !== mod;
+      });
+      expect(["File", "Edit", "View", "Window", "Help"].every((b) => bar.includes(b)), `menu bar: ${bar.join(", ")}`);
+      expect(bad.length === 0, `missing or wrong: ${bad.map((b) => b.join("/")).join("; ")} — got ${rows.filter((x) => x[0] !== "BAR").map((x) => x.join("/")).join("; ").slice(0, 600)}`);
+      return `menu bar ${bar.join(" · ")}; ${want.length} items with the expected shortcut (read from AXMenuItemCmdChar/Modifiers)`;
+    }),
+  );
+  checks.push(
+    await check("shell.menu_items_run_actions", async () => {
+      await pressMenu("View/Compare");
+      await waitFor(() => document.querySelector("[role=listbox][aria-label^='Aligned events']"), 10_000, "Compare from the menu");
+      await pressMenu("View/Action Palette…");
+      const box = await waitFor(() => document.querySelector<HTMLInputElement>("[role=dialog][aria-label=Actions] input"), 10_000, "palette from the menu");
+      expect(document.activeElement === box, "palette input focused");
+      pressEscape(box);
+      await waitFor(() => (document.querySelector("[role=dialog][aria-label=Actions]") ? null : true), 5000, "palette closed");
+      await pressMenu("View/Notes");
+      await waitFor(() => (textOf(".toolbar-title") === "Notes" ? true : null), 10_000, "Notes from the menu");
+      await pressMenu("Edit/Find…");
+      await waitFor(() => (document.activeElement?.hasAttribute("data-find") ? true : null), 5000, "Find focused the notes search");
+      await pressMenu("View/Compare");
+      await waitFor(() => document.querySelector("[role=listbox][aria-label^='Aligned events']"), 10_000, "back to Compare");
+      await pressMenu("Edit/Find…");
+      const find = await waitFor(() => (document.activeElement?.getAttribute("aria-label") === "Find in timeline" ? document.activeElement : null), 5000, "Find in timeline focused");
+      pressEscape(find);
+      const w0 = window.innerWidth;
+      await pressMenu("View/Zoom In");
+      await waitFor(() => (window.innerWidth < w0 - 50 ? true : null), 5000, "zoomed in");
+      const zoomed = window.innerWidth;
+      await pressMenu("View/Actual Size");
+      await waitFor(() => (Math.abs(window.innerWidth - w0) < 2 ? true : null), 5000, "actual size");
+      return `View/Compare, View/Action Palette… (focus in the box, Esc closes), View/Notes, Edit/Find… (Notes search, then Find in timeline), Zoom In (${w0}→${zoomed} css px), Actual Size`;
+    }),
+  );
+  checks.push(
+    await check("shell.real_keystroke_cmd_k", async () => {
+      const r = await ax("key", "k");
+      if (!r.ok) return `NOT RUN: ${r.detail} (no key was sent to another app)`;
+      const box = await waitFor(() => document.querySelector<HTMLInputElement>("[role=dialog][aria-label=Actions] input"), 5000, "palette from ⌘K");
+      pressEscape(box);
+      await waitFor(() => (document.querySelector("[role=dialog][aria-label=Actions]") ? null : true), 5000, "palette closed");
+      return "System Events typed ⌘K into Branchdesk (frontmost): the palette opened once; Esc closed it";
+    }),
+  );
+  checks.push(
+    await check("a11y.ax_tree_compare_for_voiceover", async () => {
+      goTo("Compare");
+      const jump = await waitFor(() => buttonNamed("Jump to first difference"), 10_000, "jump button");
+      jump.click();
+      await waitFor(() => document.querySelector("aside.inspector"), 5000, "inspector");
+      await settle();
+      const r = await ax("tree");
+      if (!r.ok) throw new Error(r.detail);
+      const rows = (r.data as string[][]).map(([role = "", name = "", desc = ""]) => ({ role, name: name === "missing value" ? "" : name, desc: desc === "missing value" ? "" : desc }));
+      const text = (x: { name: string; desc: string }) => `${x.name} ${x.desc}`.trim();
+      const buttons = rows.filter((x) => x.role === "AXButton");
+      const unnamed = buttons.filter((x) => !text(x));
+      const has = (role: string, re: RegExp) => rows.some((x) => x.role === role && re.test(text(x)));
+      const want: [string, RegExp][] = [
+        ["AXSplitter", /Resize sidebar/],
+        ["AXSplitter", /Resize row details/],
+        ["AXTextField", /Find in timeline/],
+        ["AXButton", /Jump to first difference/],
+        ["AXButton", /Swap baseline and candidate/],
+        ["AXButton", /Close/],
+      ];
+      const missing = want.filter(([role, re]) => !has(role, re)).map(([role, re]) => `${role} ${re.source}`);
+      const list = rows.find((x) => /Aligned events/.test(text(x)));
+      expect(unnamed.length === 0, `${unnamed.length} buttons without a name`);
+      expect(missing.length === 0, `not exposed: ${missing.join(", ")}; roles: ${[...new Set(rows.map((x) => x.role))].join(",")}`);
+      expect(!!list, "timeline list not exposed");
+      return `${rows.length} AX elements; ${buttons.length} buttons, all named; splitters, find field, timeline (${list?.role} "${text(list ?? { name: "", desc: "" }).slice(0, 40)}") exposed`;
+    }),
+  );
+  checks.push(
+    await check("shell.panes_resize_and_layout_holds", async () => {
+      // WebView storage is shared with the real app (same bundle id): keep the
+      // person's layout and put it back in launch 3
+      if (localStorage.getItem(SAVED_LAYOUT) === null) localStorage.setItem(SAVED_LAYOUT, localStorage.getItem("branchdesk.layout") ?? "");
+      const edge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize sidebar']"), 5000, "sidebar edge");
+      edge.focus();
+      edge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); // start from 208
+      await settle();
+      for (let i = 0; i < 3; i++) edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await settle();
+      expect(edge.getAttribute("aria-valuenow") === "256", `sidebar ${edge.getAttribute("aria-valuenow")}`);
+      const side = document.querySelector("aside.sidebar")?.getBoundingClientRect().width ?? 0;
+      expect(Math.abs(side - 256) < 2, `sidebar is ${side}px wide`);
+      if (!document.querySelector("aside.inspector")) buttonNamed("Jump to first difference")?.click();
+      const iedge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize row details']"), 5000, `inspector edge (inspector ${document.querySelector("aside.inspector") ? "open" : "closed"})`);
+      iedge.focus();
+      for (let i = 0; i < 2; i++) iedge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+      await settle();
+      const insp = document.querySelector("aside.inspector")?.getBoundingClientRect().width ?? 0;
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      return `sidebar 208→256 px, inspector ${iedge.getAttribute("aria-valuenow")} px (measured ${Math.round(insp)}); no clipped control`;
+    }),
+  );
+  const sample = await currentInvestigation();
+  checks.push(
+    await check("a11y.vietnamese_long_title_zoom150", async () => {
+      const title = "Giao dịch bị lặp sau khi mở lại ứng dụng từ nền — điều tra với tiêu đề rất dài để thử xuống dòng";
+      // like a person: File → New Investigation, type the name, Return; then a note
+      await pressMenu("File/New Investigation");
+      const nameBox = await waitFor(() => document.querySelector<HTMLInputElement>("form.rename input"), 10_000, "rename box");
+      setInput(nameBox, title);
+      nameBox.form?.requestSubmit();
+      await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".sidebar button")].find((b) => b.textContent?.includes("Giao dịch bị lặp")), 10_000, "renamed");
+      goTo("Notes");
+      (await waitFor(() => buttonNamed("New note"), 10_000, "New note")).click();
+      const box = await waitFor(() => document.querySelector<HTMLTextAreaElement>(".notes-content textarea"), 10_000, "note box");
+      typeInto(box, "Ghi chú tiếng Việt: số dư hiển thị hai lần “Cà phê Demo 125.000 ₫” sau khi ứng dụng trở lại từ nền. Câu hỏi: có xảy ra trên iOS không?");
+      await waitFor(() => (document.body.textContent?.includes("Cà phê Demo 125.000 ₫") ? true : null), 10_000, "note text");
+      const out: string[] = [];
+      for (const zoom of [1, 1.5]) {
+        await smokeLayout(1280, 800, zoom);
+        await settle();
+        const problems = layoutProblems();
+        const nav = [...document.querySelectorAll<HTMLElement>(".sidebar button")].find((b) => b.textContent?.includes("Giao dịch bị lặp"));
+        // the title wraps rather than being cut
+        const cut = nav && nav.scrollWidth > nav.clientWidth + 1;
+        const where = `${textOf(".toolbar-title")} / ${document.querySelector(".sidebar [aria-current=true], .sidebar .active")?.textContent?.slice(0, 40) ?? "?"}`;
+        expect(textOf(".toolbar-title") === "Notes" && document.body.textContent?.includes("Cà phê Demo 125.000 ₫"), `zoom ${zoom}: not on the Vietnamese notes any more (${where})`);
+        expect(problems.length === 0 && !cut, `zoom ${zoom}: ${problems.join("; ")}${cut ? " title cut" : ""}`);
+        out.push(`zoom ${zoom * 100}% ok (${window.innerWidth}×${window.innerHeight} css px)`);
+        await shot(`notes-vi-zoom${zoom * 100}`, checks);
+      }
+      await smokeLayout(1280, 800, 1);
+      const back = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>(".sidebar button")].find((b) => b.textContent?.trim().startsWith("Duplicate transaction")), 10_000, "sample listed");
+      back.click();
+      await waitForAsync(async () => (await currentInvestigation()) === sample, 10_000, "sample open again");
+      return `long Vietnamese title and note: no clipping, title wraps; ${out.join(", ")}`;
+    }),
+  );
+  checks.push(
+    await check("a11y.compare_zoom150", async () => {
+      goTo("Compare");
+      await waitFor(() => document.querySelector(".git-strip .strip-diff"), 10_000, "Compare with its Git strip");
+      await smokeLayout(1280, 800, 1.5);
+      await settle();
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      await shot("compare-zoom150", checks);
+      await smokeLayout(1280, 800, 1);
+      return `${window.innerWidth}×${window.innerHeight} css px: verdict whole, Git strip clear of its link, no clipped control`;
+    }),
+  );
+  // Compare, Live and Notes at two window sizes, for the stage 14 review
+  for (const [w, h] of [
+    [1280, 800],
+    [1024, 700],
+  ] as const) {
+    await smokeLayout(w, h, 1);
+    for (const view of ["Compare", "Live", "Notes"]) {
+      checks.push(
+        await check(`layout.${view.toLowerCase()}-${w}x${h}`, async () => {
+          goTo(view);
+          const title = view === "Live" ? "Live capture" : view;
+          await waitFor(() => (textOf(".toolbar-title") === title || (view === "Compare" && document.querySelector(".compare-toolbar")) ? true : null), 10_000, view);
+          await settle();
+          const problems = layoutProblems();
+          expect(problems.length === 0, problems.join("; "));
+          return `${window.innerWidth}×${window.innerHeight}`;
+        }),
+      );
+      await shot(`${view.toLowerCase()}-${w}x${h}`, checks);
+    }
+  }
+  await smokeLayout(1280, 800, 1);
 }

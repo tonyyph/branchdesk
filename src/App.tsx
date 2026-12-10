@@ -13,6 +13,7 @@ import {
   sampleInvestigationOpen,
   sessionSave,
   windowCloseReady,
+  workspaceChooseRepo,
   workspaceOpen,
 } from "./ipc/contract";
 import type {
@@ -43,7 +44,15 @@ import { flushAllNotes } from "./features/notes/autosave";
 import { parseSession } from "./features/session/session";
 import type { SessionState, View } from "./features/session/session";
 import { useTheme } from "./features/settings/theme";
+import { ActionPalette } from "./features/shell/ActionPalette";
+import { clickAction, focusFind, useCommands } from "./features/shell/commands";
+import type { Action } from "./features/shell/commands";
+import { useZoom } from "./features/shell/zoom";
+import { SIDEBAR, useLayout } from "./features/shell/layout";
+import { Splitter } from "./ui/Splitter";
+import type { CSSProperties } from "react";
 import type { ThemeSetting } from "./features/settings/theme";
+import { onGoToView } from "./features/shell/navigate";
 
 type SampleState =
   | { status: "idle" }
@@ -110,6 +119,11 @@ export default function App() {
   const [gitRun, setGitRun] = useState<string | null>(null);
   const [gitVersion, setGitVersion] = useState(0);
   const [theme, setTheme] = useTheme();
+  const zoom = useZoom();
+  const [layout, setLayout] = useLayout();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Short message read by VoiceOver and shown in the status bar (shortcut feedback). */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const workspaceId = store.status === "ready" ? store.workspace.id : null;
 
@@ -345,6 +359,152 @@ export default function App() {
     setView("git");
   }
 
+  // ---- menu bar, shortcuts, action palette ---------------------------------------
+  const VIEW_LABEL: Record<View, string> = {
+    compare: "Compare",
+    runs: "Runs",
+    notes: "Notes",
+    git: "Git",
+    live: "Live",
+    http: "HTTP",
+    db: "Databases",
+    retest: "Retest",
+    export: "Export",
+  };
+  const ORDER: View[] = ["compare", "runs", "notes", "git", "live", "http", "db", "retest", "export"];
+  const storeReady = store.status === "ready";
+  function canShow(v: View): string | null {
+    if (v === "compare") return sample.status === "ready" || recordedPair ? null : "open the sample or compare two recorded runs first";
+    if (v === "runs") return null;
+    if (v === "http" || v === "db") return storeReady ? null : "the workspace store is unavailable";
+    return inv && storeReady ? null : "open an investigation first";
+  }
+  function goTo(v: View) {
+    setView(v);
+  }
+  /** Shows the view, then presses its button once it is on screen. */
+  function goAndClick(v: View, action: string, fallback: string) {
+    setView(v);
+    window.setTimeout(() => {
+      if (!clickAction(action)) setNotice(fallback);
+    }, 50);
+  }
+  const actions: Action[] = [
+    { id: "palette", label: "Show all actions", group: "Find", key: "k", enabled: true, run: () => setPaletteOpen(true) },
+    {
+      id: "find",
+      label: "Find in this view",
+      group: "Find",
+      key: "f",
+      enabled: true,
+      run: () => {
+        if (!focusFind()) setNotice(`${VIEW_LABEL[view]} has nothing to search. Compare, Notes and Live do.`);
+      },
+    },
+    ...ORDER.map((v, i): Action => {
+      const why = canShow(v);
+      return {
+        id: `view:${v}`,
+        label: `Go to ${VIEW_LABEL[v]}`,
+        group: "Go to",
+        key: String(i + 1),
+        enabled: why === null,
+        ...(why ? { disabledReason: why } : {}),
+        run: () => goTo(v),
+      };
+    }),
+    {
+      id: "jump_first_difference",
+      label: "Jump to first difference",
+      group: "Compare",
+      key: "j",
+      enabled: canShow("compare") === null,
+      disabledReason: "open a comparison first",
+      run: () => goAndClick("compare", "jump-first-difference", "These runs have no difference to jump to."),
+    },
+    {
+      id: "new_investigation",
+      label: "New investigation",
+      group: "File",
+      key: "n",
+      enabled: storeReady,
+      disabledReason: "the workspace store is unavailable",
+      run: () => void onCreate(),
+    },
+    {
+      id: "open_repository",
+      label: "Open repository…",
+      group: "File",
+      key: "o",
+      enabled: storeReady,
+      disabledReason: "the workspace store is unavailable",
+      run: () => void onOpenRepository(),
+    },
+    {
+      id: "import_run",
+      label: "Import a run file…",
+      group: "File",
+      key: "o",
+      shift: true,
+      enabled: !!inv && storeReady,
+      disabledReason: "open an investigation first",
+      run: () => goAndClick("runs", "import-run", "Open an investigation to import a run file."),
+    },
+    {
+      id: "export_markdown",
+      label: "Export as Markdown…",
+      group: "File",
+      key: "e",
+      shift: true,
+      enabled: !!inv && storeReady,
+      disabledReason: "open an investigation first",
+      run: () => goTo("export"),
+    },
+    {
+      id: "open_sample",
+      label: "Open sample investigation",
+      group: "File",
+      enabled: sample.status !== "loading" && store.status !== "loading",
+      run: () => void onOpenSample(),
+    },
+    { id: "zoom_in", label: "Zoom in", group: "View", key: "=", enabled: zoom.zoom < 2, run: () => zoom.step(1) },
+    { id: "zoom_out", label: "Zoom out", group: "View", key: "-", enabled: zoom.zoom > 0.75, run: () => zoom.step(-1) },
+    { id: "zoom_reset", label: `Actual size (now ${Math.round(zoom.zoom * 100)} %)`, group: "View", key: "0", enabled: true, run: () => zoom.step(0) },
+    ...(["system", "light", "dark"] as const).map(
+      (t): Action => ({
+        id: `theme:${t}`,
+        label: t === "system" ? "Use the system appearance" : `Use ${t} appearance`,
+        group: "Appearance",
+        enabled: theme !== t,
+        disabledReason: "in use",
+        run: () => setTheme(t),
+      }),
+    ),
+    { id: "shortcuts", label: "Keyboard shortcuts", group: "Find", key: "/", enabled: true, run: () => setPaletteOpen(true) },
+  ];
+  useCommands(actions);
+  // "Go to …" buttons inside empty states
+  useEffect(() => onGoToView((v) => setView(v)), []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  async function onOpenRepository() {
+    if (store.status !== "ready") return;
+    try {
+      const w = await workspaceChooseRepo(store.workspace.id);
+      if (!w) return; // panel closed
+      setStore((s) => (s.status === "ready" ? { ...s, workspace: w } : s));
+      setGitVersion((n) => n + 1);
+      setNotice(`Repository: ${w.root_path ?? "none"}`);
+    } catch (e) {
+      setNotice(errorMessage(e));
+    }
+  }
+
   // ---- render --------------------------------------------------------------------
   const ready = sample.status === "ready" ? sample.sample : null;
   const storeMessage = store.status === "unavailable" ? store.message : null;
@@ -414,6 +574,8 @@ export default function App() {
         baseline={recordedPair.baseline}
         candidate={recordedPair.candidate}
         onPairChange={(baseline, candidate) => setRecordedPair({ baseline, candidate })}
+        inspectorWidth={layout.inspector}
+        onInspectorWidth={(w) => setLayout({ inspector: w })}
         context={
           <p className="strip small">
             Recorded live runs.{" "}
@@ -439,6 +601,8 @@ export default function App() {
         }}
         initialAnchor={nav.anchor}
         initialOpen={nav.open}
+        inspectorWidth={layout.inspector}
+        onInspectorWidth={(w) => setLayout({ inspector: w })}
         onSelectionChange={(anchor, open) => setSelection({ anchor, open })}
         context={
           inv && store.status === "ready" ? (
@@ -547,7 +711,17 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app" style={{ "--sidebar-width": `${layout.sidebar}px` } as CSSProperties}>
+      <Splitter
+        label="Resize sidebar"
+        pane="left"
+        className="sidebar-edge"
+        value={layout.sidebar}
+        min={SIDEBAR.min}
+        max={SIDEBAR.max}
+        initial={SIDEBAR.initial}
+        onChange={(w) => setLayout({ sidebar: w })}
+      />
       <aside className="sidebar" aria-label="Workspace">
         <div className="wordmark">Branchdesk</div>
         <nav className="nav" aria-label="Investigation">
@@ -623,8 +797,12 @@ export default function App() {
 
       <main className="main">
         {main}
+        {paletteOpen && <ActionPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
 
         <footer className="statusbar">
+          <span className="statusbar-notice" aria-live="polite" data-testid="notice">
+            {notice}
+          </span>
           {version ? (
             <span data-testid="app-version">
               {version.name} {version.version}, Tauri {version.tauri_version}, event schema v

@@ -217,7 +217,7 @@
   min-width: 0;
 }
 .strip-diff {
-  flex: 1;
+  flex: 1 1 22em; /* below that it moves to its own line instead of being squeezed under the link */
 }
 .strip-diff p {
   display: grid;

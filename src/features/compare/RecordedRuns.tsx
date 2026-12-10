@@ -53,7 +53,7 @@ export function RecordedRuns({ investigation, onCompare, onImport }: Props) {
 
   const importer = (
     <div className="recorded-import">
-      <button type="button" className="btn-secondary" disabled={importing} onClick={() => void doImport()}>
+      <button type="button" className="btn-secondary" data-action="import-run" disabled={importing} onClick={() => void doImport()}>
         {importing ? "Importing…" : "Import a run file…"}
       </button>
       <span className="muted small"> JSON lines in event contract v1, e.g. a run written by a team that does not use the helper yet.</span>
