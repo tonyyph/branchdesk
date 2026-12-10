@@ -450,22 +450,40 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
     <div className="page live-page">
       <header className="toolbar">
         <h1 className="toolbar-title">Live capture</h1>
-        {showNew ? (
+        {!showNew && (
           <>
-            <label className="pick">
-              <span>Source</span>
-              <select value={sourceKey} disabled={busy} onChange={(e) => setSourceKey(e.target.value)}>
-                {SOURCES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setComposing(true)}>
+              New capture
+            </button>
+            <button type="button" className="btn-danger" disabled={busy} onClick={() => void stop()}>
+              {busy ? "Stopping…" : "Stop capture"}
+            </button>
+          </>
+        )}
+      </header>
+      {showNew && (
+        <section className="live-config" aria-label="New capture">
+          <label className="pick live-config-row">
+            <span className="live-config-key">Source</span>
+            <select value={sourceKey} disabled={busy} onChange={(e) => setSourceKey(e.target.value)}>
+              {SOURCES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sourceKey === ANDROID && <AndroidPicker disabled={busy} onChange={onAndroid} />}
+          {sourceKey === "ios" && <IosPicker disabled={busy} onChange={onIos} />}
+          {sourceKey === "backend" && <BackendPicker workspaceId={workspaceId} disabled={busy} onChange={onBackend} />}
+          <div className="live-config-row live-config-foot">
             <label className="check">
-              <input type="checkbox" checked={record} disabled={busy} onChange={(e) => setRecord(e.target.checked)} />
+              <input type="checkbox" name="record" checked={record} disabled={busy} onChange={(e) => setRecord(e.target.checked)} />
               Record to disk
             </label>
+            <span className="faint small live-config-hint">
+              Recorded runs can be compared. Live-only runs are dropped at the next launch.
+            </span>
             {running && (
               <button type="button" className="btn-secondary" disabled={busy} onClick={() => setComposing(false)}>
                 Cancel
@@ -474,21 +492,9 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
             <button type="button" className="btn-primary" disabled={busy || !canStart} onClick={() => void start()}>
               Start capture
             </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setComposing(true)}>
-              New capture
-            </button>
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => void stop()}>
-              {busy ? "Stopping…" : "Stop capture"}
-            </button>
-          </>
-        )}
-      </header>
-      {showNew && sourceKey === ANDROID && <AndroidPicker disabled={busy} onChange={onAndroid} />}
-      {showNew && sourceKey === "ios" && <IosPicker disabled={busy} onChange={onIos} />}
-      {showNew && sourceKey === "backend" && <BackendPicker workspaceId={workspaceId} disabled={busy} onChange={onBackend} />}
+          </div>
+        </section>
+      )}
 
       <section className="live-body" aria-label="Live capture">
         {error && (
@@ -556,184 +562,192 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
           </div>
         )}
 
-        {info && (
-          <div className="live-view-bar">
-            {follow ? (
-              <button type="button" className="btn-secondary small" onClick={pauseView}>
-                Pause view
-              </button>
-            ) : (
-              <>
-                <span className="small" role="status">
-                  View paused{running ? ", capture continues" : ""}
-                  {unseen > 0 && `: ${nf.format(unseen)} new lines`}
+        <div className={`live-split${(range && picked.length > 0) || corr ? " has-side" : ""}`} hidden={!info}>
+          <div className="live-main">
+            {info && (
+              <div className="live-view-bar">
+                {follow ? (
+                  <button type="button" className="btn-secondary small" onClick={pauseView}>
+                    Pause view
+                  </button>
+                ) : (
+                  <>
+                    <span className="small" role="status">
+                      View paused{running ? ", capture continues" : ""}
+                      {unseen > 0 && `: ${nf.format(unseen)} new lines`}
+                    </span>
+                    <button type="button" className="btn-secondary small" onClick={followLive}>
+                      Follow live
+                    </button>
+                  </>
+                )}
+                <form
+                  className="live-find"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (findText.trim()) void find(findText.trim());
+                  }}
+                >
+                  <input
+                    type="search"
+                    data-find
+                    value={findText}
+                    placeholder="request id"
+                    aria-label="Find request id"
+                    spellCheck={false}
+                    onChange={(e) => setFindText(e.target.value)}
+                  />
+                  <button type="submit" className="btn-secondary small">
+                    Find request
+                  </button>
+                </form>
+                <span className="muted small">
+                  Showing the last {nf.format(items.length)} lines
+                  {items.length >= VIEW_MAX ? " (view limit)" : ""}
                 </span>
-                <button type="button" className="btn-secondary small" onClick={followLive}>
-                  Follow live
-                </button>
-              </>
+              </div>
             )}
-            <form
-              className="live-find"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (findText.trim()) void find(findText.trim());
-              }}
+            {filter && (
+              <p className="live-filter small" role="status">
+                Request <span className="mono">{filter.requestId}</span>: {nf.format(filter.items.length)}{" "}
+                {filter.items.length === 1 ? "line" : "lines"} in the buffer.{" "}
+                <button type="button" className="btn-link small" onClick={() => setFilter(null)}>
+                  Show all lines
+                </button>
+              </p>
+            )}
+
+            <div
+              ref={list}
+              className="live-list"
+              role="log"
+              aria-label="Captured lines"
+              tabIndex={0}
+              onScroll={onScroll}
+              data-lines={shown.length}
+              hidden={!info}
             >
-              <input
-                type="search"
-                data-find
-                value={findText}
-                placeholder="request id"
-                aria-label="Find request id"
-                spellCheck={false}
-                onChange={(e) => setFindText(e.target.value)}
-              />
-              <button type="submit" className="btn-secondary small">
-                Find request
-              </button>
-            </form>
-            <span className="muted small">
-              Showing the last {nf.format(items.length)} lines
-              {items.length >= VIEW_MAX ? " (view limit)" : ""}
-            </span>
-          </div>
-        )}
-        {filter && (
-          <p className="live-filter small" role="status">
-            Request <span className="mono">{filter.requestId}</span>: {nf.format(filter.items.length)}{" "}
-            {filter.items.length === 1 ? "line" : "lines"} in the buffer.{" "}
-            <button type="button" className="btn-link small" onClick={() => setFilter(null)}>
-              Show all lines
-            </button>
-          </p>
-        )}
-
-        <div
-          ref={list}
-          className="live-list"
-          role="log"
-          aria-label="Captured lines"
-          tabIndex={0}
-          onScroll={onScroll}
-          data-lines={shown.length}
-          hidden={!info}
-        >
-          <div style={{ height: shown.length * ROW_PX, position: "relative" }}>
-            {visible.map((it, k) => {
-              const top = (first + k) * ROW_PX;
-              if (it.kind === "skipped") {
-                return (
-                  <div key={`skip-${it.seq}`} className="live-row live-gap" style={{ top }}>
-                    <span className="live-kind">Skipped</span>
-                    <span>{nf.format(it.count)} lines left the buffer before the view read them</span>
-                  </div>
-                );
-              }
-              const f = flags(it);
-              return (
-                <div
-                  key={it.seq}
-                  className={`live-row live-${it.kind}${inRange(it.seq) ? " is-selected" : ""}`}
-                  style={{ top }}
-                  aria-selected={inRange(it.seq)}
-                  onClick={(e) => select(it.seq, e.shiftKey)}
-                >
-                  <span className="live-seq mono">{it.seq}</span>
-                  <span className="live-time mono">{clock(it.log?.device_ms ?? it.at_ms)}</span>
-                  {it.log && (
-                    <span className={`live-level live-level-${it.log.level}`} title={LEVEL[it.log.level] ?? it.log.level}>
-                      {it.log.level}
-                    </span>
-                  )}
-                  {it.log && <span className="live-tag mono">{it.log.tag}</span>}
-                  {it.stream === "stderr" && <span className="live-flag">stderr</span>}
-                  {it.kind === "gap" && <span className="live-kind">⚠ Gap</span>}
-                  {it.kind === "lifecycle" && <span className="live-kind">Source</span>}
-                  {it.operation && (
-                    <span className="live-op mono">
-                      {it.operation} {it.step}
-                    </span>
-                  )}
-                  {f.length > 0 && <span className="live-flag">{f.join(", ")}</span>}
-                  <span className="live-text mono">{it.text}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {range && picked.length > 0 && (
-          <section className="live-detail" aria-label="Selected line">
-            {sel ? (
-              <>
-                <p className="small muted">
-                  Line {sel.seq}, generation {sel.generation}
-                  {sel.log
-                    ? `, device time ${clock(sel.log.device_ms)}, ${LEVEL[sel.log.level] ?? sel.log.level}, tag ${sel.log.tag}, pid ${sel.log.pid}`
-                    : `, read ${clock(sel.at_ms)}`}
-                  {sel.request_id && `, request ${sel.request_id}`}
-                  {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}{" "}
-                  {sel.request_id && <CopyButton text={sel.request_id} what="request id" short="id" />}
-                  <CopyButton text={sel.log ? clock(sel.log.device_ms) : clock(sel.at_ms)} what="time" short="time" />
-                  <CopyButton text={sel.text} what="line" short="line" />
-                </p>
-                <pre className="mono">{sel.text}</pre>
-              </>
-            ) : (
-              <p className="small">
-                {nf.format(picked.length)} lines selected ({picked[0]?.seq}–{picked.at(-1)?.seq}).
-              </p>
-            )}
-            <div className="live-detail-actions">
-              {pinned ? (
-                <span className="small" role="status">
-                  Pinned: {pinned.title}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-secondary small"
-                  disabled={picked.length > PIN_MAX}
-                  onClick={() => void pin(range.from, range.to)}
-                >
-                  {picked.length === 1 ? "Pin line" : `Pin ${nf.format(picked.length)} lines`}
-                </button>
-              )}
-              {picked.length > PIN_MAX && <span className="warn small">Select at most {PIN_MAX} lines to pin.</span>}
-              {sel?.request_id && filter?.requestId !== sel.request_id && (
-                <button type="button" className="btn-secondary small" onClick={() => void find(sel.request_id ?? "")}>
-                  Show request {sel.request_id}
-                </button>
-              )}
-              {sel?.request_id && info && (
-                <button
-                  type="button"
-                  className="btn-secondary small"
-                  onClick={() => void findEverywhere(sel.request_id ?? "", { capture_id: info.id, seq: sel.seq })}
-                >
-                  Find in all sources
-                </button>
-              )}
+              <div style={{ height: shown.length * ROW_PX, position: "relative" }}>
+                {visible.map((it, k) => {
+                  const top = (first + k) * ROW_PX;
+                  if (it.kind === "skipped") {
+                    return (
+                      <div key={`skip-${it.seq}`} className="live-row live-gap" style={{ top }}>
+                        <span className="live-kind">Skipped</span>
+                        <span>{nf.format(it.count)} lines left the buffer before the view read them</span>
+                      </div>
+                    );
+                  }
+                  const f = flags(it);
+                  return (
+                    <div
+                      key={it.seq}
+                      className={`live-row live-${it.kind}${inRange(it.seq) ? " is-selected" : ""}`}
+                      style={{ top }}
+                      aria-selected={inRange(it.seq)}
+                      onClick={(e) => select(it.seq, e.shiftKey)}
+                    >
+                      <span className="live-seq mono">{it.seq}</span>
+                      <span className="live-time mono">{clock(it.log?.device_ms ?? it.at_ms)}</span>
+                      {it.log && (
+                        <span className={`live-level live-level-${it.log.level}`} title={LEVEL[it.log.level] ?? it.log.level}>
+                          {it.log.level}
+                        </span>
+                      )}
+                      {it.log && <span className="live-tag mono">{it.log.tag}</span>}
+                      {it.stream === "stderr" && <span className="live-flag">stderr</span>}
+                      {it.kind === "gap" && <span className="live-kind">⚠ Gap</span>}
+                      {it.kind === "lifecycle" && <span className="live-kind">Source</span>}
+                      {it.operation && (
+                        <span className="live-op mono">
+                          {it.operation} {it.step}
+                        </span>
+                      )}
+                      {f.length > 0 && <span className="live-flag">{f.join(", ")}</span>}
+                      <span className="live-text mono">{it.text}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            {pinError && (
-              <p className="note-msg note-msg-error" role="alert">
-                <strong>Not pinned.</strong> {pinError}
-              </p>
-            )}
-            {pinned?.note && <NoteEditor note={pinned.note} onSaved={onNoteSaved} autoFocus />}
-          </section>
-        )}
-        {corr && (
-          <CorrelationPanel
-            investigationId={invId}
-            correlation={corr.c}
-            anchor={corr.anchor}
-            onClose={() => setCorr(null)}
-            onPinned={onPinned}
-            onNoteSaved={onNoteSaved}
-          />
-        )}
+
+          </div>
+          {(range && picked.length > 0) || corr ? (
+            <aside className="live-side">
+              {range && picked.length > 0 && (
+                <section className="live-detail" aria-label="Selected line">
+                  {sel ? (
+                    <>
+                      <p className="small muted">
+                        Line {sel.seq}, generation {sel.generation}
+                        {sel.log
+                          ? `, device time ${clock(sel.log.device_ms)}, ${LEVEL[sel.log.level] ?? sel.log.level}, tag ${sel.log.tag}, pid ${sel.log.pid}`
+                          : `, read ${clock(sel.at_ms)}`}
+                        {sel.request_id && `, request ${sel.request_id}`}
+                        {flags(sel).length > 0 && `, ${flags(sel).join(", ")}`}{" "}
+                        {sel.request_id && <CopyButton text={sel.request_id} what="request id" short="id" />}
+                        <CopyButton text={sel.log ? clock(sel.log.device_ms) : clock(sel.at_ms)} what="time" short="time" />
+                        <CopyButton text={sel.text} what="line" short="line" />
+                      </p>
+                      <pre className="mono">{sel.text}</pre>
+                    </>
+                  ) : (
+                    <p className="small">
+                      {nf.format(picked.length)} lines selected ({picked[0]?.seq}–{picked.at(-1)?.seq}).
+                    </p>
+                  )}
+                  <div className="live-detail-actions">
+                    {pinned ? (
+                      <span className="small" role="status">
+                        Pinned: {pinned.title}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-secondary small"
+                        disabled={picked.length > PIN_MAX}
+                        onClick={() => void pin(range.from, range.to)}
+                      >
+                        {picked.length === 1 ? "Pin line" : `Pin ${nf.format(picked.length)} lines`}
+                      </button>
+                    )}
+                    {picked.length > PIN_MAX && <span className="warn small">Select at most {PIN_MAX} lines to pin.</span>}
+                    {sel?.request_id && filter?.requestId !== sel.request_id && (
+                      <button type="button" className="btn-secondary small" onClick={() => void find(sel.request_id ?? "")}>
+                        Show request {sel.request_id}
+                      </button>
+                    )}
+                    {sel?.request_id && info && (
+                      <button
+                        type="button"
+                        className="btn-secondary small"
+                        onClick={() => void findEverywhere(sel.request_id ?? "", { capture_id: info.id, seq: sel.seq })}
+                      >
+                        Find in all sources
+                      </button>
+                    )}
+                  </div>
+                  {pinError && (
+                    <p className="note-msg note-msg-error" role="alert">
+                      <strong>Not pinned.</strong> {pinError}
+                    </p>
+                  )}
+                  {pinned?.note && <NoteEditor note={pinned.note} onSaved={onNoteSaved} autoFocus />}
+                </section>
+              )}
+              {corr && (
+                <CorrelationPanel
+                  investigationId={invId}
+                  correlation={corr.c}
+                  anchor={corr.anchor}
+                  onClose={() => setCorr(null)}
+                  onPinned={onPinned}
+                  onNoteSaved={onNoteSaved}
+                />
+              )}
+            </aside>
+          ) : null}
+        </div>
       </section>
     </div>
   );
