@@ -174,3 +174,157 @@
 .handoff-page .pick select {
   width: 100%;
 }
+
+/* ---- design v3: Retest = playbooks | playbook | retest a run (460 px) ---- */
+.handoff-page .handoff-layout {
+  grid-template-columns: 220px minmax(0, 1fr) 400px;
+  min-height: 0;
+}
+.handoff-page .handoff-layout > .http-list {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.handoff-page .http-list h2,
+.handoff-page .http-main h2,
+.handoff-page .http-vars h2 {
+  padding: var(--space-4) 0 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--faint);
+}
+.handoff-page .http-list h2 {
+  padding: var(--space-3) var(--space-4) 6px;
+}
+.handoff-page .handoff-layout > .http-main {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: 4px 28px 28px;
+}
+.handoff-page .handoff-layout > .http-main > p:first-child {
+  margin-top: var(--space-3);
+}
+.handoff-page .handoff-layout > .http-vars {
+  align-content: start;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-4) var(--space-4);
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.handoff-table th {
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+.handoff-checks li,
+.handoff-history li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.handoff-result {
+  display: grid;
+  gap: 6px;
+  border-top: 0;
+  padding-top: var(--space-2);
+}
+.handoff-result .verdict {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: var(--radius-m);
+  font-size: 15px;
+}
+.verdict-pass {
+  color: var(--add);
+  background: var(--add-soft);
+}
+.verdict-fail {
+  color: var(--miss);
+  background: var(--miss-soft);
+}
+.verdict-inconclusive {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.handoff-history .verdict {
+  padding: 0 6px;
+  border-radius: 4px;
+}
+
+/* ---- Export = options (420 px) | preview on the sunken colour ---- */
+.export-layout {
+  grid-template-columns: 420px minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.export-options {
+  align-content: start;
+  gap: var(--space-3);
+  padding: 14px 18px 24px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  min-height: 0;
+}
+.export-options > .pick > span:first-child,
+.export-options h2 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--faint);
+}
+.export-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  background: var(--sunken);
+}
+.export-preview-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.export-preview-head strong {
+  color: var(--text);
+}
+.export-text {
+  flex: 1;
+  max-height: none;
+  margin: 0;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+@media (max-width: 1180px) {
+  .handoff-page .handoff-layout {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+  .handoff-page .handoff-layout > .http-vars {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 960px) {
+  .export-layout {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+  .export-options {
+    border-right: 0;
+    overflow: visible;
+  }
+}
+.handoff-page .http-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

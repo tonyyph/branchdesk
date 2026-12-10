@@ -318,7 +318,8 @@ export function ExportView({ investigation }: Props) {
         </section>
 
         <section className="export-preview" aria-label={opened ? "Earlier export" : "Preview"}>
-          <p className="small muted">
+          <p className="small muted export-preview-head">
+            <strong>{opened ? "Earlier export" : "Preview"}</strong>{" "}
             {opened
               ? "The text of that export, exactly as it was written."
               : previewing
