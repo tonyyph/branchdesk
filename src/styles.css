@@ -808,3 +808,35 @@ input {
 .sidebar-edge {
   left: var(--sidebar-width);
 }
+
+/* form controls inside views: one look for text fields, selects and text areas */
+.page :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="url"]),
+.page select,
+.page textarea {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.page select {
+  padding-right: var(--space-1);
+}
+.page textarea {
+  padding: 6px var(--space-2);
+  line-height: 1.45;
+}
+.page :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.page :is(input, select, textarea):disabled {
+  opacity: 0.6;
+}
+.page input.mono,
+.page textarea.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}

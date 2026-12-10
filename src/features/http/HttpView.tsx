@@ -304,248 +304,260 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
         </p>
       )}
       <div className="http-layout">
-        <nav className="http-list" aria-label="Saved requests">
-          {ws?.requests.length === 0 && (
-            <p className="muted small">
-              No saved request yet. Fill in the form and press Send; it is saved for next time.{" "}
-              <button type="button" className="btn-link small" onClick={() => document.querySelector<HTMLInputElement>(".http-main input")?.focus()}>
-                Start a request
-              </button>
-            </p>
-          )}
-          <ul>
-            {ws?.requests.map((r) => (
-              <li key={r.id}>
-                <button type="button" className={`http-item${r.id === selected ? " is-selected" : ""}`} onClick={() => pick(r)}>
-                  <span className="mono http-method">{r.method}</span> {r.name}
+        <div className="http-side">
+          <nav className="http-list" aria-label="Saved requests">
+            <h2 className="pane-title" aria-hidden="true">
+              Saved requests
+            </h2>
+            {ws?.requests.length === 0 && (
+              <p className="muted small">
+                No saved request yet. Fill in the form and press Send; it is saved for next time.{" "}
+                <button type="button" className="btn-link small" onClick={() => document.querySelector<HTMLInputElement>(".http-main input")?.focus()}>
+                  Start a request
                 </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <section className="http-main" aria-label="Request">
-          <div className="http-line">
-            <label className="pick">
-              <span>Name</span>
-              <input type="text" value={draft.name} onChange={(e) => edit({ name: e.target.value })} />
-            </label>
-          </div>
-          <div className="http-line">
-            <select aria-label="Method" value={draft.method} onChange={(e) => edit({ method: e.target.value as HttpRequestDraft["method"] })}>
-              {METHODS.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-            <input
-              className="mono http-url"
-              type="text"
-              aria-label="URL"
-              spellCheck={false}
-              value={draft.url}
-              onChange={(e) => edit({ url: e.target.value })}
-            />
-            {sendId ? (
-              <button type="button" className="btn-secondary" onClick={() => void httpCancel(sendId)}>
-                Cancel
-              </button>
-            ) : (
-              <button type="button" className="btn-primary" onClick={() => void send(false)}>
-                Send
-              </button>
+              </p>
             )}
-          </div>
-          <p className="muted small">
-            Use <span className="mono">{"{{name}}"}</span> for variables. Each send gets a new id in the{" "}
-            <span className="mono">{draft.request_id_header}</span> header. Sent once: no retries, redirects not followed.
-            {nonIdempotent && " Sending a POST or PATCH again asks first."}
-          </p>
-          <fieldset className="http-headers">
-            <legend className="small muted">Headers</legend>
-            {draft.headers.map((h, i) => (
-              <div key={i} className="http-line">
-                <input
-                  className="mono"
-                  type="text"
-                  aria-label={`Header ${i + 1} name`}
-                  value={h.name}
-                  onChange={(e) => edit({ headers: draft.headers.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })}
-                />
-                <input
-                  className="mono http-grow"
-                  type="text"
-                  aria-label={`Header ${i + 1} value`}
-                  value={h.value}
-                  onChange={(e) => edit({ headers: draft.headers.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
-                />
-                <button type="button" className="btn-link small" onClick={() => edit({ headers: draft.headers.filter((_, k) => k !== i) })}>
+            <ul>
+              {ws?.requests.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className={`http-item${r.id === selected ? " is-selected" : ""}`} onClick={() => pick(r)}>
+                    <span className={`mono http-method http-method-${r.method}`}>{r.method}</span> {r.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <aside className="http-vars" aria-label={`Variables for ${env}`}>
+            <h2 className="pane-title">Variables · {env === "local" ? "Local" : "Staging"}</h2>
+            {rows.map((r, i) => (
+              <div key={i} className="http-var">
+                <input className="mono" type="text" aria-label={`Variable ${i + 1} name`} value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} />
+                {r.secret ? (
+                  <input
+                    type="password"
+                    aria-label={`Variable ${i + 1} secret value`}
+                    placeholder={r.set ? "stored in Keychain" : "not set"}
+                    value={r.value}
+                    autoComplete="off"
+                    onChange={(e) => setRow(i, { value: e.target.value })}
+                  />
+                ) : (
+                  <input className="mono" type="text" aria-label={`Variable ${i + 1} value`} value={r.value} onChange={(e) => setRow(i, { value: e.target.value })} />
+                )}
+                <label className="check small">
+                  <input type="checkbox" checked={r.secret} onChange={(e) => setRow(i, { secret: e.target.checked, value: "", set: false })} />
+                  Secret
+                </label>
+                <button type="button" className="btn-link small" onClick={() => setVars(rows.filter((_, k) => k !== i))}>
                   Remove
                 </button>
               </div>
             ))}
-            <button type="button" className="btn-link small" onClick={() => edit({ headers: [...draft.headers, { name: "", value: "" }] })}>
-              Add header
-            </button>
-          </fieldset>
-          {draft.method !== "GET" && draft.method !== "HEAD" && (
-            <label className="pick http-body-edit">
-              <span>Body</span>
-              <textarea className="mono" rows={5} spellCheck={false} value={draft.body} onChange={(e) => edit({ body: e.target.value })} />
-            </label>
-          )}
-          <div className="http-line small">
-            <label className="pick">
-              <span>Timeout (ms)</span>
-              <input
-                type="number"
-                min={1}
-                max={300000}
-                value={draft.timeout_ms}
-                onChange={(e) => edit({ timeout_ms: Number(e.target.value) })}
-              />
-            </label>
-            <label className="pick">
-              <span>Request id header</span>
-              <input type="text" value={draft.request_id_header} onChange={(e) => edit({ request_id_header: e.target.value })} />
-            </label>
-            <button type="button" className="btn-secondary small" disabled={!dirty} onClick={() => void save()}>
-              {dirty ? "Save request" : "Saved"}
-            </button>
-            {selected && (
-              <button type="button" className="btn-link small" onClick={() => void remove()}>
-                Delete
+            <div className="http-line">
+              <button type="button" className="btn-link small" onClick={() => setVars([...rows, { name: "", value: "", secret: false, set: false }])}>
+                Add variable
               </button>
+              <button type="button" className="btn-secondary small" onClick={() => void saveVars()}>
+                Save variables
+              </button>
+            </div>
+            <p className="muted small">Secret values are kept in the macOS Keychain, never in Branchdesk’s files, and are hidden wherever they show up.</p>
+            <label className="pick http-fields">
+              <span>Also hide these fields</span>
+              <input type="text" value={fields} placeholder="e.g. ssn, card_number" spellCheck={false} onChange={(e) => setFields(e.target.value)} />
+            </label>
+            <button type="button" className="btn-secondary small" onClick={() => void saveFields()}>
+              Save hidden fields
+            </button>
+            {varsMsg && (
+              <p className="small" role="status">
+                {varsMsg}
+              </p>
+            )}
+          </aside>
+        </div>
+
+        <section className="http-main" aria-label="Request">
+          <div className="http-request">
+            <div className="http-line">
+              <label className="pick">
+                <span>Name</span>
+                <input type="text" value={draft.name} onChange={(e) => edit({ name: e.target.value })} />
+              </label>
+            </div>
+            <div className="http-line">
+              <select aria-label="Method" value={draft.method} onChange={(e) => edit({ method: e.target.value as HttpRequestDraft["method"] })}>
+                {METHODS.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <input
+                className="mono http-url"
+                type="text"
+                aria-label="URL"
+                spellCheck={false}
+                value={draft.url}
+                onChange={(e) => edit({ url: e.target.value })}
+              />
+              {sendId ? (
+                <button type="button" className="btn-secondary" onClick={() => void httpCancel(sendId)}>
+                  Cancel
+                </button>
+              ) : (
+                <button type="button" className="btn-primary" onClick={() => void send(false)}>
+                  Send
+                </button>
+              )}
+            </div>
+            <p className="muted small">
+              Use <span className="mono">{"{{name}}"}</span> for variables. Each send gets a new id in the{" "}
+              <span className="mono">{draft.request_id_header}</span> header. Sent once: no retries, redirects not followed.
+              {nonIdempotent && " Sending a POST or PATCH again asks first."}
+            </p>
+            <fieldset className="http-headers">
+              <legend className="small muted">Headers</legend>
+              {draft.headers.map((h, i) => (
+                <div key={i} className="http-line">
+                  <input
+                    className="mono"
+                    type="text"
+                    aria-label={`Header ${i + 1} name`}
+                    value={h.name}
+                    onChange={(e) => edit({ headers: draft.headers.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })}
+                  />
+                  <input
+                    className="mono http-grow"
+                    type="text"
+                    aria-label={`Header ${i + 1} value`}
+                    value={h.value}
+                    onChange={(e) => edit({ headers: draft.headers.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
+                  />
+                  <button type="button" className="btn-link small" onClick={() => edit({ headers: draft.headers.filter((_, k) => k !== i) })}>
+                    Remove
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="btn-link small" onClick={() => edit({ headers: [...draft.headers, { name: "", value: "" }] })}>
+                Add header
+              </button>
+            </fieldset>
+            {draft.method !== "GET" && draft.method !== "HEAD" && (
+              <label className="pick http-body-edit">
+                <span>Body</span>
+                <textarea className="mono" rows={5} spellCheck={false} value={draft.body} onChange={(e) => edit({ body: e.target.value })} />
+              </label>
+            )}
+            <div className="http-line small">
+              <label className="pick">
+                <span>Timeout (ms)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={300000}
+                  value={draft.timeout_ms}
+                  onChange={(e) => edit({ timeout_ms: Number(e.target.value) })}
+                />
+              </label>
+              <label className="pick">
+                <span>Request id header</span>
+                <input type="text" value={draft.request_id_header} onChange={(e) => edit({ request_id_header: e.target.value })} />
+              </label>
+              <button type="button" className="btn-secondary small" disabled={!dirty} onClick={() => void save()}>
+                {dirty ? "Save request" : "Saved"}
+              </button>
+              {selected && (
+                <button type="button" className="btn-link small" onClick={() => void remove()}>
+                  Delete
+                </button>
+              )}
+            </div>
+
+            {error && (
+              <p className="note-msg note-msg-error" role="alert">
+                {error}
+              </p>
+            )}
+            {confirm && (
+              <div className="http-confirm" role="alert">
+                <p className="warn small">{confirm}</p>
+                <button type="button" className="btn-primary small" onClick={() => void send(true)}>
+                  Send again anyway
+                </button>
+                <button type="button" className="btn-secondary small" onClick={() => setConfirm(null)}>
+                  Don’t send
+                </button>
+              </div>
+            )}
+            {sendId && <p className="small muted">Sending… </p>}
+          </div>
+          <div className="http-below">
+            <div className="http-response-area">
+              {!result && <p className="faint http-nothing">Nothing sent yet for this request.</p>}
+
+              {result && (
+                <section className="http-result" aria-label="Response">
+                  <p className="live-state">
+                    <strong className={result.outcome !== "response" || (result.status ?? 0) >= 400 ? "warn" : undefined}>{outcomeText(result)}</strong>
+                    <span className="muted small mono">{result.url}</span>
+                  </p>
+                  {result.data.error && <p className="warn small">{result.data.error}</p>}
+                  <p className="small">
+                    Request id <span className="mono">{result.correlation_id}</span>{" "}
+                    {investigation && (
+                      <button type="button" className="btn-link small" onClick={() => void findInCaptures(result.correlation_id)}>
+                        Find in captures
+                      </button>
+                    )}
+                  </p>
+                  {result.data.response && (
+                    <>
+                      <details className="small">
+                        <summary>Response headers ({result.data.response.headers.length})</summary>
+                        <ul className="mono http-headers-list">
+                          {result.data.response.headers.map((h, i) => (
+                            <li key={i}>
+                              {h.name}: {h.value}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                      {result.data.response.truncated && (
+                        <p className="small muted">Only the first {Math.round(result.data.response.bytes_read / 1024)} KB of the body was read.</p>
+                      )}
+                      <BodyView body={result.data.response.body} />
+                    </>
+                  )}
+                </section>
+              )}
+              {corr && investigation && (
+                <CorrelationPanel
+                  investigationId={investigation.investigation.id}
+                  correlation={corr}
+                  anchor={null}
+                  onClose={() => setCorr(null)}
+                  onPinned={onPinned}
+                  onNoteSaved={onNoteSaved}
+                />
+              )}
+            </div>
+            {history.length > 0 && (
+              <section className="http-history" aria-label="Sent before">
+                <h2 className="pane-title">Sent before</h2>
+                <ul>
+                  {history.map((x) => (
+                    <li key={x.id} className="small">
+                      <button type="button" className="btn-link small" onClick={() => setResult(x)}>
+                        {clock(x.sent_at)} · {x.env} · {outcomeText(x)}
+                      </button>{" "}
+                      <span className="mono muted">{x.correlation_id}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </div>
-
-          {error && (
-            <p className="note-msg note-msg-error" role="alert">
-              {error}
-            </p>
-          )}
-          {confirm && (
-            <div className="http-confirm" role="alert">
-              <p className="warn small">{confirm}</p>
-              <button type="button" className="btn-primary small" onClick={() => void send(true)}>
-                Send again anyway
-              </button>
-              <button type="button" className="btn-secondary small" onClick={() => setConfirm(null)}>
-                Don’t send
-              </button>
-            </div>
-          )}
-          {sendId && <p className="small muted">Sending… </p>}
-
-          {result && (
-            <section className="http-result" aria-label="Response">
-              <p className="live-state">
-                <strong className={result.outcome !== "response" || (result.status ?? 0) >= 400 ? "warn" : undefined}>{outcomeText(result)}</strong>
-                <span className="muted small mono">{result.url}</span>
-              </p>
-              {result.data.error && <p className="warn small">{result.data.error}</p>}
-              <p className="small">
-                Request id <span className="mono">{result.correlation_id}</span>{" "}
-                {investigation && (
-                  <button type="button" className="btn-link small" onClick={() => void findInCaptures(result.correlation_id)}>
-                    Find in captures
-                  </button>
-                )}
-              </p>
-              {result.data.response && (
-                <>
-                  <details className="small">
-                    <summary>Response headers ({result.data.response.headers.length})</summary>
-                    <ul className="mono http-headers-list">
-                      {result.data.response.headers.map((h, i) => (
-                        <li key={i}>
-                          {h.name}: {h.value}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                  {result.data.response.truncated && (
-                    <p className="small muted">Only the first {Math.round(result.data.response.bytes_read / 1024)} KB of the body was read.</p>
-                  )}
-                  <BodyView body={result.data.response.body} />
-                </>
-              )}
-            </section>
-          )}
-          {corr && investigation && (
-            <CorrelationPanel
-              investigationId={investigation.investigation.id}
-              correlation={corr}
-              anchor={null}
-              onClose={() => setCorr(null)}
-              onPinned={onPinned}
-              onNoteSaved={onNoteSaved}
-            />
-          )}
-          {history.length > 0 && (
-            <section className="http-history" aria-label="Sent before">
-              <h2 className="small">Sent before</h2>
-              <ul>
-                {history.map((x) => (
-                  <li key={x.id} className="small">
-                    <button type="button" className="btn-link small" onClick={() => setResult(x)}>
-                      {clock(x.sent_at)} · {x.env} · {outcomeText(x)}
-                    </button>{" "}
-                    <span className="mono muted">{x.correlation_id}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </section>
 
-        <aside className="http-vars" aria-label={`Variables for ${env}`}>
-          <h2 className="small">Variables ({env === "local" ? "Local" : "Staging"})</h2>
-          {rows.map((r, i) => (
-            <div key={i} className="http-var">
-              <input className="mono" type="text" aria-label={`Variable ${i + 1} name`} value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} />
-              {r.secret ? (
-                <input
-                  type="password"
-                  aria-label={`Variable ${i + 1} secret value`}
-                  placeholder={r.set ? "stored in Keychain" : "not set"}
-                  value={r.value}
-                  autoComplete="off"
-                  onChange={(e) => setRow(i, { value: e.target.value })}
-                />
-              ) : (
-                <input className="mono" type="text" aria-label={`Variable ${i + 1} value`} value={r.value} onChange={(e) => setRow(i, { value: e.target.value })} />
-              )}
-              <label className="check small">
-                <input type="checkbox" checked={r.secret} onChange={(e) => setRow(i, { secret: e.target.checked, value: "", set: false })} />
-                Secret
-              </label>
-              <button type="button" className="btn-link small" onClick={() => setVars(rows.filter((_, k) => k !== i))}>
-                Remove
-              </button>
-            </div>
-          ))}
-          <div className="http-line">
-            <button type="button" className="btn-link small" onClick={() => setVars([...rows, { name: "", value: "", secret: false, set: false }])}>
-              Add variable
-            </button>
-            <button type="button" className="btn-secondary small" onClick={() => void saveVars()}>
-              Save variables
-            </button>
-          </div>
-          <p className="muted small">Secret values are kept in the macOS Keychain, never in Branchdesk’s files, and are hidden wherever they show up.</p>
-          <label className="pick http-fields">
-            <span>Also hide these fields</span>
-            <input type="text" value={fields} placeholder="e.g. ssn, card_number" spellCheck={false} onChange={(e) => setFields(e.target.value)} />
-          </label>
-          <button type="button" className="btn-secondary small" onClick={() => void saveFields()}>
-            Save hidden fields
-          </button>
-          {varsMsg && (
-            <p className="small" role="status">
-              {varsMsg}
-            </p>
-          )}
-        </aside>
       </div>
     </div>
   );
