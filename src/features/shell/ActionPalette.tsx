@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { shortcutText, type Action } from "./commands";
+import { ACTION_GROUPS, shortcutText, type Action } from "./commands";
 import "./shell.css";
 
 interface Props {
@@ -24,11 +24,19 @@ export function ActionPalette({ actions, onClose }: Props) {
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const before = useRef<Element | null>(null);
-  const shown = useMemo(() => filterActions(actions, query), [actions, query]);
+  const shown = useMemo(() => {
+    const rank = (a: Action) => ACTION_GROUPS.indexOf(a.group);
+    // stable: actions keep their order inside a group
+    return filterActions(actions, query)
+      .map((a, i) => ({ a, i }))
+      .sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i)
+      .map((x) => x.a);
+  }, [actions, query]);
   const index = Math.min(active, Math.max(0, shown.length - 1));
   const current = shown[index];
 
-  useEffect(() => {
+  // in the same commit as the box appears: nothing can type into the old focus meanwhile
+  useLayoutEffect(() => {
     before.current = document.activeElement;
     input.current?.focus();
     return () => {
@@ -81,7 +89,7 @@ export function ActionPalette({ actions, onClose }: Props) {
           aria-autocomplete="list"
           aria-activedescendant={current ? `palette-${current.id}` : undefined}
           aria-label="Find an action"
-          placeholder="Find an action…"
+          placeholder="Type an action"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -115,8 +123,8 @@ export function ActionPalette({ actions, onClose }: Props) {
                 >
                   <span className="palette-label">
                     {a.label}
-                    {!a.enabled && a.disabledReason && <span className="palette-reason"> — {a.disabledReason}</span>}
                   </span>
+                  {!a.enabled && a.disabledReason && <span className="palette-reason">{a.disabledReason}</span>}
                   {a.key && <kbd className="palette-key">{shortcutText(a)}</kbd>}
                 </div>
               </li>

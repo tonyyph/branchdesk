@@ -50,10 +50,13 @@ import type { Action } from "./features/shell/commands";
 import { useZoom } from "./features/shell/zoom";
 import { SIDEBAR, useLayout } from "./features/shell/layout";
 import { Splitter } from "./ui/Splitter";
+import { PathText } from "./ui/PathText";
 import type { CSSProperties } from "react";
 import type { ThemeSetting } from "./features/settings/theme";
 import { onGoToView } from "./features/shell/navigate";
 import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
+import type { NavBadge } from "./features/investigations/InvestigationNav";
+import appIcon from "./assets/branchdesk-icon.png";
 
 type SampleState =
   | { status: "idle" }
@@ -78,6 +81,29 @@ const THEMES: { value: ThemeSetting; label: string }[] = [
 ];
 
 const SESSION_SAVE_DELAY_MS = 300;
+
+/** Shortcut hints in the status bar, for the view in use. */
+const DEFAULT_KEYS: [string, string][] = [
+  ["⌘K", "Actions"],
+  ["⌘1–9", "Views"],
+];
+const VIEW_KEYS: Partial<Record<View, [string, string][]>> = {
+  compare: [
+    ["↑↓", "Move"],
+    ["⏎", "Details"],
+    ["⌘J", "First difference"],
+    ["⌘F", "Find"],
+    ["Esc", "Close"],
+  ],
+  notes: [
+    ["⌘F", "Search"],
+    ["⌘K", "Actions"],
+  ],
+  live: [
+    ["⌘F", "Find"],
+    ["⌘K", "Actions"],
+  ],
+};
 
 function defaultPair(s: Sample) {
   const base = s.runs.find((r) => r.role === "baseline")?.run_id ?? s.runs[0]?.run_id ?? "";
@@ -482,8 +508,8 @@ export default function App() {
         run: () => setTheme(t),
       }),
     ),
-    { id: "shortcuts", label: "Keyboard shortcuts", group: "Find", key: "/", enabled: true, run: () => setPaletteOpen(true) },
-    { id: "export_diagnostics", label: "Export diagnostics…", group: "Find", enabled: true, run: () => setDiagOpen(true) },
+    { id: "shortcuts", label: "Keyboard shortcuts", group: "Help", key: "/", enabled: true, run: () => setPaletteOpen(true) },
+    { id: "export_diagnostics", label: "Export diagnostics…", group: "Help", enabled: true, run: () => setDiagOpen(true) },
   ];
   useCommands(actions);
   // "Go to …" buttons inside empty states
@@ -510,6 +536,13 @@ export default function App() {
 
   // ---- render --------------------------------------------------------------------
   const ready = sample.status === "ready" ? sample.sample : null;
+  const runCount = ready ? ready.runs.length : (inv?.runs.length ?? 0);
+  const navBadges: Partial<Record<View, NavBadge>> = {
+    ...(runCount > 0 ? { runs: { text: String(runCount), label: `${runCount} run${runCount === 1 ? "" : "s"}` } } : {}),
+    ...(inv && inv.notes.length > 0
+      ? { notes: { text: String(inv.notes.length), label: `${inv.notes.length} note${inv.notes.length === 1 ? "" : "s"}` } }
+      : {}),
+  };
   const storeMessage = store.status === "unavailable" ? store.message : null;
 
   let main;
@@ -726,20 +759,31 @@ export default function App() {
         onChange={(w) => setLayout({ sidebar: w })}
       />
       <aside className="sidebar" aria-label="Workspace">
-        <div className="wordmark">Branchdesk</div>
+        <div className="wordmark">
+          <img src={appIcon} alt="" width={24} height={24} />
+          <span>Branchdesk</span>
+        </div>
         <nav className="nav" aria-label="Investigation">
-          <h2 className="nav-title">Workspace</h2>
-          {store.status === "ready" && (
-            <p className="nav-context">
-              {store.workspace.name}
-              {store.workspace.root_path && (
-                <span className="nav-repo mono" title={store.workspace.root_path}>
-                  {store.workspace.root_path.split("/").filter(Boolean).pop()}
-                </span>
-              )}
-            </p>
-          )}
-          {store.status === "loading" && <p className="nav-empty">Opening…</p>}
+          <section className="nav-block" aria-labelledby="nav-workspace">
+            <h2 className="nav-title" id="nav-workspace">
+              Repository
+            </h2>
+            {store.status === "ready" &&
+              (store.workspace.root_path ? (
+                <p className="nav-context">
+                  <span className="nav-repo-name">{store.workspace.root_path.split("/").filter(Boolean).pop()}</span>
+                  <PathText className="nav-repo" path={store.workspace.root_path} />
+                </p>
+              ) : (
+                <p className="nav-context nav-row">
+                  <span className="muted">None open</span>
+                  <button type="button" className="btn-link small nav-link" onClick={() => void onOpenRepository()}>
+                    Open…
+                  </button>
+                </p>
+              ))}
+            {store.status === "loading" && <p className="nav-empty">Opening…</p>}
+          </section>
           {store.status === "unavailable" && (
             <p className="nav-warning" role="alert">
               <span aria-hidden="true">⚠ </span>Notes and investigations are unavailable. {store.message}
@@ -756,6 +800,7 @@ export default function App() {
               onCreate={() => void onCreate()}
               onRename={onRename}
               onView={setView}
+              badges={navBadges}
             />
           )}
           {store.status === "unavailable" && ready && (
@@ -768,7 +813,7 @@ export default function App() {
                   aria-current={view === v ? "page" : undefined}
                   onClick={() => setView(v)}
                 >
-                  {v === "compare" ? "Compare" : "Runs"}
+                  <span className="nav-label">{v === "compare" ? "Compare" : "Runs"}</span>
                 </button>
               ))}
             </div>
@@ -779,23 +824,31 @@ export default function App() {
             </p>
           )}
         </nav>
-        <fieldset className="theme-pick">
-          <legend>Appearance</legend>
-          <div className="segmented">
-            {THEMES.map((t) => (
-              <label key={t.value}>
-                <input
-                  type="radio"
-                  name="theme"
-                  value={t.value}
-                  checked={theme === t.value}
-                  onChange={() => setTheme(t.value)}
-                />
-                <span>{t.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="nav-foot">
+          <button type="button" className="nav-item" onClick={() => setPaletteOpen(true)}>
+            <span className="nav-label">Actions</span>
+            <kbd className="nav-badge" aria-hidden="true">
+              ⌘K
+            </kbd>
+          </button>
+          <fieldset className="theme-pick">
+            <legend>Appearance</legend>
+            <div className="segmented">
+              {THEMES.map((t) => (
+                <label key={t.value}>
+                  <input
+                    type="radio"
+                    name="theme"
+                    value={t.value}
+                    checked={theme === t.value}
+                    onChange={() => setTheme(t.value)}
+                  />
+                  <span>{t.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
       </aside>
 
       <main className="main">
@@ -804,13 +857,9 @@ export default function App() {
         {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
 
         <footer className="statusbar">
-          <span className="statusbar-notice" aria-live="polite" data-testid="notice">
-            {notice}
-          </span>
           {version ? (
-            <span data-testid="app-version">
-              {version.name} {version.version}, Tauri {version.tauri_version}, event schema v
-              {version.event_schema_version}
+            <span className="statusbar-version" data-testid="app-version">
+              {version.name} {version.version} · Tauri {version.tauri_version} · event schema v{version.event_schema_version}
             </span>
           ) : versionError ? (
             <span className="health-warning" role="alert">
@@ -819,6 +868,17 @@ export default function App() {
           ) : (
             <span className="muted">Connecting to backend…</span>
           )}
+          <span className="statusbar-notice" aria-live="polite" data-testid="notice">
+            {notice}
+          </span>
+          <span className="statusbar-keys" aria-label="Shortcuts">
+            {(VIEW_KEYS[view] ?? DEFAULT_KEYS).map(([k, what]) => (
+              <span key={what} className="statusbar-key">
+                <kbd>{k}</kbd>
+                {what}
+              </span>
+            ))}
+          </span>
         </footer>
       </main>
     </div>

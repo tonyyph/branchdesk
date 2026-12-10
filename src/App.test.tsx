@@ -90,7 +90,7 @@ describe("App shell", () => {
     routeIpc();
     render(<App />);
     expect((await screen.findByTestId("app-version")).textContent).toBe(
-      "Branchdesk 0.1.0, Tauri 2.x, event schema v1",
+      "Branchdesk 0.1.0 · Tauri 2.x · event schema v1",
     );
   });
 
@@ -127,7 +127,7 @@ describe("Compare", () => {
       candidateRunId: "bad",
       volatileFields: null,
     });
-    expect(screen.getByText("First difference")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Result" })).getByText("First difference")).toBeTruthy();
     click("Jump to first difference"); // action 2
 
     const inspector = await screen.findByRole("complementary", { name: "Row details" });
@@ -1320,15 +1320,15 @@ describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
   it("panes resize with the keyboard and keep their width after a restart", async () => {
     await openSampleToCompare();
     const edge = screen.getByRole("separator", { name: "Resize sidebar" });
-    expect(edge.getAttribute("aria-valuenow")).toBe("208");
+    expect(edge.getAttribute("aria-valuenow")).toBe("232");
     fireEvent.keyDown(edge, { key: "ArrowRight" });
     fireEvent.keyDown(edge, { key: "ArrowRight", shiftKey: true });
-    expect(edge.getAttribute("aria-valuenow")).toBe("288");
+    expect(edge.getAttribute("aria-valuenow")).toBe("312");
     // key repeat: three presses before React renders again still move three steps
     act(() => {
       for (let i = 0; i < 3; i++) edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     });
-    expect(edge.getAttribute("aria-valuenow")).toBe("240");
+    expect(edge.getAttribute("aria-valuenow")).toBe("264");
     fireEvent.keyDown(edge, { key: "End" });
     expect(edge.getAttribute("aria-valuenow")).toBe("360");
     click("Jump to first difference");
@@ -1342,7 +1342,7 @@ describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
     const app = document.querySelector<HTMLElement>(".app");
     expect(app?.style.getPropertyValue("--sidebar-width")).toBe("360px");
     fireEvent.keyDown(screen.getByRole("separator", { name: "Resize sidebar" }), { key: "Enter" });
-    expect(app?.style.getPropertyValue("--sidebar-width")).toBe("208px");
+    expect(app?.style.getPropertyValue("--sidebar-width")).toBe("232px");
   });
 
   it("copies ids and times from the inspector", async () => {

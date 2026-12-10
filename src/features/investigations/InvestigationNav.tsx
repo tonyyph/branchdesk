@@ -14,6 +14,16 @@ interface Props {
   onCreate(): void;
   onRename(id: string, title: string): Promise<string | null>;
   onView(v: View): void;
+  /** Small count shown at the right of a view button (runs, notes…). */
+  badges?: Partial<Record<View, NavBadge>>;
+}
+
+export interface NavBadge {
+  text: string;
+  /** "chg": differences, "add": running captures; default: muted. */
+  tone?: "chg" | "add";
+  /** Spoken instead of the bare number. */
+  label: string;
 }
 
 const VIEWS: { value: View; label: string }[] = [
@@ -91,12 +101,13 @@ export function InvestigationNav({
   onCreate,
   onRename,
   onView,
+  badges = {},
 }: Props) {
   return (
     <div className="inv-nav">
       <div className="nav-row">
         <h2 className="nav-title">Investigations</h2>
-        <button type="button" className="btn-link small" onClick={onCreate}>
+        <button type="button" className="btn-link small nav-link" onClick={onCreate}>
           New
         </button>
       </div>
@@ -121,7 +132,7 @@ export function InvestigationNav({
                   {current && (
                     <button
                       type="button"
-                      className="btn-link small"
+                      className="btn-link small nav-link"
                       onClick={() => onRenamingChange(inv.id)}
                       aria-label={`Rename ${inv.title}`}
                     >
@@ -132,17 +143,26 @@ export function InvestigationNav({
               )}
               {current && (
                 <div className="view-nav" role="group" aria-label="Views">
-                  {VIEWS.map((v) => (
-                    <button
-                      key={v.value}
-                      type="button"
-                      className="nav-item"
-                      aria-current={view === v.value ? "page" : undefined}
-                      onClick={() => onView(v.value)}
-                    >
-                      {v.label}
-                    </button>
-                  ))}
+                  {VIEWS.map((v) => {
+                    const b = badges[v.value];
+                    return (
+                      <button
+                        key={v.value}
+                        type="button"
+                        className="nav-item"
+                        aria-current={view === v.value ? "page" : undefined}
+                        aria-description={b?.label}
+                        onClick={() => onView(v.value)}
+                      >
+                        <span className="nav-label">{v.label}</span>
+                        {b && (
+                          <span className={`nav-badge${b.tone ? ` nav-badge-${b.tone}` : ""}`} aria-hidden="true">
+                            {b.text}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </li>

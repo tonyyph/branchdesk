@@ -1,13 +1,17 @@
 import { useEffect, useRef } from "react";
 import { onMenu } from "../../ipc/contract";
 
+/** Palette groups, in the order they are shown. */
+export const ACTION_GROUPS = ["Go to", "File", "Find", "Compare", "Appearance", "View", "Help"] as const;
+export type ActionGroup = (typeof ACTION_GROUPS)[number];
+
 /** Something a person can do from the menu bar, a shortcut or the action palette. */
 export interface Action {
   /** Same id as the menu item in `src-tauri/src/menu.rs`, when it has one. */
   id: string;
   label: string;
   /** Group shown in the palette. */
-  group: "Go to" | "File" | "Find" | "View" | "Appearance" | "Compare";
+  group: ActionGroup;
   /** Key with ⌘ (and ⇧ when `shift`); matches `KeyboardEvent.key`, lowercase. */
   key?: string;
   shift?: boolean;

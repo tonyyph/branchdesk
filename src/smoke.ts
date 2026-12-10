@@ -97,7 +97,8 @@ function textOf(sel: string): string {
 
 /** Clicks a sidebar view button (Compare, Runs, Notes, Git). */
 function goTo(view: string) {
-  const b = [...document.querySelectorAll<HTMLButtonElement>(".view-nav button")].find((x) => x.textContent?.trim() === view);
+  // the label only: count badges sit in the same button
+  const b = [...document.querySelectorAll<HTMLButtonElement>(".view-nav button")].find((x) => (x.querySelector(".nav-label") ?? x).textContent?.trim() === view);
   if (!b) throw new Error(`no ${view} view button`);
   b.click();
 }
@@ -379,8 +380,8 @@ async function phaseTwo(checks: SmokeCheck[]) {
   checks.push(
     await check("restart.pane_widths_restored", async () => {
       const edge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize sidebar']"), 10_000, "sidebar edge");
-      expect(edge.getAttribute("aria-valuenow") === "256", `sidebar ${edge.getAttribute("aria-valuenow")} after restart`);
-      return "sidebar 256 px after restart";
+      expect(edge.getAttribute("aria-valuenow") === "280", `sidebar ${edge.getAttribute("aria-valuenow")} after restart`);
+      return "sidebar 280 px after restart";
     }),
   );
   checks.push(
@@ -1690,13 +1691,13 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
       if (localStorage.getItem(SAVED_LAYOUT) === null) localStorage.setItem(SAVED_LAYOUT, localStorage.getItem("branchdesk.layout") ?? "");
       const edge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize sidebar']"), 5000, "sidebar edge");
       edge.focus();
-      edge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); // start from 208
+      edge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); // start from 232
       await settle();
       for (let i = 0; i < 3; i++) edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       await settle();
-      expect(edge.getAttribute("aria-valuenow") === "256", `sidebar ${edge.getAttribute("aria-valuenow")}`);
+      expect(edge.getAttribute("aria-valuenow") === "280", `sidebar ${edge.getAttribute("aria-valuenow")}`);
       const side = document.querySelector("aside.sidebar")?.getBoundingClientRect().width ?? 0;
-      expect(Math.abs(side - 256) < 2, `sidebar is ${side}px wide`);
+      expect(Math.abs(side - 280) < 2, `sidebar is ${side}px wide`);
       if (!document.querySelector("aside.inspector")) buttonNamed("Jump to first difference")?.click();
       const iedge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize row details']"), 5000, `inspector edge (inspector ${document.querySelector("aside.inspector") ? "open" : "closed"})`);
       iedge.focus();
@@ -1705,7 +1706,7 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
       const insp = document.querySelector("aside.inspector")?.getBoundingClientRect().width ?? 0;
       const problems = layoutProblems();
       expect(problems.length === 0, problems.join("; "));
-      return `sidebar 208→256 px, inspector ${iedge.getAttribute("aria-valuenow")} px (measured ${Math.round(insp)}); no clipped control`;
+      return `sidebar 232→280 px, inspector ${iedge.getAttribute("aria-valuenow")} px (measured ${Math.round(insp)}); no clipped control`;
     }),
   );
   const sample = await currentInvestigation();
