@@ -1,9 +1,33 @@
 /* ---- Databases view (stage 11) ---- */
+/* connections + saved queries | connection, query, result stacked */
 .db-layout {
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+.db-layout > .http-list {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding-bottom: var(--space-4);
 }
 .db-layout .http-list h2 {
-  margin: var(--space-3) 0 var(--space-1);
+  padding: var(--space-3) var(--space-4) 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--faint);
+}
+.db-layout .http-list li > .btn-link {
+  margin: var(--space-1) var(--space-4);
+}
+.db-page .http-main > section {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.db-readonly {
+  margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .db-profile-edit,
 .db-profile,
@@ -14,12 +38,8 @@
   gap: var(--space-2);
   min-width: 0;
 }
-.db-profile-edit,
-.db-result {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  padding: var(--space-2) var(--space-3);
+.db-page .http-main > .db-profile-edit {
+  background: var(--panel);
 }
 .db-profile-edit input[type="text"],
 .db-profile-edit input[type="password"] {
@@ -45,7 +65,9 @@
 }
 .db-grid-wrap {
   overflow: auto;
-  max-height: 360px;
+  max-height: 480px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
   min-width: 0;
 }
 .db-grid {
@@ -56,8 +78,8 @@
 }
 .db-grid th,
 .db-grid td {
-  border-bottom: 1px solid var(--border);
-  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 6px var(--space-3);
   text-align: left;
   vertical-align: top;
   max-width: 420px;
@@ -66,11 +88,13 @@
 .db-grid th {
   position: sticky;
   top: 0;
-  background: var(--surface);
-  font-weight: 600;
+  background: var(--panel);
+  border-bottom-color: var(--line);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 .db-grid tr.is-selected td {
-  background: var(--accent-soft);
+  background: var(--sel);
 }
 .db-type {
   display: block;
@@ -88,10 +112,16 @@
   color: var(--text-muted);
 }
 .db-redacted {
-  color: var(--warning);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .db-decimal,
 .db-int,
 .db-float {
   font-variant-numeric: tabular-nums;
+}
+.db-page .toolbar-title {
+  flex: 0 0 auto;
 }

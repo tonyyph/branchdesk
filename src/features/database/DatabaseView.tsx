@@ -300,6 +300,7 @@ export function DatabaseView({ workspaceId, investigation, onPinned, onNoteSaved
     <div className="page http-page db-page">
       <header className="toolbar">
         <h1 className="toolbar-title">Databases</h1>
+        <span className="faint small db-readonly">Read only. A query runs only when you press Run.</span>
         <button type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: "Ledger (local)", env: "local", config: NEW_PG, password: "" })}>
           Add PostgreSQL
         </button>
