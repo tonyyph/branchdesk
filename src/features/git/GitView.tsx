@@ -21,7 +21,7 @@ import type {
 } from "../../ipc/contract";
 import { NoteEditor } from "../notes/NoteEditor";
 import { formatWhen } from "../notes/time";
-import { HunkText, fileStat, headLabel, noHunksReason } from "./DiffText";
+import { HunkText, headLabel, noHunksReason } from "./DiffText";
 import "./git.css";
 import { PathText } from "../../ui/PathText";
 
@@ -131,6 +131,7 @@ export function GitView(props: Props) {
             <PathText path={repo.root} className="muted small" />
           </p>
         )}
+        <span className="faint small git-readonly">Read only. Branchdesk never writes to the repository.</span>
         {(repo || !ctx) && (
           <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void chooseRepo()}>
             {repo ? "Change repository…" : "Choose repository…"}
@@ -169,37 +170,42 @@ export function GitView(props: Props) {
         )}
         {ctx && (repo || ctx.snapshots.length > 0) && (
           <div className="git-layout">
-            <ul className="git-runs" aria-label="Runs">
-              {runs.length === 0 && <li className="muted small">This investigation has no runs yet.</li>}
-              {runs.map((r) => {
-                const s = byRun.get(r.id);
-                return (
-                  <li key={r.id} className={`git-run${r.id === shownRunId ? " is-current" : ""}`}>
-                    <button
-                      type="button"
-                      className="git-run-pick"
-                      aria-current={r.id === shownRunId ? "true" : undefined}
-                      onClick={() => setRunId(r.id)}
-                    >
-                      <span className="git-run-label">{r.label}</span>{" "}
-                      <span className="mono small muted">
-                        {s ? headLabel(s.snapshot.head) : "No Git context"}
-                      </span>
-                    </button>
-                    {canCapture && (
+            <div className="git-runs-pane">
+              <h2 className="pane-title" aria-hidden="true">
+                Runs
+              </h2>
+              <ul className="git-runs" aria-label="Runs">
+                {runs.length === 0 && <li className="muted small">This investigation has no runs yet.</li>}
+                {runs.map((r) => {
+                  const s = byRun.get(r.id);
+                  return (
+                    <li key={r.id} className={`git-run${r.id === shownRunId ? " is-current" : ""}`}>
                       <button
                         type="button"
-                        className="btn-link small"
-                        disabled={busy !== null}
-                        onClick={() => void capture(r)}
+                        className="git-run-pick"
+                        aria-current={r.id === shownRunId ? "true" : undefined}
+                        onClick={() => setRunId(r.id)}
                       >
-                        {busy === `capture:${r.id}` ? "Reading…" : s ? "Record again" : "Record current Git state"}
+                        <span className="git-run-label">{r.label}</span>{" "}
+                        <span className={`git-run-head mono${s ? "" : " faint"}`}>
+                          {s ? headLabel(s.snapshot.head) : "No Git context"}
+                        </span>
                       </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      {canCapture && (
+                        <button
+                          type="button"
+                          className="btn-link small"
+                          disabled={busy !== null}
+                          onClick={() => void capture(r)}
+                        >
+                          {busy === `capture:${r.id}` ? "Reading…" : s ? "Record again" : "Record current Git state"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
             <div className="git-snapshot">
               {shown ? (
                 <SnapshotView key={shown.id} dto={shown} {...props} />
@@ -314,6 +320,20 @@ interface FileProps {
   onNoteSaved(n: Note): void;
 }
 
+const CHANGE_LETTER: Record<GitFileDiff["change"], string> = {
+  added: "A",
+  deleted: "D",
+  modified: "M",
+  renamed: "R",
+  copied: "C",
+  mode: "M",
+};
+
+function dirOf(path: string): string {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "" : path.slice(0, i + 1);
+}
+
 function FileBlock({ file, side, snapshotId, investigation, defaultOpen, onPinned, onNoteCreated, onNoteSaved }: FileProps) {
   const [open, setOpen] = useState(defaultOpen);
   const reason = noHunksReason(file);
@@ -332,11 +352,24 @@ function FileBlock({ file, side, snapshotId, investigation, defaultOpen, onPinne
           <span className="chev" aria-hidden="true">
             {open ? "▾" : "▸"}
           </span>
-          <span className="mono">{file.path}</span>
-          {file.old_path && <span className="muted small"> from {file.old_path}</span>}
+          <span className={`git-st git-st-${file.change}`} aria-hidden="true">
+            {CHANGE_LETTER[file.change]}
+          </span>
+          <span className="git-path mono" title={file.path}>
+            <span className="faint">{dirOf(file.path)}</span>
+            {file.path.slice(dirOf(file.path).length)}
+          </span>
+          {file.old_path && <span className="faint small git-from"> from {file.old_path}</span>}
         </button>
-        <span className="muted small">
-          {file.change}, {fileStat(file)}
+        <span className="git-stat small">
+          <span className="sr-only">{file.change}, </span>
+          {file.binary ? (
+            <span className="faint">binary</span>
+          ) : (
+            <>
+              <span className="git-add">+{file.added ?? 0}</span> <span className="git-del">−{file.deleted ?? 0}</span>
+            </>
+          )}
         </span>
         <PinControl
           label="Pin file"
@@ -443,7 +476,7 @@ function PinControl({
   if (!evidence) {
     return (
       <span className="pin-control">
-        <button type="button" className="btn-secondary small" disabled={busy} onClick={() => void pin()}>
+        <button type="button" className="btn-link small" disabled={busy} onClick={() => void pin()}>
           {busy ? "Pinning…" : label}
         </button>
         {error && (
