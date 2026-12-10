@@ -50,7 +50,10 @@ impl StoreState {
             message: "the store is unavailable after an internal error; restart Branchdesk".into(),
         })?;
         match guard.as_mut() {
-            Ok(store) => f(store),
+            Ok(store) => {
+                store.check_file()?;
+                f(store)
+            }
             Err(e) => Err(CommandError {
                 code: "store_unavailable",
                 message: format!("notes and investigations are unavailable: {e}"),

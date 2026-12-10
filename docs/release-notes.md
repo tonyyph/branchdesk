@@ -5,6 +5,25 @@ release (stage 16) states only what was tested.
 
 ## Unreleased
 
+### Reliability (stage 15)
+
+- The store is backed up before a format upgrade. It reports a full disk, a read-only or
+  damaged file, and a database removed while running, and it never writes to a lost file.
+  Recordings end on a whole line when the disk fills.
+- Programs started for captures stop on quit, including quit by signal. If Branchdesk is
+  force-quit, they are ended at the next launch.
+- New: **Help › Export Diagnostics…** shows the text first, then saves it. It holds counts and
+  states only.
+- Measured on a release build (x86_64 under Rosetta, M1 Max):
+
+  | Check | Result |
+  |---|---|
+  | 500 lines/s for 10 min | p95 107 ms from read to screen, 0 lines dropped |
+  | 20,000-event compare | drawn in 0.6 s |
+  | 10 forced kills | no pin lost |
+
+  The memory budget is open: see `docs/hardening-15.md`.
+
 ### Platforms
 
 - **macOS** desktop app (Apple Silicon target; development builds so far are

@@ -4,6 +4,7 @@ pub mod android;
 pub mod backend;
 pub mod capture;
 pub mod databases;
+pub mod diagnostics;
 pub mod dto;
 pub mod export;
 pub mod git;
@@ -323,6 +324,21 @@ pub fn smoke_log(line: String) {
         let line: String = line.chars().filter(|c| !c.is_control()).take(600).collect();
         println!("BRANCHDESK_SMOKE PROGRESS {line}");
     }
+}
+
+/// Smoke/load only: a parameter of the load scenario (`BRANCHDESK_LOAD_<NAME>`,
+/// names allowlisted).
+#[tauri::command]
+pub fn smoke_param(name: String) -> Result<Option<String>, String> {
+    if !SMOKE.load(Ordering::Relaxed) {
+        return Err("smoke mode is off".into());
+    }
+    if !matches!(name.as_str(), "SECS" | "RATE" | "RECORD" | "ROUND") {
+        return Err("unknown parameter".into());
+    }
+    Ok(std::env::var(format!("BRANCHDESK_LOAD_{name}"))
+        .ok()
+        .map(|v| v.chars().take(40).collect()))
 }
 
 /// Smoke only: the answer of the smoke script to an `AX_REQUEST <name>` line

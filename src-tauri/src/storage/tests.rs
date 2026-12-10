@@ -932,3 +932,206 @@ fn upgrades_v6_to_v7_and_keeps_playbooks_retests_and_exports() {
     );
     assert!(s.playbooks("ws_v6").unwrap().is_empty());
 }
+
+// ---- stage 15: backup, lost file, disk full, permissions, corruption ----------
+
+fn v1_with_data(dir: &TempDir) {
+    let mut c = Connection::open(dir.db()).unwrap();
+    assert_eq!(migrations::migrate_to(&mut c, 1).unwrap(), 1);
+    c.execute_batch(
+        "INSERT INTO workspace VALUES ('ws_old', 'Old workspace', NULL, 1, 1);
+         INSERT INTO investigation VALUES ('inv_old', 'ws_old', 'Before v2', NULL, 1, 1, 1);
+         INSERT INTO evidence VALUES ('ev_old', 'inv_old', 'compare_row', 'cache.merge', '{\"a\":1}', '{}', NULL, 1);
+         INSERT INTO note VALUES ('note_old', 'inv_old', 'ev_old', 'written by v1', 3, 1, 1);",
+    )
+    .unwrap();
+}
+
+fn backups(dir: &TempDir) -> Vec<PathBuf> {
+    let mut v: Vec<_> = std::fs::read_dir(dir.0.join(BACKUP_DIR))
+        .map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+#[test]
+fn every_older_schema_is_backed_up_before_migrating_and_the_backup_restores() {
+    for from in 1..migrations::LATEST {
+        let dir = TempDir::new("backup");
+        {
+            let mut c = Connection::open(dir.db()).unwrap();
+            migrations::migrate_to(&mut c, from).unwrap();
+            c.execute_batch(
+                "INSERT INTO workspace VALUES ('ws_old', 'Old workspace', NULL, 1, 1);
+                 INSERT INTO investigation VALUES ('inv_old', 'ws_old', 'Before', NULL, 1, 1, 1);
+                 INSERT INTO evidence VALUES ('ev_old', 'inv_old', 'compare_row', 'cache.merge', '{\"a\":1}', '{}', NULL, 1);
+                 INSERT INTO note VALUES ('note_old', 'inv_old', 'ev_old', 'pinned before', 3, 1, 1);",
+            )
+            .unwrap();
+        }
+        let s = Store::open_with(&dir.db(), det()).unwrap();
+        let b = backups(&dir);
+        assert_eq!(b.len(), 1, "v{from}: one backup");
+        let name = b[0].file_name().unwrap().to_str().unwrap().to_owned();
+        assert!(name.starts_with(&format!("store-v{from}-")), "{name}");
+        // the backup is the old schema with the old data
+        let c = Connection::open(&b[0]).unwrap();
+        assert_eq!(migrations::user_version(&c).unwrap(), from);
+        let body: String = c
+            .query_row("SELECT body FROM note WHERE id='note_old'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(body, "pinned before");
+        drop(c);
+        drop(s);
+        // restore it over the migrated file, open again: migrated again, data there
+        restore_backup(&b[0], &dir.db()).unwrap();
+        let mut s = Store::open_with(&dir.db(), det()).unwrap();
+        assert_eq!(
+            migrations::user_version(s.conn()).unwrap(),
+            migrations::LATEST
+        );
+        let view = s.open_investigation("inv_old").unwrap();
+        assert_eq!(
+            view.evidence[0].snapshot,
+            json!({"a": 1}),
+            "v{from}: pin kept"
+        );
+        assert_eq!(view.notes[0].body, "pinned before");
+        assert!(s.integrity_ok().unwrap());
+        // the replaced file was kept aside
+        assert!(std::fs::read_dir(&dir.0).unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains(".replaced-")
+        }));
+    }
+}
+
+#[test]
+fn a_current_store_is_not_backed_up_on_every_launch() {
+    let dir = TempDir::new("nobackup");
+    let (_s, _, _) = setup(&dir);
+    drop(_s);
+    let _ = Store::open_with(&dir.db(), det()).unwrap();
+    assert!(backups(&dir).is_empty());
+}
+
+#[test]
+fn keeps_only_the_newest_backups() {
+    let dir = TempDir::new("prune");
+    for i in 0..(BACKUPS_KEPT + 3) {
+        let _ = std::fs::remove_file(dir.db());
+        v1_with_data(&dir);
+        let _ = Store::open_with(&dir.db(), det()).unwrap();
+        std::thread::sleep(Duration::from_millis(5 + i as u64));
+    }
+    assert_eq!(backups(&dir).len(), BACKUPS_KEPT);
+}
+
+#[test]
+fn a_deleted_or_replaced_database_stops_all_writes() {
+    let dir = TempDir::new("lost");
+    let (mut s, _, inv) = setup(&dir);
+    let note = s.create_note(&inv.id, None, "before").unwrap();
+    s.check_file().unwrap();
+    // moved away (Finder, cleanup tool): the open handle would still accept writes
+    let moved = dir.0.join("moved.sqlite3");
+    std::fs::rename(dir.db(), &moved).unwrap();
+    let err = s.check_file().unwrap_err();
+    assert_eq!(err.code(), "db_lost");
+    assert!(err.to_string().contains("deleted or moved"), "{err}");
+    // put back: same file, fine again
+    std::fs::rename(&moved, dir.db()).unwrap();
+    s.check_file().unwrap();
+    // replaced by another file with the same name
+    std::fs::rename(dir.db(), &moved).unwrap();
+    std::fs::copy(&moved, dir.db()).unwrap();
+    assert_eq!(s.check_file().unwrap_err().code(), "db_lost");
+    let _ = note;
+}
+
+#[test]
+fn a_full_disk_fails_the_save_cleanly_and_keeps_earlier_work() {
+    let dir = TempDir::new("full");
+    let (mut s, _, inv) = setup(&dir);
+    let note = s.create_note(&inv.id, None, "kept").unwrap();
+    let pages: i64 = s
+        .conn()
+        .query_row("PRAGMA page_count", [], |r| r.get(0))
+        .unwrap();
+    // the database may not grow any more: what a full disk looks like to SQLite
+    s.conn()
+        .query_row(&format!("PRAGMA max_page_count = {pages}"), [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
+    let big = "x".repeat(NOTE_MAX_CHARS);
+    let err = s.create_note(&inv.id, None, &big).unwrap_err();
+    assert_eq!(err, StoreError::DiskFull, "{err}");
+    assert!(err.to_string().contains("nothing was saved"));
+    assert_eq!(s.note(&note.id).unwrap().body, "kept");
+    assert_eq!(s.notes(&inv.id).unwrap().len(), 1, "no half-written note");
+    s.conn()
+        .query_row("PRAGMA max_page_count = 1073741823", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
+    s.create_note(&inv.id, None, &big).unwrap();
+    assert!(s.integrity_ok().unwrap());
+}
+
+#[test]
+fn a_store_that_can_no_longer_be_written_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("readonly");
+    let (s, _, inv) = setup(&dir);
+    drop(s);
+    let ro = std::fs::Permissions::from_mode(0o444);
+    for f in std::fs::read_dir(&dir.0).unwrap() {
+        std::fs::set_permissions(f.unwrap().path(), ro.clone()).unwrap();
+    }
+    std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let res =
+        Store::open_with(&dir.db(), det()).and_then(|mut s| s.create_note(&inv.id, None, "x"));
+    std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for f in std::fs::read_dir(&dir.0).unwrap() {
+        std::fs::set_permissions(f.unwrap().path(), std::fs::Permissions::from_mode(0o644))
+            .unwrap();
+    }
+    let err = res.unwrap_err();
+    assert_eq!(err.code(), "db_read_only", "{err}");
+    // permissions back: everything is still there and writable
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    s.create_note(&inv.id, None, "after").unwrap();
+}
+
+#[test]
+fn a_damaged_file_is_reported_and_not_changed() {
+    let dir = TempDir::new("corrupt");
+    std::fs::write(dir.db(), b"this is not a database, just some bytes .........................................................").unwrap();
+    let before = std::fs::read(dir.db()).unwrap();
+    let err = Store::open_with(&dir.db(), det()).err().unwrap();
+    assert_eq!(err.code(), "db_corrupt", "{err}");
+    assert_eq!(std::fs::read(dir.db()).unwrap(), before);
+
+    // a real store with a damaged page
+    let dir = TempDir::new("corrupt2");
+    let (mut s, _, inv) = setup(&dir);
+    for i in 0..200 {
+        s.create_note(&inv.id, None, &format!("note {i} {}", "y".repeat(500)))
+            .unwrap();
+    }
+    drop(s);
+    let mut bytes = std::fs::read(dir.db()).unwrap();
+    assert!(bytes.len() > 4096 * 8);
+    for b in &mut bytes[4096 * 3..4096 * 3 + 2000] {
+        *b = 0xA5;
+    }
+    std::fs::write(dir.db(), &bytes).unwrap();
+    let err = Store::open_with(&dir.db(), det()).err().unwrap();
+    assert_eq!(err.code(), "db_corrupt", "{err}");
+}

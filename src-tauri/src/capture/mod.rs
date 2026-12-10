@@ -18,6 +18,7 @@
 //!   IPC handling and tests can drive it without Tauri.
 
 pub mod framer;
+pub mod reaper;
 pub mod recorder;
 pub mod ring;
 pub mod source;

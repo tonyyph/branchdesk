@@ -255,6 +255,7 @@ impl OwnedChild {
     pub async fn terminate(&mut self, grace: Duration) -> String {
         if let Some(done) = self.try_exit() {
             signal_group(self.pgid, libc::SIGKILL); // leftovers of the group
+            super::reaper::remove(self.pgid);
             return done;
         }
         signal_group(self.pgid, libc::SIGTERM);
@@ -270,7 +271,19 @@ impl OwnedChild {
         };
         // grandchildren that ignored SIGTERM
         signal_group(self.pgid, libc::SIGKILL);
+        super::reaper::remove(self.pgid);
         status
+    }
+}
+
+impl Drop for OwnedChild {
+    /// A capture dropped without `terminate` (task aborted): the leader is
+    /// killed by `kill_on_drop`; end the rest of its group too.
+    fn drop(&mut self) {
+        if self.child.try_wait().ok().flatten().is_none() {
+            signal_group(self.pgid, libc::SIGKILL);
+        }
+        super::reaper::remove(self.pgid);
     }
 }
 
@@ -316,6 +329,7 @@ fn spawn_child_in(
         .spawn()
         .map_err(|e| format!("could not start {prog}: {e}"))?;
     let pgid = child.id().map(|p| p as i32).unwrap_or(0);
+    super::reaper::add(pgid);
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let stderr = child.stderr.take().ok_or("no stderr")?;
     Ok((OwnedChild { child, pgid }, stdout, Box::new(stderr)))

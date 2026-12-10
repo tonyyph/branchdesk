@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -534,6 +534,14 @@ for (const phase of PHASES) {
   const cancelLeft = existsSync(join(exportDir, "cancel-once"));
   console.log(`smoke: export ${files.join(", ") || "(none)"}: ${md.length} chars, missing sections [${sections.join(", ")}], secrets found [${leaks.length}], cancel ${cancelLeft ? "NOT used" : "used"}`);
   if (files.length !== 1 || leaks.length > 0 || sections.length > 0 || cancelLeft) ok = false;
+}
+// stage 15: the saved diagnostics carry no secret, title or home path
+{
+  const f = join(exportDir, "branchdesk-diagnostics.txt");
+  const txt = existsSync(f) ? readFileSync(f, "utf8") : "";
+  const leaks = [pgReaderPassword, "smoke-not-a-real-token", "eyJSMOKE.marked.jwt", "card_tok_fake", "smoke-hunter2", "abc123secret", "not-a-real-secret", homedir()].filter((x) => x && txt.includes(x));
+  console.log(`smoke: diagnostics ${txt ? `${txt.length} chars` : "NOT saved"}, secrets or home path found [${leaks.length}]`);
+  if (!txt || leaks.length > 0) ok = false;
 }
 // the user's databases were only read
 const pgAfter = pgState();

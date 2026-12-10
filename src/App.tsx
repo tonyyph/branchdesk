@@ -53,6 +53,7 @@ import { Splitter } from "./ui/Splitter";
 import type { CSSProperties } from "react";
 import type { ThemeSetting } from "./features/settings/theme";
 import { onGoToView } from "./features/shell/navigate";
+import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
 
 type SampleState =
   | { status: "idle" }
@@ -122,6 +123,7 @@ export default function App() {
   const zoom = useZoom();
   const [layout, setLayout] = useLayout();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
   /** Short message read by VoiceOver and shown in the status bar (shortcut feedback). */
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -481,6 +483,7 @@ export default function App() {
       }),
     ),
     { id: "shortcuts", label: "Keyboard shortcuts", group: "Find", key: "/", enabled: true, run: () => setPaletteOpen(true) },
+    { id: "export_diagnostics", label: "Export diagnostics…", group: "Find", enabled: true, run: () => setDiagOpen(true) },
   ];
   useCommands(actions);
   // "Go to …" buttons inside empty states
@@ -798,6 +801,7 @@ export default function App() {
       <main className="main">
         {main}
         {paletteOpen && <ActionPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
+        {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
 
         <footer className="statusbar">
           <span className="statusbar-notice" aria-live="polite" data-testid="notice">

@@ -1018,3 +1018,40 @@ fn configured_fields_are_hidden_in_new_captures() {
     );
     s.block_on(s.stop(&id)).unwrap();
 }
+
+#[test]
+fn a_recording_folder_without_write_permission_stops_recording_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("branchdesk-rec-ro-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let mut rec = recorder::Recorder::start(dir.join("run.jsonl"), 1 << 20, file_opener());
+    let item = LiveItem {
+        seq: 1,
+        generation: 1,
+        at_ms: 0,
+        kind: ItemKind::Line,
+        text: "x".into(),
+        operation: None,
+        step: None,
+        request_id: None,
+        invalid_utf8: false,
+        truncated: false,
+        partial: false,
+        log: None,
+        stream: None,
+    };
+    for _ in 0..10 {
+        rec.offer(&item);
+    }
+    rec.finish(Duration::from_secs(2));
+    let snap = rec.snapshot();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(snap.status, RecordStatus::Failed);
+    let msg = snap.message.unwrap_or_default();
+    assert!(msg.contains("could not write the recording"), "{msg}");
+    assert!(!msg.contains("/"), "no path in the message: {msg}");
+    assert_eq!(snap.lines, 0);
+}

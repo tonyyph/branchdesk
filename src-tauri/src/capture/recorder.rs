@@ -200,7 +200,7 @@ fn write_loop(
         });
     };
     let mut w = match opener(path) {
-        Ok(w) => BufWriter::with_capacity(256 * 1024, w),
+        Ok(w) => Some(BufWriter::with_capacity(256 * 1024, w)),
         Err(e) => {
             fail(&e);
             for m in rx.iter() {
@@ -242,13 +242,13 @@ fn write_loop(
             _ => None,
         };
         if let Some(mut line) = line {
-            if open {
+            if let (true, Some(bw)) = (open, w.as_mut()) {
                 line.push(b'\n');
-                match write_line(&mut w, &line) {
+                match write_line(bw, &line) {
                     Ok(true) => since_flush += 1,
                     Ok(false) => {
                         open = false;
-                        let _ = w.flush();
+                        let _ = bw.flush();
                         set(&|s| {
                             s.status = RecordStatus::LimitReached;
                             s.message = Some(format!(
@@ -261,6 +261,7 @@ fn write_loop(
                     Err(e) => {
                         open = false;
                         fail(&e);
+                        discard_and_repair(&mut w, path, &st);
                     }
                 }
             } else if matches!(msg, Some(Msg::Item(_))) {
@@ -272,17 +273,19 @@ fn write_loop(
             && (finishing || since_flush >= FLUSH_LINES || last_flush.elapsed() >= FLUSH_EVERY)
             && since_flush > 0
         {
-            if let Err(e) = w.flush() {
+            if let Some(Err(e)) = w.as_mut().map(|bw| bw.flush()) {
                 open = false;
                 fail(&e);
+                discard_and_repair(&mut w, path, &st);
             }
             since_flush = 0;
             last_flush = Instant::now();
         }
         if finishing {
             if open {
-                if let Err(e) = w.flush() {
+                if let Some(Err(e)) = w.as_mut().map(|bw| bw.flush()) {
                     fail(&e);
+                    discard_and_repair(&mut w, path, &st);
                 }
             }
             set(&|s| {
@@ -292,5 +295,34 @@ fn write_loop(
             });
             return;
         }
+    }
+}
+
+/// After a write error: drop what is still buffered (its `Drop` would try to
+/// write it again), cut a torn last line off the file and report what the
+/// file really holds, not what was handed to the buffer.
+fn discard_and_repair(
+    w: &mut Option<BufWriter<Box<dyn Write + Send>>>,
+    path: &Path,
+    st: &Arc<Mutex<Recording>>,
+) {
+    if let Some(bw) = w.take() {
+        let (inner, _unwritten) = bw.into_parts();
+        drop(inner);
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return; // nothing on disk (or a test writer)
+    };
+    let keep = bytes.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let lines = bytes[..keep].iter().filter(|&&b| b == b'\n').count() as u64;
+    if keep < bytes.len() {
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(path) {
+            let _ = f.set_len(keep as u64);
+            let _ = f.sync_all();
+        }
+    }
+    if let Ok(mut s) = st.lock() {
+        s.bytes = keep as u64;
+        s.lines = lines;
     }
 }

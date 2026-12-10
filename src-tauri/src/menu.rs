@@ -37,6 +37,7 @@ pub fn is_app_item(id: &str) -> bool {
                 | "zoom_out"
                 | "zoom_reset"
                 | "shortcuts"
+                | "export_diagnostics"
         )
 }
 
@@ -127,6 +128,8 @@ pub fn build<R: Runtime, M: tauri::Manager<R>>(app: &M) -> tauri::Result<Menu<R>
             "Keyboard Shortcuts",
             Some("CmdOrCtrl+/"),
         )?)
+        .separator()
+        .item(&item("export_diagnostics", "Export Diagnostics…", None)?)
         .build()?;
     MenuBuilder::new(app)
         .items(&[&app_menu, &file, &edit, &view, &window, &help])

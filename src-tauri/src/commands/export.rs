@@ -781,7 +781,7 @@ pub async fn export_preview(
 /// Smoke only: the save panel cannot be driven from the WebView; the smoke
 /// script names a directory and the default file name is used. A file
 /// `cancel-once` in it stands for one closed panel (`Some(None)`).
-fn smoke_target(file_name: &str) -> Option<Option<PathBuf>> {
+pub(crate) fn smoke_target(file_name: &str) -> Option<Option<PathBuf>> {
     if !super::SMOKE.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }

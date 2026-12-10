@@ -113,3 +113,19 @@ In the Compare find field, Return goes to the next match, ⇧Return to the
 previous one, Esc clears it. The sidebar and the row details can be resized
 by dragging their edge, or with ← → (⇧ for bigger steps) after Tab-ing to it;
 Return or a double-click resets the width. Widths and zoom are kept.
+
+## If something goes wrong
+
+- **Before Branchdesk upgrades its store** to a newer format, it copies the old one to
+  `backups/` in its data folder. It keeps the five newest copies.
+- **If the disk fills up**, nothing half-written is kept:
+  - A note that could not be saved says so. Free some space, then save again.
+  - A recording stops at the last whole line. The live view keeps running.
+- **If the database file is deleted or replaced** while Branchdesk runs, it stops writing.
+  Quit and reopen Branchdesk.
+- **If Branchdesk was force-quit**, the next launch stops any program it started for a capture
+  that is still running.
+- **To report a problem**, use **Help › Export Diagnostics…**.
+  - It shows the whole file before saving. Save it with the save panel.
+  - It contains counts, versions and states only: no notes, titles, payloads, source names
+    or paths in your home folder.

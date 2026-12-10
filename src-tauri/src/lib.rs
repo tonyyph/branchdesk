@@ -16,8 +16,13 @@ const SMOKE_TIMEOUT: Duration = Duration::from_secs(120);
 pub fn run() {
     if std::env::var_os("BRANCHDESK_SMOKE").is_some_and(|v| v == "1") {
         commands::SMOKE.store(true, Ordering::Relaxed);
-        std::thread::spawn(|| {
-            std::thread::sleep(SMOKE_TIMEOUT);
+        // load runs (scripts/load.mjs) last longer; the smoke keeps 120 s
+        let limit = std::env::var("BRANCHDESK_SMOKE_TIMEOUT_SECS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .map_or(SMOKE_TIMEOUT, Duration::from_secs);
+        std::thread::spawn(move || {
+            std::thread::sleep(limit);
             eprintln!("BRANCHDESK_SMOKE RESULT TIMEOUT");
             std::process::exit(3);
         });
@@ -34,6 +39,16 @@ pub fn run() {
                 Some(d) => std::path::PathBuf::from(d),
                 None => app.path().app_data_dir()?,
             };
+            // end what a killed earlier run left running, before any capture starts
+            let reaped = capture::reaper::init(&data_dir);
+            let mut startup = Vec::new();
+            if let Some(n) = commands::diagnostics::startup_note(&reaped) {
+                startup.push(n);
+            }
+            app.manage(commands::diagnostics::StartupNotes(std::sync::Mutex::new(
+                startup,
+            )));
+            app.manage(commands::diagnostics::DiagState::default());
             app.manage(commands::workspace::StoreState::open(&data_dir));
             let capture_host = commands::capture::CaptureHost::new(&data_dir)?;
             // fields the workspace asked to hide apply from the first capture on
@@ -42,6 +57,26 @@ pub fn run() {
                 capture_host.supervisor.set_redact_fields(fields);
             }
             app.manage(capture_host);
+            // SIGTERM / SIGHUP / SIGINT (logout, `kill`, Ctrl-C in a terminal) would end
+            // the process without RunEvent::Exit; route them through the normal exit so
+            // captures stop their process groups and recordings are flushed.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::signal::unix::{SignalKind, signal};
+                let (Ok(mut term), Ok(mut hup), Ok(mut int)) = (
+                    signal(SignalKind::terminate()),
+                    signal(SignalKind::hangup()),
+                    signal(SignalKind::interrupt()),
+                ) else {
+                    return;
+                };
+                tokio::select! {
+                    _ = term.recv() => {}
+                    _ = hup.recv() => {}
+                    _ = int.recv() => {}
+                }
+                handle.exit(0);
+            });
             app.manage(commands::http::HttpHost::keychain());
             app.manage(commands::databases::DbHost::keychain(&data_dir));
             // keep the window above others so smoke screenshots show the app
@@ -72,6 +107,9 @@ pub fn run() {
             commands::smoke_fake_simctl,
             commands::smoke_log,
             commands::smoke_ax_result,
+            commands::smoke_param,
+            commands::diagnostics::diagnostics_preview,
+            commands::diagnostics::diagnostics_save,
             commands::smoke_close,
             commands::window_close_ready,
             commands::window_set_zoom,

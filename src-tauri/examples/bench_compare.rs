@@ -4,6 +4,10 @@
 //!
 //! Prints machine info and median timings for parse, compare and DTO
 //! serialization at several sizes, so growth can be checked for linearity.
+//!
+//! `-- --write-runs DIR` instead writes the largest pair as
+//! `baseline.jsonl` / `candidate.jsonl` (synthetic, no real data), for the
+//! WebView render timing in `pnpm load --compare-render`.
 
 use std::io::Cursor;
 use std::time::{Duration, Instant};
@@ -29,6 +33,31 @@ fn sh(cmd: &str, args: &[&str]) -> String {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--write-runs") {
+        let dir = std::path::PathBuf::from(args.get(i + 1).expect("--write-runs DIR"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ops = 2_500; // 8 events per op → 20,000 events per run
+        let spec = |seed, bug| SyntheticSpec {
+            ops,
+            ..SyntheticSpec::benchmark(seed, bug)
+        };
+        for (name, ev) in [
+            ("baseline", synthetic::run("baseline", spec(1, None))),
+            (
+                "candidate",
+                synthetic::run("candidate", spec(2, Some(ops * 3 / 4 + 3))),
+            ),
+        ] {
+            let text: String = ev
+                .iter()
+                .map(|e| serde_json::to_string(e).unwrap() + "\n")
+                .collect();
+            std::fs::write(dir.join(format!("{name}.jsonl")), text).unwrap();
+            println!("{name}: {} events", ev.len());
+        }
+        return;
+    }
     println!(
         "machine: {} | macOS {} | binary arch {} | translated(Rosetta)={}",
         sh("sysctl", &["-n", "machdep.cpu.brand_string"]),

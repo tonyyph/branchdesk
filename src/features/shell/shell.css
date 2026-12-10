@@ -78,3 +78,37 @@
 .palette-empty {
   padding: var(--space-3) var(--space-4);
 }
+.diag-dialog {
+  width: min(720px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  margin: 48px auto 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-l, 10px);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+}
+.diag-dialog h2 {
+  margin: 0;
+  font-size: 1.1em;
+}
+.diag-text {
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-2);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  white-space: pre-wrap;
+}
+.diag-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.diag-actions [role="status"] {
+  flex: 1;
+}

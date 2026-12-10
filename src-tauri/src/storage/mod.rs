@@ -54,6 +54,16 @@ pub enum StoreError {
     Invalid(String),
     Io(String),
     Sqlite(String),
+    /// The disk (or the database's size limit) is full; nothing was written.
+    DiskFull,
+    /// The file or its folder can no longer be written (permissions changed).
+    ReadOnly,
+    /// The database file was deleted, moved or replaced while Branchdesk ran.
+    /// Writing on would go to a file nobody can open again, so every store
+    /// command stops until restart.
+    Lost(String),
+    /// The file is damaged (`quick_check` failed or SQLite reports corruption).
+    Corrupt(String),
 }
 
 impl fmt::Display for StoreError {
@@ -73,6 +83,19 @@ impl fmt::Display for StoreError {
             Self::Invalid(m) => write!(f, "{m}"),
             Self::Io(m) => write!(f, "file error: {m}"),
             Self::Sqlite(m) => write!(f, "database error: {m}"),
+            Self::DiskFull => write!(
+                f,
+                "the disk is full; nothing was saved. Free some space, then try again"
+            ),
+            Self::ReadOnly => write!(
+                f,
+                "Branchdesk can no longer write its database (permissions changed); nothing was saved"
+            ),
+            Self::Lost(m) => write!(
+                f,
+                "the database file {m} while Branchdesk was running; to keep your work safe nothing more is written. Quit and reopen Branchdesk"
+            ),
+            Self::Corrupt(m) => write!(f, "the database file is damaged: {m}"),
         }
     }
 }
@@ -87,6 +110,10 @@ impl StoreError {
             Self::Invalid(_) => "invalid",
             Self::Io(_) => "io",
             Self::Sqlite(_) => "db_failed",
+            Self::DiskFull => "disk_full",
+            Self::ReadOnly => "db_read_only",
+            Self::Lost(_) => "db_lost",
+            Self::Corrupt(_) => "db_corrupt",
         }
     }
 }
@@ -98,6 +125,23 @@ impl From<rusqlite::Error> for StoreError {
                 if matches!(f.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) =>
             {
                 Self::Busy
+            }
+            rusqlite::Error::SqliteFailure(f, _) if f.code == ErrorCode::DiskFull => Self::DiskFull,
+            rusqlite::Error::SqliteFailure(f, _)
+                if matches!(
+                    f.code,
+                    ErrorCode::ReadOnly | ErrorCode::CannotOpen | ErrorCode::PermissionDenied
+                ) =>
+            {
+                Self::ReadOnly
+            }
+            rusqlite::Error::SqliteFailure(f, msg)
+                if matches!(f.code, ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) =>
+            {
+                Self::Corrupt(
+                    msg.clone()
+                        .unwrap_or_else(|| "not a Branchdesk database".into()),
+                )
             }
             rusqlite::Error::SqliteFailure(f, msg) if f.code == ErrorCode::ConstraintViolation => {
                 Self::Invalid(format!(
@@ -273,6 +317,61 @@ pub struct Store {
     conn: Connection,
     deterministic: bool,
     tick: Cell<i64>,
+    path: std::path::PathBuf,
+    /// (device, inode) of the file when it was opened; see `check_file`.
+    file_id: (u64, u64),
+}
+
+/// Backups made before a migration, kept in `<data>/backups/`.
+pub const BACKUP_DIR: &str = "backups";
+const BACKUPS_KEPT: usize = 5;
+
+fn file_id(path: &Path) -> std::io::Result<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::metadata(path)?;
+    Ok((m.dev(), m.ino()))
+}
+
+fn io_error(e: std::io::Error) -> StoreError {
+    match e.raw_os_error() {
+        Some(libc::ENOSPC) | Some(libc::EDQUOT) => StoreError::DiskFull,
+        Some(libc::EACCES) | Some(libc::EPERM) | Some(libc::EROFS) => StoreError::ReadOnly,
+        _ => StoreError::Io(e.to_string()),
+    }
+}
+
+/// Copies an open database into `dest` (a consistent snapshot, WAL included).
+fn vacuum_into(conn: &Connection, dest: &Path) -> Result<(), StoreError> {
+    let dest_s = dest
+        .to_str()
+        .ok_or_else(|| StoreError::Io("backup path is not UTF-8".into()))?;
+    conn.execute("VACUUM INTO ?1", params![dest_s])?;
+    Ok(())
+}
+
+/// Replaces the database at `db` with `backup` (Branchdesk must not have it
+/// open). The current file and its WAL are kept next to it as
+/// `*.replaced-<ms>` so a restore can itself be undone.
+pub fn restore_backup(backup: &Path, db: &Path) -> Result<(), StoreError> {
+    let check = Connection::open_with_flags(backup, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let ok: String = check.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+    if ok != "ok" {
+        return Err(StoreError::Corrupt(format!("backup: {ok}")));
+    }
+    drop(check);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    for suffix in ["", "-wal", "-shm"] {
+        let f = std::path::PathBuf::from(format!("{}{suffix}", db.display()));
+        if f.exists() {
+            let aside = std::path::PathBuf::from(format!("{}.replaced-{stamp}", f.display()));
+            std::fs::rename(&f, &aside).map_err(io_error)?;
+        }
+    }
+    std::fs::copy(backup, db).map_err(io_error)?;
+    Ok(())
 }
 
 const DETERMINISTIC_EPOCH_MS: i64 = 1_765_184_400_000; // 2025-12-08T09:00:00Z
@@ -284,7 +383,7 @@ impl Store {
 
     pub fn open_with(path: &Path, opts: OpenOptions) -> Result<Self, StoreError> {
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| StoreError::Io(e.to_string()))?;
+            std::fs::create_dir_all(dir).map_err(io_error)?;
         }
         let mut conn = Connection::open(path)?;
         conn.busy_timeout(opts.busy_timeout)?;
@@ -296,6 +395,12 @@ impl Store {
                 supported: migrations::LATEST,
             });
         }
+        if found > 0 {
+            let ok: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+            if ok != "ok" {
+                return Err(StoreError::Corrupt(ok.chars().take(300).collect()));
+            }
+        }
         let mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
         if !mode.eq_ignore_ascii_case("wal") {
             return Err(StoreError::Sqlite(format!(
@@ -303,12 +408,66 @@ impl Store {
             )));
         }
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
+        if found > 0 && found < migrations::LATEST {
+            // A schema change is about to happen: keep the old file first. No
+            // backup, no migration (the store then stays unavailable).
+            Self::backup_before_migration(&conn, path, found)?;
+        }
         migrations::migrate(&mut conn)?;
+        let file_id = file_id(path).map_err(io_error)?;
         Ok(Self {
             conn,
             deterministic: opts.deterministic,
             tick: Cell::new(0),
+            path: path.to_path_buf(),
+            file_id,
         })
+    }
+
+    fn backup_before_migration(conn: &Connection, db: &Path, from: i64) -> Result<(), StoreError> {
+        let dir = db.parent().unwrap_or(Path::new(".")).join(BACKUP_DIR);
+        std::fs::create_dir_all(&dir).map_err(io_error)?;
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let dest = dir.join(format!("store-v{from}-{stamp}.sqlite3"));
+        vacuum_into(conn, &dest)?;
+        // keep the newest few
+        let mut old: Vec<_> = std::fs::read_dir(&dir)
+            .map_err(io_error)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("store-v") && n.ends_with(".sqlite3"))
+            })
+            .collect();
+        old.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
+        while old.len() > BACKUPS_KEPT {
+            let _ = std::fs::remove_file(old.remove(0));
+        }
+        Ok(())
+    }
+
+    /// Snapshot of the whole store into `dest` (used by backups and tests).
+    pub fn backup_to(&self, dest: &Path) -> Result<(), StoreError> {
+        vacuum_into(&self.conn, dest)
+    }
+
+    /// Fails if the file this store writes to is no longer the file at its
+    /// path (deleted, moved, replaced). SQLite would keep writing into the
+    /// unlinked file and every later save would be lost on restart.
+    pub fn check_file(&self) -> Result<(), StoreError> {
+        match file_id(&self.path) {
+            Ok(id) if id == self.file_id => Ok(()),
+            Ok(_) => Err(StoreError::Lost("was replaced by another file".into())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(StoreError::Lost("was deleted or moved".into()))
+            }
+            Err(e) => Err(io_error(e)),
+        }
     }
 
     #[cfg(test)]
@@ -981,6 +1140,28 @@ impl Store {
     }
 
     /// `PRAGMA integrity_check` == "ok".
+    /// Row counts of the main tables (diagnostics: numbers only).
+    pub fn table_counts(&self) -> Result<Vec<(&'static str, i64)>, StoreError> {
+        let mut out = Vec::new();
+        for t in [
+            "workspace",
+            "investigation",
+            "run",
+            "evidence",
+            "note",
+            "git_snapshot",
+            "playbook",
+            "retest",
+            "export_record",
+        ] {
+            let n: i64 = self
+                .conn
+                .query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0))?;
+            out.push((t, n));
+        }
+        Ok(out)
+    }
+
     pub fn integrity_ok(&self) -> Result<bool, StoreError> {
         let s: String = self
             .conn

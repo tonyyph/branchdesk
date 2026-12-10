@@ -1333,3 +1333,21 @@ export function windowSetZoom(zoom: number): Promise<void> {
 export function smokeAxResult(name: string): Promise<{ ok: boolean; detail: string; data?: unknown } | null> {
   return invoke("smoke_ax_result", { name });
 }
+/** Smoke/load only: `BRANCHDESK_LOAD_<name>` (SECS, RATE, RECORD, ROUND). */
+export function smokeParam(name: "SECS" | "RATE" | "RECORD" | "ROUND"): Promise<string | null> {
+  return invoke("smoke_param", { name });
+}
+
+// ---- diagnostics (stage 15) ----
+export interface DiagnosticsDto {
+  text: string;
+  sha256: string;
+  file_name: string;
+}
+export function diagnosticsPreview(): Promise<DiagnosticsDto> {
+  return invoke<DiagnosticsDto>("diagnostics_preview");
+}
+/** Native save panel; null when closed. Saves exactly the previewed text. */
+export function diagnosticsSave(sha256: string): Promise<string | null> {
+  return invoke<string | null>("diagnostics_save", { sha256 });
+}

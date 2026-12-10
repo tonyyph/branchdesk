@@ -1,7 +1,7 @@
 # Branchdesk · status
 
-**Current stage: 14 done → next is 15.** Last updated 2026-12-10.
-Stages 01–13 are committed (… `6e49909`, `5823f70` on `master`). Stage 14 is uncommitted in the working tree.
+**Current stage: 15 done → next is 16.** Last updated 2026-12-10.
+Stages 01–14 are committed (… `5823f70`, `01555d8` on `master`). Stage 15 is uncommitted in the working tree.
 
 ## Machine (where everything below was run)
 
@@ -16,7 +16,8 @@ Stages 01–13 are committed (… `6e49909`, `5823f70` on `master`). Stage 14 is
 ## Blockers / decisions for Tony
 
 1. **Built app is x86_64, not Apple Silicon (still open).** Homebrew Rust in `/usr/local` is the Intel build. App runs (Rosetta) and all gates pass, but performance numbers taken on it would be invalid, and V1 targets arm64. Fix (not done — changes the system toolchain): install rustup (`curl https://sh.rustup.rs -sSf | sh`, then `rustup default stable`) or `/opt/homebrew/bin/brew install rust`, make sure it is first on `PATH`, then `rustc -vV` should show `host: aarch64-apple-darwin`. The stage 03 benchmark ran under Rosetta, so its numbers are **not** budget evidence; re-run `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` after the switch. After upgrading Rust (≥ 1.92), `tauri` can move to 2.13: bump `rust-version`, `@tauri-apps/api`, `@tauri-apps/cli` together.
-2. Bundle identifier `dev.branchdesk.desktop` is a placeholder (Tauri warns against ids ending in `.app`). Owner-controlled id is decided in stage 16. Icons are still the Tauri defaults.
+2. **Memory budget metric (stage 15).** "RSS app + WebContent ≤ 350 MB" fails as written: ~600 MB RSS, flat after warmup (no leak). WebContent alone is 348 MB RSS before any load. Physical footprint is ~206 MB. Decide which metric the budget means, or set a new RSS number with a reason. The threshold was not changed. Details in `docs/hardening-15.md` row 4.
+3. Bundle identifier `dev.branchdesk.desktop` is a placeholder (Tauri warns against ids ending in `.app`). Owner-controlled id is decided in stage 16. Icons are still the Tauri defaults.
 
 ## Commands (all run on this Mac on 2026-12-08, exit 0)
 
@@ -404,6 +405,65 @@ Pending / not verified:
 - `http.send_once_confirm_resend_secret_hidden` timed out once in the smoke (backend line of the send), passed in the 3 runs after; no change made in that area.
 - Port 8081 was taken by another Metro on this Mac; the README uses 8082.
 
+## Stage 15 — hardening, load, recovery · done (arm64 numbers, RC restore and memory decision pending)
+
+Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.md`**. Artifacts are in `docs/perf/15/`. All runs used a release `.app`, which is x86_64 under Rosetta, so no number here is arm64 evidence.
+
+**Load tooling:**
+- `scripts/load.mjs` (`pnpm load`) launches the release `.app` on a temp store and drives smoke phases 10–12 in the WebView:
+  - 500 lines/s for N s: read→frame latency, key/select timing, every 10 s window;
+  - burst 20,000/s;
+  - 30 stop/starts;
+  - kill loop (`--kill-loop`);
+  - 20k compare drawn in the WebView (`--compare-render`).
+- Every 10 s it samples RSS and phys_footprint per process (app, WebContent, GPU, Networking), open fds and descendants.
+- `BRANCHDESK_SMOKE_TIMEOUT_SECS` lets a load run outlive the smoke's 120 s limit. `smoke_param` reads only allowlisted `BRANCHDESK_LOAD_*` values.
+
+**Store:**
+- Backup before migrating an older schema: `backups/`, newest 5 kept; no backup means no migration. `restore_backup` is available.
+- `quick_check` at open.
+- A DB deleted or replaced while running → `db_lost`, and nothing more is written.
+- New error codes: `disk_full`, `db_read_only`, `db_corrupt`.
+
+**Recorder:** after a write error it trims the file to the last whole line, and its counters match the file.
+
+**Processes:**
+- SIGTERM / SIGHUP / SIGINT now go through the normal exit, so services stop. Before the fix, 1 service process was left per quit.
+- `capture/reaper.rs`: the next launch ends the process groups a killed run left. A group is ended only if its start times prove it is ours.
+
+**Help › Export Diagnostics…** (`commands/diagnostics.rs`, `DiagnosticsDialog.tsx`):
+- The person sees the whole text first.
+- Save uses the native panel and writes exactly the preview (SHA-256 check).
+- Counts, states, versions and codes only; the home folder becomes `~`, and the text goes through the scrubber.
+
+**Results (x86_64, release, M1 Max):**
+
+| Check | Result |
+|---|---|
+| 500/s × 10 min | p95 read→frame 107 ms, key 33 ms, select 35 ms; 300,502 lines, 0 dropped — **pass** |
+| Burst 20,000/s | 0 dropped — **pass** |
+| 30 stop/starts | 0 left, fds 75 → 75 — **pass** |
+| 10 kills | 11/11 pins, integrity ok, 0 orphans after reopen — **pass** |
+| Compare 20k | parse×2 174 ms / align 61 ms / DTO + JSON 63 ms; click → rows drawn 601 ms — **pass** |
+| Disk full on a real 4 MB volume | **pass** after the recorder fix |
+| Lock, read-only, lost DB, damaged DB | **pass** |
+| 3,000 fuzzed inputs | no panic — **pass** |
+| Memory | RSS — **fail** (see blocker 2) |
+| Soak 2 h | see `docs/hardening-15.md` row 20 |
+
+**Commands run:**
+- `pnpm check`: ok.
+- `pnpm test`: vitest 70/70, cargo 170 passed, 5 ignored. One run had a flaky vitest failure, "Compare › shows loading, then a recoverable error". It did not reproduce: 3/3 alone, 52/52 for the file, then the full run passed.
+- `pnpm smoke`: PASS, 66 checks, including `diagnostics.export_from_help_menu`.
+- Disk gate: PASS.
+
+**Pending:**
+- Every speed and memory number on arm64 (blocker 1) and on a 16 GB Mac.
+- Backup/restore from a real RC store (no RC yet, stage 16).
+- The memory metric decision (blocker 2).
+- A real phone unplugged mid-capture (stage 08).
+- A killed Branchdesk's services keep running until the next launch: nothing can run at SIGKILL time.
+
 ## Stage 14 — macOS polish · done (VoiceOver by a person pending)
 
 Findings, fixes and what is still open: **`docs/ux-review-14.md`**. Information-loss fixes came first; no colour was changed.
@@ -457,6 +517,7 @@ Pending / not verified:
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
+- One flaky vitest failure seen once in stage 15 (`Compare › shows loading, then a recoverable error`, under load from a parallel cargo build); not reproduced.
 - `ingest_time` first/last in run metadata uses string order; correct for the single-clock UTC `Z` fixtures, not for mixed offsets.
 - `seq` regressions are counted in run stats (0 in all fixtures) but not rejected by the parser.
 - Compare: the full DTO is 16.6 MB JSON at 20k rows (whole payloads on both sides). Stage 04 should page/window rows or fetch payloads on selection before using real-size runs over IPC.
@@ -464,6 +525,13 @@ Pending / not verified:
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
 - Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
 
-## Next: stage 15
+## Next: stage 16
 
-Start from `docs/branchdesk-playbook.md` prompt 15 (hardening, load, recovery). Hooks from 14: the unexplained view switch / closed inspector seen once each in the smoke (`docs/ux-review-14.md`) is a candidate race to look for in the recovery tests. Open: VoiceOver by a person (14), the stage 13 QA gate, the stage 12 human gate, physical phones, TLS against a real remote DB, Keychain prompts after rebuilds (16). Blocker 1 (arm64 Rust) still open.
+Start from `docs/branchdesk-playbook.md` prompt 16.
+
+Carried over from 15:
+- Re-run `pnpm load`, `--compare-render` and `bench_compare` on an arm64 build (blocker 1).
+- Decide the memory metric (blocker 2).
+- Run the backup/restore test against the first RC's store before any schema change.
+
+Still open: VoiceOver by a person (14), the stage 13 QA gate, the stage 12 human gate, physical phones, TLS against a real remote DB, and Keychain prompts after rebuilds.

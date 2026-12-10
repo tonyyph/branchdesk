@@ -30,6 +30,10 @@ import {
   smokeLayout,
   exportCatalog,
   smokeAxResult,
+  smokeParam,
+  compareRecordedRuns,
+  pinCompareRow,
+  sampleInvestigationOpen,
   exportGet,
   noteCreate,
   noteSave,
@@ -210,6 +214,20 @@ export async function runSmokeIfRequested(): Promise<void> {
     await phaseThree(checks);
     await smokeFinish(report());
     return;
+  }
+  if (phase === 10) {
+    await loadScenario(checks);
+    await smokeFinish(report());
+    return;
+  }
+  if (phase === 12) {
+    await compareRenderScenario(checks);
+    await smokeFinish(report());
+    return;
+  }
+  if (phase === 11) {
+    await killLoopRound(checks);
+    return; // the load script kills this launch
   }
   checks.push(
     await check("store.fresh_data_dir", async () => {
@@ -1551,6 +1569,25 @@ function pressEscape(el: Element | null) {
 
 async function shellPhaseOne(checks: SmokeCheck[]) {
   checks.push(
+    await check("diagnostics.export_from_help_menu", async () => {
+      await pressMenu("Help/Export Diagnostics…");
+      const dlg = await waitFor(() => document.querySelector<HTMLElement>("[role=dialog][aria-labelledby=diag-title]"), 10_000, "diagnostics dialog");
+      const pre = await waitFor(() => (dlg.querySelector("pre")?.textContent?.includes("## Captures") ? dlg.querySelector("pre") : null), 15_000, "diagnostics text");
+      const text = pre?.textContent ?? "";
+      expect(text.includes("quick integrity check ok"), text.slice(0, 400));
+      expect(!/\/Users\//.test(text), "a /Users/ path in the diagnostics");
+      const ws = await workspaceOpen();
+      const titles = ws.investigations.map((i) => i.title).filter((t) => t.length > 3);
+      const leaked = titles.filter((t) => text.includes(t));
+      expect(leaked.length === 0, `investigation titles in the diagnostics: ${leaked.join(", ")}`);
+      buttonNamed("Save…")?.click();
+      const status = await waitFor(() => (dlg.querySelector("[role=status]")?.textContent?.startsWith("Saved") ? dlg.querySelector("[role=status]")?.textContent : null), 15_000, "saved");
+      buttonNamed("Close")?.click();
+      await waitFor(() => (document.querySelector("[aria-labelledby=diag-title]") ? null : true), 5000, "dialog closed");
+      return `Help › Export Diagnostics…: ${text.split("\n").length} lines, integrity ok, no /Users/ path, none of ${titles.length} titles; ${status}`;
+    }),
+  );
+  checks.push(
     await check("shell.menu_bar_has_items_and_shortcuts", async () => {
       const r = await ax("menu");
       if (!r.ok) throw new Error(r.detail);
@@ -1742,4 +1779,289 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
     }
   }
   await smokeLayout(1280, 800, 1);
+}
+
+// ---- stage 15: load scenario (scripts/load.mjs, phase 10) and kill loop (phase 11) ----
+
+/** Latency histogram in 1 ms buckets up to 10 s (exact percentiles over any run length). */
+class Hist {
+  counts = new Uint32Array(10_001);
+  n = 0;
+  max = 0;
+  add(v: number) {
+    const b = Math.max(0, Math.min(10_000, Math.round(v)));
+    this.counts[b] = (this.counts[b] ?? 0) + 1;
+    this.n++;
+    if (v > this.max) this.max = v;
+  }
+  pct(p: number): number {
+    if (this.n === 0) return NaN;
+    const want = Math.ceil((p / 100) * this.n);
+    let seen = 0;
+    for (let i = 0; i < this.counts.length; i++) {
+      seen += this.counts[i] ?? 0;
+      if (seen >= want) return i;
+    }
+    return 10_000;
+  }
+  summary() {
+    return { n: this.n, p50: this.pct(50), p95: this.pct(95), p99: this.pct(99), max: Math.round(this.max) };
+  }
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+}
+
+/** One interaction: dispatch, then wait for the frame after React's commit. */
+async function timed(act: () => void): Promise<number> {
+  const t0 = performance.now();
+  act();
+  await nextFrame();
+  return performance.now() - t0;
+}
+
+async function loadScenario(checks: SmokeCheck[]) {
+  const secs = Number((await smokeParam("SECS")) ?? "600");
+  const record = ((await smokeParam("RECORD")) ?? "1") === "1";
+  const inputLat = new Hist();
+  const selectLat = new Hist();
+  const ingest = new Hist();
+  let windows = 0;
+  checks.push(
+    await check("load.setup", async () => {
+      // the welcome page may not be wired yet right after launch: click until Compare shows
+      const t0 = performance.now();
+      while (!document.querySelector("[role=listbox] [role=option]")) {
+        if (performance.now() - t0 > 30_000) throw new Error("the sample did not open");
+        buttonNamed("Open sample")?.click();
+        await sleep(1000);
+      }
+      goTo("Live");
+      const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
+      setSelect(select, "steady");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      if (rec && rec.checked !== record) rec.click();
+      return `Live, synthetic 500 lines/s, record to disk ${record ? "on" : "off"}, ${secs} s`;
+    }),
+  );
+  checks.push(
+    await check("load.steady_500_per_s", async () => {
+      liveMetrics.reset();
+      (await waitFor(() => buttonNamed("Start capture"))).click();
+      await waitFor(() => textOf(".live-state").includes("Capturing"));
+      const t0 = performance.now();
+      let lastLog = t0;
+      let winIngest = new Hist();
+      let winInput = new Hist();
+      let winSelect = new Hist();
+      // time the page was hidden (window covered or minimized: macOS stops drawing it)
+      let hiddenMs = 0;
+      let hiddenSince = document.visibilityState === "hidden" ? performance.now() : 0;
+      const onVis = () => {
+        if (document.visibilityState === "hidden") hiddenSince = performance.now();
+        else if (hiddenSince) {
+          hiddenMs += performance.now() - hiddenSince;
+          hiddenSince = 0;
+        }
+      };
+      document.addEventListener("visibilitychange", onVis);
+      while (performance.now() - t0 < secs * 1000) {
+        await sleep(1000);
+        // ingest → frame latencies gathered by the Live view since the last second
+        for (const v of liveMetrics.latencies) {
+          ingest.add(v);
+          winIngest.add(v);
+        }
+        liveMetrics.latencies = [];
+        // a key in the request-id field: keydown + input, to the next frame
+        const find = document.querySelector<HTMLInputElement>(".live-page input[type=search], .live-page input[aria-label*='request']");
+        if (find) {
+          const ch = String.fromCharCode(97 + (windows % 26));
+          const dt = await timed(() => {
+            find.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
+            setInput(find, find.value.length > 8 ? ch : find.value + ch);
+          });
+          inputLat.add(dt);
+          winInput.add(dt);
+        }
+        // select a visible line (it shows its details), then follow live again
+        const rows = [...document.querySelectorAll<HTMLElement>(".live-page [role=option], .live-page .live-row")];
+        const row = rows[Math.floor(rows.length / 2)];
+        if (row) {
+          const dt = await timed(() => row.click());
+          selectLat.add(dt);
+          winSelect.add(dt);
+          buttonNamed("Follow live")?.click();
+        }
+        if (performance.now() - lastLog >= 10_000) {
+          lastLog = performance.now();
+          windows++;
+          const c = counters();
+          await smokeLog(
+            `LOAD_WINDOW ${JSON.stringify({
+              t: Math.round((lastLog - t0) / 1000),
+              ingest: winIngest.summary(),
+              input: winInput.summary(),
+              select: winSelect.summary(),
+              visible: document.visibilityState,
+              focused: document.hasFocus(),
+              hidden_ms: hiddenMs,
+              counters: c.replace(/\s+/g, " ").slice(0, 160),
+            })}`,
+          );
+          winIngest = new Hist();
+          winInput = new Hist();
+          winSelect = new Hist();
+          hiddenMs = 0;
+        }
+      }
+      document.removeEventListener("visibilitychange", onVis);
+      const c = counters();
+      (await waitFor(() => buttonNamed("Stop capture"))).click();
+      await waitFor(() => textOf(".live-state").startsWith("Stopped"), 20_000);
+      const received = Number(/Received ([\d,]+)/.exec(c)?.[1]?.replace(/,/g, "") ?? 0);
+      const dropped = Number(/Dropped ([\d,]+)/.exec(c)?.[1]?.replace(/,/g, "") ?? -1);
+      const result = { secs, received, dropped, ingest: ingest.summary(), input: inputLat.summary(), select: selectLat.summary() };
+      await smokeLog(`LOAD_RESULT ${JSON.stringify(result)}`);
+      expect(received >= secs * 500 * 0.95, `received ${received} in ${secs} s`);
+      expect(dropped === 0, `dropped ${dropped}`);
+      expect(ingest.pct(95) <= 250, `ingest→frame p95 ${ingest.pct(95)} ms (budget 250)`);
+      expect(inputLat.pct(95) <= 100 && selectLat.pct(95) <= 100, `key p95 ${inputLat.pct(95)} ms, select p95 ${selectLat.pct(95)} ms (budget 100)`);
+      return JSON.stringify(result);
+    }),
+  );
+  checks.push(
+    await check("load.burst_20000_per_s", async () => {
+      const inv = await currentInvestigation();
+      const info = await captureStart(inv, { kind: "synthetic", profile: "steady", rate_per_sec: 20_000 }, false);
+      const t0 = performance.now();
+      let after = 0;
+      let got = 0;
+      let gaps = 0;
+      const pollLat = new Hist();
+      while (performance.now() - t0 < 10_000) {
+        const t = performance.now();
+        const p = await capturePoll(info.id, after, 5000);
+        pollLat.add(performance.now() - t);
+        for (const it of p.items) {
+          if (it.kind === "gap") gaps++;
+          else got++;
+          after = it.seq;
+        }
+        await sleep(50);
+      }
+      const stopped = await captureStop(info.id);
+      const c = stopped.capture.counters;
+      const r = { delivered_to_ui: got, gap_items: gaps, poll: pollLat.summary(), received: c.received, dropped: c.dropped, evicted_before_poll: stopped.capture.evicted };
+      await smokeLog(`LOAD_BURST ${JSON.stringify(r)}`);
+      expect(got > 0, "nothing delivered");
+      return JSON.stringify(r);
+    }),
+  );
+  checks.push(
+    await check("load.stop_start_30", async () => {
+      const inv = await currentInvestigation();
+      let lines = 0;
+      for (let i = 0; i < 30; i++) {
+        const info = await captureStart(inv, { kind: "smoke_process" }, false);
+        const t0 = performance.now();
+        let p = await capturePoll(info.id, 0, 50);
+        while (p.items.filter((x) => x.kind === "line").length === 0 && performance.now() - t0 < 5000) {
+          await sleep(50);
+          p = await capturePoll(info.id, 0, 50);
+        }
+        lines += p.items.length;
+        await captureStop(info.id);
+      }
+      await smokeLog("LOAD_STOPSTART_DONE");
+      await sleep(1500); // the script counts processes and files now
+      return `30 × start/stop of a service with a grandchild, ${lines} items seen`;
+    }),
+  );
+}
+
+/** Stage 15: 20k-event compare, IPC (parse + compare + DTO + JSON + transfer) and in the WebView (to rows drawn). */
+async function compareRenderScenario(checks: SmokeCheck[]) {
+  checks.push(
+    await check("load.compare_20k_render", async () => {
+      const t0 = performance.now();
+      while (!document.querySelector("[role=listbox] [role=option]")) {
+        if (performance.now() - t0 > 30_000) throw new Error("the sample did not open");
+        buttonNamed("Open sample")?.click();
+        await sleep(1000);
+      }
+      goTo("Runs");
+      const section = await waitFor(() => byLabel("Recorded live runs"), 10_000, "recorded runs");
+      for (const name of ["baseline", "candidate"]) {
+        const btn = await waitFor(() => [...section.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Import a run file…" && !b.disabled), 10_000, "import button");
+        btn.click();
+        await waitFor(() => (section.querySelector("[role=status]")?.textContent?.includes(`Imported: ${name}`) ? true : null), 60_000, `imported ${name}`).catch(() => {
+          throw new Error(`import ${name}: ${section.querySelector("[role=status],[role=alert]")?.textContent ?? "no message"}`);
+        });
+      }
+      const imported = section.querySelector("[role=status]")?.textContent ?? "";
+      const selects = [...section.querySelectorAll<HTMLSelectElement>("select")];
+      const [b, c] = [selects[0]?.value ?? "", selects[1]?.value ?? ""];
+      expect(Boolean(b && c && b !== c), `runs ${b} / ${c}`);
+      const ipc = new Hist();
+      const ui = new Hist();
+      let rows = 0;
+      for (let i = 0; i < 5; i++) {
+        const t = performance.now();
+        await compareRecordedRuns(b, c);
+        ipc.add(performance.now() - t);
+      }
+      for (let i = 0; i < 5; i++) {
+        const t0 = performance.now();
+        buttonNamed("Compare these runs")?.click();
+        const list = await waitFor(() => document.querySelector("[role=listbox]"), 30_000, "compare rows");
+        await waitFor(() => (list.querySelectorAll("[role=option]").length > 0 && textOf("[aria-label=Result]").length > 0 ? true : null), 30_000, "rows");
+        await nextFrame();
+        ui.add(performance.now() - t0);
+        rows = list.querySelectorAll("[role=option]").length;
+        buttonNamed("Back to the sample comparison")?.click();
+        await waitFor(() => (!(document.body.textContent ?? "").includes("Recorded live runs.") ? true : null), 10_000, "back to sample");
+        goTo("Runs");
+        await waitFor(() => byLabel("Recorded live runs"), 10_000, "recorded runs");
+      }
+      const r = { imported: imported.slice(0, 160), ipc_ms: ipc.summary(), click_to_rows_drawn_ms: ui.summary(), rows_in_dom: rows };
+      await smokeLog(`COMPARE_RENDER ${JSON.stringify(r)}`);
+      return JSON.stringify(r);
+    }),
+  );
+}
+
+async function killLoopRound(checks: SmokeCheck[]) {
+  const round = Number((await smokeParam("ROUND")) ?? "1");
+  const ws = await workspaceOpen();
+  const inv = (await sampleInvestigationOpen(ws.workspace.id)).investigation;
+  const view = await investigationOpen(inv.id);
+  const before = { pins: view.evidence.length, notes: view.notes.length };
+  // every earlier round acknowledged one pin with its note before it was killed
+  const ok = before.pins === round - 1 && before.notes >= round - 1;
+  const cmp = await compareSampleRuns("good", "bad");
+  const row = cmp.rows[cmp.first_difference?.row ?? 0];
+  await pinCompareRow(
+    inv.id,
+    {
+      sample_id: "foreground-duplicate-tx",
+      baseline_run_id: "good",
+      candidate_run_id: "bad",
+      volatile_fields: null,
+      baseline_index: row?.baseline?.index ?? null,
+      candidate_index: row?.candidate?.index ?? null,
+    },
+    `pin of round ${round}`,
+  );
+  const cap = await captureStart(inv.id, { kind: "smoke_process" }, true);
+  const live = await captureStart(inv.id, { kind: "synthetic", profile: "steady", rate_per_sec: 500 }, true);
+  await smokeLog(`KILL_READY ${JSON.stringify({ round, before, ok, captures: [cap.id, live.id] })}`);
+  checks.push({ name: "kill.pins_kept", ok, detail: JSON.stringify(before) });
+  // keep writing notes until the script kills the app
+  for (let i = 0; ; i++) {
+    await noteCreate(inv.id, null, `filler ${round}.${i}`).catch(() => undefined);
+    if (i === 0) await smokeLog("KILL_WRITING");
+    await sleep(20);
+  }
 }

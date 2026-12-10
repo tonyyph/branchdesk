@@ -1,0 +1,7 @@
+machine: Apple M1 Max | macOS 26.4 | binary arch x86_64 | translated(Rosetta)=1
+app 0.1.0 | profile release | repeat 5, median
+  events    parse×2    compare     dto+json      total    json MB
+    5000     42.9ms     13.9ms       16.5ms     73.4ms        4.1
+   10000     86.4ms     28.9ms       32.5ms    147.8ms        8.3
+   20000    173.5ms     60.8ms       62.7ms    297.0ms       16.6
+   40000    346.3ms    126.5ms      126.0ms    598.9ms       33.3

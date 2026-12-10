@@ -23,7 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.40.2", features = ["bundled", "hooks", "column_decltype"] }
 tauri-plugin-dialog = "2.7.3"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "process", "io-util", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "process", "io-util", "macros", "signal"] }
 libc = "0.2"
 security-framework = "3.7.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "http2", "rustls"] }

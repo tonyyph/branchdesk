@@ -1,0 +1,12 @@
+created: /var/folders/j6/skwpmnt552z7_vnd0l3vqklw0000gn/T/branchdesk-disk-full-86777/tiny.dmg
+/dev/disk12         	                               	/private/var/folders/j6/skwpmnt552z7_vnd0l3vqklw0000gn/T/branchdesk-disk-full-86777/mnt
+volume /var/folders/j6/skwpmnt552z7_vnd0l3vqklw0000gn/T/branchdesk-disk-full-86777/mnt free 4050944 bytes
+recorder: offered 13000, DiskFull, 8288 lines, 4050618 bytes, message Some("the disk is full; the recording stopped, the live view continues")
+recording file: 4050618 bytes, 8288 whole lines parsed
+store: 44 notes saved, then: the disk is full; nothing was saved. Free some space, then try again (disk_full)
+after freeing space: saved again, integrity ok
+"disk12" ejected.
+test a_really_full_disk ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.22s
+
