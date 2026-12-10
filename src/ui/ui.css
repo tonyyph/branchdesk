@@ -28,6 +28,32 @@
 .splitter:focus-visible {
   outline: none;
 }
+/* a bottom pane's top edge */
+.splitter[aria-orientation="horizontal"] {
+  top: auto;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 9px;
+  margin: -4px 0 0;
+  cursor: row-resize;
+}
+.splitter[aria-orientation="horizontal"]::after {
+  top: 4px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 1px;
+}
+.splitter[aria-orientation="horizontal"]:hover::after,
+.splitter[aria-orientation="horizontal"]:focus-visible::after {
+  width: auto;
+  left: 0;
+  top: 3px;
+  height: 2px;
+}
 @media (prefers-reduced-motion: reduce) {
   .splitter::after {
     transition: none;

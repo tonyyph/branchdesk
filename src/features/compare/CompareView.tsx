@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { Splitter } from "../../ui/Splitter";
-import { INSPECTOR, autoInspector } from "../shell/layout";
+import { DETAIL } from "../shell/layout";
 import { compareSampleRuns, isCommandError } from "../../ipc/contract";
 import type { CompareResult, CompareRow, RowAnchor } from "../../ipc/contract";
 import { anchorOf, findAnchoredRow } from "./anchor";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
-import type { TimelineHandle } from "./Timeline";
-import { VERDICT, changeSummary } from "./format";
+import type { StepMode, TimelineHandle } from "./Timeline";
+import { STATUS, VERDICT, changeSummary } from "./format";
 import "./compare.css";
 
 type State =
@@ -28,19 +28,24 @@ interface Props {
   initialOpen?: boolean;
   /** Called on every selection change; used to save the session. */
   onSelectionChange?(anchor: RowAnchor | null, open: boolean): void;
-  /** Pin / notes area shown at the top of the inspector. */
-  renderPin?(result: CompareResult, row: CompareRow): ReactNode;
-  /** Shown under the toolbar (Git context of the two runs). */
+  /**
+   * Pin / notes for a row: calls `render` with the header action and the
+   * notes column (null when the row is not pinned).
+   */
+  renderPin?(result: CompareResult, row: CompareRow, render: (action: ReactNode, notes: ReactNode | null) => ReactNode): ReactNode;
+  /** Rows pinned as evidence (a dot in the timeline). */
+  isPinned?(result: CompareResult, row: CompareRow): boolean;
+  /** Shown under the finding (Git context of the two runs). */
   context?: ReactNode;
-  /** Inspector width set by dragging its edge; null follows the window. */
-  inspectorWidth?: number | null;
-  onInspectorWidth?(width: number | null): void;
+  /** Height of the row details pane set by dragging its edge; null: default. */
+  detailHeight?: number | null;
+  onDetailHeight?(height: number | null): void;
 }
 
 const KIND_LABEL = {
-  observed: "First difference",
-  bounded: "Difference within an interval",
-  unknown: "Data missing, difference unknown",
+  observed: "Runs diverge at",
+  bounded: "Bounded difference",
+  unknown: "Data missing at",
 } as const;
 
 /** Engine reasons quote steps in backticks; show those as code. */
@@ -60,31 +65,117 @@ export function Reason({ text }: { text: string }) {
   );
 }
 
-function Finding({ result, onJump }: { result: CompareResult; onJump(): void }) {
+/** Divergence bar: one cell per step (or per bucket of steps in long runs). */
+const MAX_CELLS = 120;
+
+type CellState = "same" | "chg" | "gap" | "explained";
+
+interface Cell {
+  from: number;
+  to: number; // inclusive
+  state: CellState;
+  /** Row a click selects: the first difference in the cell, else its first row. */
+  target: number;
+  op: string;
+}
+
+function cellsOf(result: CompareResult): Cell[] {
+  const rows = result.rows;
+  const size = Math.max(1, Math.ceil(rows.length / MAX_CELLS));
+  const rank: Record<CellState, number> = { same: 0, explained: 1, gap: 2, chg: 3 };
+  const out: Cell[] = [];
+  for (let from = 0; from < rows.length; from += size) {
+    const to = Math.min(rows.length, from + size) - 1;
+    let state: CellState = "same";
+    let target = from;
+    for (let i = from; i <= to; i++) {
+      const r = rows[i] as CompareRow;
+      const st: CellState = r.note === "capture_gap" ? "gap" : r.status === "same" ? "same" : r.significant ? "chg" : "explained";
+      if (rank[st] > rank[state]) {
+        state = st;
+        target = i;
+      }
+    }
+    out.push({ from, to, state, target, op: rows[from]?.operation ?? "" });
+  }
+  return out;
+}
+
+function Finding({
+  result,
+  selected,
+  onJump,
+  onSelect,
+}: {
+  result: CompareResult;
+  selected: number | null;
+  onJump(): void;
+  onSelect(row: number): void;
+}) {
   const f = result.first_difference;
+  const cells = useMemo(() => cellsOf(result), [result]);
+  // operation names under their cells, when an operation spans more than one cell
+  const groups: { op: string; count: number }[] = [];
+  for (const c of cells) {
+    const g = groups[groups.length - 1];
+    if (g && g.op === c.op) g.count++;
+    else groups.push({ op: c.op, count: 1 });
+  }
+  const row = f?.row != null ? result.rows[f.row] : undefined;
+  const tone = f ? (f.kind === "observed" ? "chg" : "warn") : result.verdict === "difference" ? "chg" : "same";
   return (
     <section className={`finding finding-${result.verdict}`} aria-label="Result">
-      {f ? (
-        <>
-          <p className="finding-kind">
-            {KIND_LABEL[f.kind]}
-            {f.confidence === "ambiguous" && <span className="flag-text"> (ambiguous pairing)</span>}
-          </p>
-          <p className="finding-reason">
-            <Reason text={f.reason} />
-          </p>
-          {f.row !== null && (
-            <button type="button" className="btn-link" onClick={onJump}>
-              Show this row
-            </button>
-          )}
-        </>
-      ) : (
-        <p className="finding-kind">
-          {result.verdict === "no_difference"
-            ? "Every aligned event is equal once volatile fields are ignored."
-            : "Only retries or capture gaps differ. Nothing changes in the business data."}
-        </p>
+      <div className="finding-line">
+        {f ? (
+          <>
+            <span className={`finding-kind finding-${tone}`}>{KIND_LABEL[f.kind]}</span>
+            {row && (
+              <span className="finding-step mono">
+                {row.operation} › {row.step}
+              </span>
+            )}
+            {f.row !== null && <span className="muted">Row {f.row + 1}</span>}
+            {f.confidence === "ambiguous" && <span className="flag-text">(ambiguous pairing)</span>}
+            <span className="finding-reason muted">
+              <Reason text={f.reason} />
+            </span>
+            {f.row !== null && (
+              <button type="button" className="btn-link finding-show" onClick={onJump}>
+                Show row
+              </button>
+            )}
+          </>
+        ) : (
+          <span className="finding-kind finding-same">
+            {result.verdict === "no_difference"
+              ? "Every aligned event is equal once volatile fields are ignored."
+              : "Only retries or capture gaps differ. Nothing changes in the business data."}
+          </span>
+        )}
+      </div>
+      <div className="dbar" aria-hidden="true">
+        {cells.map((c) => {
+          const on = selected !== null && selected >= c.from && selected <= c.to;
+          const r = result.rows[c.target];
+          const what = c.state === "same" ? STATUS.same.label : c.state === "gap" ? "Gap" : c.state === "explained" ? "Retry or explained" : r ? STATUS[r.status].label : "";
+          return (
+            <span
+              key={c.from}
+              className={`dcell dcell-${c.state}${on ? " is-on" : ""}`}
+              title={`${c.from === c.to ? `Row ${c.from + 1}` : `Rows ${c.from + 1}–${c.to + 1}`}: ${r ? `${r.operation} › ${r.step}` : ""} · ${what}`}
+              onClick={() => onSelect(c.target)}
+            />
+          );
+        })}
+      </div>
+      {groups.some((g) => g.count > 1) && (
+        <div className="dbar-ops" aria-hidden="true">
+          {groups.map((g, i) => (
+            <span key={i} style={{ flex: g.count }} title={g.op}>
+              {g.count > 1 ? g.op : ""}
+            </span>
+          ))}
+        </div>
       )}
       {result.warnings.map((w) => (
         <p key={w} className="finding-warning" role="note">
@@ -114,9 +205,10 @@ export function CompareView({
   initialOpen = false,
   onSelectionChange,
   renderPin,
+  isPinned,
   context,
-  inspectorWidth = null,
-  onInspectorWidth,
+  detailHeight = null,
+  onDetailHeight,
 }: Props) {
   const [attempt, setAttempt] = useState(0);
   const pairKey = `${baseline}\u0000${candidate}`;
@@ -132,6 +224,8 @@ export function CompareView({
   });
   const timeline = useRef<TimelineHandle>(null);
   const [find, setFind] = useState("");
+  // Differences (unchanged steps folded) or All steps; null: Differences when the runs differ
+  const [modeChoice, setModeChoice] = useState<StepMode | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -190,10 +284,22 @@ export function CompareView({
     timeline.current?.focus();
   }
 
+  const diffCount = useMemo(() => (result ? result.rows.filter((r) => r.status !== "same" && r.significant).length : 0), [result]);
+  const mode: StepMode = modeChoice ?? (diffCount > 0 ? "diff" : "all");
+  const toggleMode = () => setModeChoice(mode === "diff" ? "all" : "diff");
+
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Escape" && inspectorOpen) {
       e.preventDefault();
       closeInspector();
+      return;
+    }
+    // U: unchanged steps on/off, unless typing
+    const t = e.target as HTMLElement;
+    const typing = t.closest("input, textarea, select, [contenteditable=true]");
+    if ((e.key === "u" || e.key === "U") && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && result) {
+      e.preventDefault();
+      toggleMode();
     }
   }
 
@@ -234,7 +340,7 @@ export function CompareView({
     <div
       className="compare"
       onKeyDown={onKeyDown}
-      style={inspectorWidth ? ({ "--inspector-width": `${inspectorWidth}px` } as CSSProperties) : undefined}
+      style={detailHeight ? ({ "--detail-height": `${detailHeight}px` } as CSSProperties) : undefined}
     >
       <header className="toolbar compare-toolbar">
         <div className="pair">
@@ -260,14 +366,44 @@ export function CompareView({
             </select>
           </label>
         </div>
-        <p className="verdict" aria-live="polite">
-          {state.status === "loading" ? "Comparing…" : result ? VERDICT[result.verdict] : ""}
+        <p className={`verdict verdict-${result?.verdict ?? "none"}`} aria-live="polite">
+          {state.status === "loading" ? (
+            "Comparing…"
+          ) : result ? (
+            <>
+              <span className="verdict-dot" aria-hidden="true" />
+              {VERDICT[result.verdict]}
+              {result.rows.length > 0 && (
+                <span className="verdict-count">
+                  {" "}
+                  · {diffCount > 0 ? `${diffCount} of ${result.rows.length} steps` : `${result.rows.length} steps`}
+                </span>
+              )}
+            </>
+          ) : (
+            ""
+          )}
         </p>
-        <button type="button" className="btn-primary" data-action="jump-first-difference" onClick={jump} disabled={firstRow === null}>
+        <div className="seg" role="group" aria-label="Steps shown (U)">
+          <button type="button" aria-pressed={mode === "diff"} disabled={!result} onClick={() => setModeChoice("diff")} title="Fold unchanged steps (U)">
+            Differences
+          </button>
+          <button type="button" aria-pressed={mode === "all"} disabled={!result} onClick={() => setModeChoice("all")} title="Show every step (U)">
+            All steps
+          </button>
+        </div>
+        <button
+          type="button"
+          className="btn-primary"
+          data-action="jump-first-difference"
+          data-key="⌘J"
+          onClick={jump}
+          disabled={firstRow === null}
+        >
           Jump to first difference
         </button>
       </header>
-      {context}
+      {!(result && result.rows.length > 0) && context}
 
       {state.status === "error" && (
         <div className="compare-state" role="alert">
@@ -294,7 +430,8 @@ export function CompareView({
       )}
       {result && result.rows.length > 0 && (
         <>
-          <Finding result={result} onJump={jump} />
+          <Finding result={result} selected={selected} onJump={jump} onSelect={(i) => select(i, current.open)} />
+          {context}
           {anchorMissing && (
             <p className="finding-warning compare-notice" role="note">
               <span aria-hidden="true">⚠ </span>
@@ -338,23 +475,29 @@ export function CompareView({
               selected={selected}
               onSelect={setSelected}
               onOpen={(i) => select(i, true)}
+              mode={mode}
+              isPinned={isPinned ? (r) => isPinned(result, r) : undefined}
             />
-            {inspectorOpen && row && onInspectorWidth && (
-              <div className="inspector-edge" style={{ right: `var(--inspector-width)` }}>
+            {inspectorOpen && row && onDetailHeight && (
+              <div className="inspector-edge">
                 <Splitter
                   label="Resize row details"
-                  pane="right"
-                  value={inspectorWidth ?? autoInspector()}
-                  min={INSPECTOR.min}
-                  max={INSPECTOR.max}
-                  initial={autoInspector()}
-                  onChange={onInspectorWidth}
+                  pane="bottom"
+                  value={detailHeight ?? DETAIL.initial}
+                  min={DETAIL.min}
+                  max={DETAIL.max}
+                  initial={DETAIL.initial}
+                  onChange={onDetailHeight}
                 />
               </div>
             )}
-            {inspectorOpen && row && (
-              <Inspector result={result} row={row} onClose={closeInspector} extras={renderPin?.(result, row)} />
-            )}
+            {inspectorOpen &&
+              row &&
+              (renderPin ? (
+                renderPin(result, row, (action, notes) => <Inspector result={result} row={row} onClose={closeInspector} pinAction={action} notes={notes} />)
+              ) : (
+                <Inspector result={result} row={row} onClose={closeInspector} />
+              ))}
           </div>
         </>
       )}

@@ -13,19 +13,37 @@
   font-size: var(--text-sm);
 }
 .note-head label {
-  font-weight: 600;
+  color: var(--muted);
+  font-weight: 400;
 }
+/* save state: a dot and a word, the colour only reinforces it */
 .save-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  gap: 5px;
+  color: var(--muted);
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
-.note-failed .save-status,
+.save-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.note-saved .save-status {
+  color: var(--add);
+}
+.note-saving .save-status::before {
+  display: none;
+}
+.note-failed .save-status {
+  color: var(--miss);
+  font-weight: 600;
+}
 .note-conflict .save-status {
-  color: var(--warning);
+  color: var(--warn);
   font-weight: 600;
 }
 .spinner {
@@ -50,8 +68,8 @@
   width: 100%;
   min-height: 72px;
   resize: vertical;
-  padding: var(--space-2);
-  border: 1px solid var(--border-strong);
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--line2);
   border-radius: var(--radius-m);
   background: var(--surface);
   color: var(--text);
@@ -68,11 +86,26 @@
 }
 .note-msg-error {
   display: grid;
-  gap: var(--space-2);
+  gap: 6px;
   justify-items: start;
-  padding: var(--space-2);
+  padding: var(--space-2) 10px;
   border-radius: var(--radius-m);
-  background: var(--warning-bg);
+  background: var(--miss-soft);
+  color: var(--text);
+}
+.note-msg-error strong {
+  color: var(--miss);
+}
+.note-conflict .note-msg-error {
+  background: var(--warn-soft);
+}
+.note-conflict .note-msg-error strong {
+  color: var(--warn);
+}
+.note-msg:not(.note-msg-error) {
+  padding: 6px var(--space-2);
+  border-radius: 5px;
+  background: var(--accent-soft);
   color: var(--text);
 }
 .note-actions {
@@ -85,21 +118,7 @@
   overflow-wrap: anywhere;
 }
 
-/* pin panel at the top of the inspector */
-.pin-panel {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: stretch;
-  padding-bottom: var(--space-3);
-  margin-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border);
-}
-.pin-panel > button {
-  justify-self: start;
-}
-.pin-bar {
-  margin-bottom: var(--space-3);
-}
+/* pin mark (Git view, Compare "Pinned") */
 .pinned-line {
   display: flex;
   gap: var(--space-2);

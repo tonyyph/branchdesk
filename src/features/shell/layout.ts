@@ -3,12 +3,13 @@ import { useCallback, useState } from "react";
 const KEY = "branchdesk.layout";
 
 export const SIDEBAR = { min: 176, max: 360, initial: 232 };
-export const INSPECTOR = { min: 280, max: 560, initial: 320 };
+/** Height of the Compare row details pane under the timeline. */
+export const DETAIL = { min: 200, max: 640, initial: 400 };
 
 export interface Layout {
   sidebar: number;
-  /** null: automatic (320 pt, 380 pt on wide windows) until the person drags it. */
-  inspector: number | null;
+  /** null: the default height until the person drags it. */
+  detail: number | null;
 }
 
 function clamp(v: unknown, r: { min: number; max: number; initial: number }): number {
@@ -18,24 +19,19 @@ function clamp(v: unknown, r: { min: number; max: number; initial: number }): nu
 export function readLayout(): Layout {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
-    return { sidebar: clamp(o.sidebar, SIDEBAR), inspector: o.inspector == null ? null : clamp(o.inspector, INSPECTOR) };
+    return { sidebar: clamp(o.sidebar, SIDEBAR), detail: o.detail == null ? null : clamp(o.detail, DETAIL) };
   } catch {
-    return { sidebar: SIDEBAR.initial, inspector: null };
+    return { sidebar: SIDEBAR.initial, detail: null };
   }
 }
 
-/** Pane widths, kept across launches like the theme. */
-/** The inspector's width when it follows the window. */
-export function autoInspector(): number {
-  return typeof window !== "undefined" && window.innerWidth >= 1400 ? 380 : INSPECTOR.initial;
-}
-
+/** Pane sizes, kept across launches like the theme. */
 export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   const [layout, setLayout] = useState(readLayout);
   const update = useCallback((patch: Partial<Layout>) => {
     setLayout((cur) => {
-      const inspector = patch.inspector !== undefined ? patch.inspector : cur.inspector;
-      const next = { sidebar: clamp(patch.sidebar ?? cur.sidebar, SIDEBAR), inspector: inspector == null ? null : clamp(inspector, INSPECTOR) };
+      const detail = patch.detail !== undefined ? patch.detail : cur.detail;
+      const next = { sidebar: clamp(patch.sidebar ?? cur.sidebar, SIDEBAR), detail: detail == null ? null : clamp(detail, DETAIL) };
       try {
         localStorage.setItem(KEY, JSON.stringify(next));
       } catch {

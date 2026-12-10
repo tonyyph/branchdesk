@@ -87,3 +87,31 @@ export function railStates(result: CompareResult): RailState[] {
 /** Payloads above this many characters start collapsed in the inspector. */
 export const LARGE_PAYLOAD_CHARS = 20_000;
 export const PREVIEW_LINES = 200;
+
+/** "after.transactions[0].id" → prefix "after.transactions[0].", leaf "id" (leaf shown bold). */
+export function splitPath(path: string): { prefix: string; leaf: string } {
+  const m = /^(.*?)([^.[\]]+(?:\[[^\]]*\])*)$/.exec(path);
+  if (!m) return { prefix: "", leaf: path };
+  return { prefix: m[1] ?? "", leaf: m[2] ?? path };
+}
+
+/** The most telling changed field of a row: shallowest, skipping `[len]` counters. */
+export function mainDiff(r: CompareRow): CompareRow["field_diffs"][number] | undefined {
+  const depth = (p: string) => (p.match(/[.[]/g) ?? []).length;
+  const sorted = [...r.field_diffs].sort((a, b) => depth(a.path) - depth(b.path));
+  return sorted.find((x) => !x.path.endsWith("[len]")) ?? sorted[0];
+}
+
+/** Baseline / candidate cells of a timeline row: `path: value`, "+N more" on the candidate side. */
+export function laneText(r: CompareRow): { baseline: string; candidate: string; more: number } {
+  if (r.status === "added") return { baseline: "—", candidate: "only in candidate", more: 0 };
+  if (r.status === "missing") return { baseline: "only in baseline", candidate: "—", more: 0 };
+  const d = r.status === "changed" ? mainDiff(r) : undefined;
+  if (!d) return { baseline: "", candidate: "", more: 0 };
+  const path = d.path.replace(/^payload\./, "");
+  return {
+    baseline: `${path}: ${short(d.baseline, 48)}`,
+    candidate: `${path}: ${short(d.candidate, 48)}`,
+    more: Math.max(0, r.field_diffs.length - 1),
+  };
+}
