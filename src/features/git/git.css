@@ -189,11 +189,11 @@
 }
 .diff-add {
   color: var(--added);
-  background: color-mix(in srgb, var(--added) 12%, transparent);
+  background: var(--add-soft);
 }
 .diff-del {
   color: var(--missing);
-  background: color-mix(in srgb, var(--missing) 10%, transparent);
+  background: var(--miss-soft);
 }
 .diff-meta {
   color: var(--text-muted);
