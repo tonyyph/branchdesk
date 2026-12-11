@@ -22,6 +22,7 @@ import type { IosChoice } from "./IosPicker";
 import { frameAfterCommit, liveMetrics } from "./metrics";
 import "./live.css";
 import { CopyButton } from "../../ui/CopyButton";
+import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
   workspaceId: string;
@@ -553,6 +554,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
           </div>
         ) : (
           <div className="empty">
+            <EmptyArt name="live" />
             <h2>Watch a source as it runs</h2>
             <p className="muted">
               Lines stream in as they arrive. Scroll up to read while capture continues; <strong>Stop capture</strong> ends the

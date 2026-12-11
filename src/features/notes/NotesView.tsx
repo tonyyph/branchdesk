@@ -19,6 +19,7 @@ import type { DbCell } from "../../ipc/contract";
 import { formatWhen } from "./time";
 import "./notes.css";
 import "../database/database.css";
+import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
   workspaceId: string;
@@ -283,6 +284,7 @@ export function NotesView({ workspaceId, investigation, onOpenRow, onOpenHit, on
 
           {notes.length === 0 ? (
             <div className="empty">
+              <EmptyArt name="notes" />
               <h2>No notes yet</h2>
               <p className="muted">
                 In Compare, select a row and choose <strong>Pin and add note</strong>; in Git, pin a file or hunk. What

@@ -1648,7 +1648,10 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
     await check("shell.real_keystroke_cmd_k", async () => {
       const r = await ax("key", "k");
       if (!r.ok) return `NOT RUN: ${r.detail} (no key was sent to another app)`;
-      const box = await waitFor(() => document.querySelector<HTMLInputElement>("[role=dialog][aria-label=Actions] input"), 5000, "palette from ⌘K");
+      const box = await waitFor(() => document.querySelector<HTMLInputElement>("[role=dialog][aria-label=Actions] input"), 5000, "palette from ⌘K").catch((e: Error) => {
+        const a = document.activeElement;
+        throw new Error(`${e.message}; window focused ${document.hasFocus()}, visibility ${document.visibilityState}, focus on ${a?.tagName ?? "-"}${a?.getAttribute("aria-label") ? ` "${a.getAttribute("aria-label")}"` : ""}`);
+      });
       pressEscape(box);
       await waitFor(() => (document.querySelector("[role=dialog][aria-label=Actions]") ? null : true), 5000, "palette closed");
       return "System Events typed ⌘K into Branchdesk (frontmost): the palette opened once; Esc closed it";

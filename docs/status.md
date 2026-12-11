@@ -459,7 +459,10 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 
 **Commands run:**
 - `pnpm check`: ok.
-- `pnpm test`: vitest 70/70, cargo 170 passed, 5 ignored. One run had a flaky vitest failure, "Compare › shows loading, then a recoverable error". It did not reproduce: 3/3 alone, 52/52 for the file, then the full run passed.
+- `pnpm test` (final code): vitest 78/78, cargo 170 passed, 5 ignored.
+- Two transient failures, neither reproduced on re-run:
+  - A vitest failure, "Compare › shows loading, then a recoverable error": 3/3 alone, then the full run passed.
+  - One doctest build error `E0463 can't find crate for tauri`, right after `pnpm check`: `cargo test --doc` passed, then the full run passed.
 - `pnpm smoke`: PASS, 66 checks, including `diagnostics.export_from_help_menu`.
 - Disk gate: PASS.
 
@@ -542,7 +545,7 @@ Gates (run in a separate worktree on each commit; smoke with `VITE_SKIP_AX=1`, a
 Pending everywhere: `shell.real_keystroke_cmd_k` and `a11y.ax_tree_compare_for_voiceover` need Accessibility permission for the shell that runs the smoke; they fail the same way on `master`.
 
 Deviations from the prototype:
-- Native title bar kept (no 52 px traffic-light header); fonts stay on the system stack (CSP, no CDN).
+- Native title bar kept (no 52 px traffic-light header). Fonts: Be Vietnam Pro bundled since the premium-ui pass (see below), never from a CDN (CSP).
 - Palette labels keep "Go to X"; the Compare find bar is kept.
 - Timeline rows show no per-row volatile fields (the DTO does not carry them); no diff-count badge on Compare and no Live badge in the sidebar yet.
 - Differences mode is the default only when the runs differ; the status column is a glyph plus a screen-reader word.
@@ -550,6 +553,17 @@ Deviations from the prototype:
 - Live keeps the Source select (more sources than the prototype's three); HTTP and Databases keep their editable forms.
 - The prototype's Settings screen lists settings the app does not have. Only Appearance exists, and it stays in the sidebar; no Settings view was added.
 - Icon: `pnpm tauri icon design_handoff_branchdesk_v3/assets/branchdesk-icon.png`; Android/iOS outputs it also wrote were removed.
+
+## Design pass: premium UI (branch `design/premium-ui`, not committed)
+
+- Font: Be Vietnam Pro (OFL) from `@fontsource/be-vietnam-pro`, bundled by Vite; mono stays SF Mono.
+- Theme: soft mist palette, no pure white or near-black; all text inks ≥ 4.5:1 on bg/panel/surface/sel in both themes, except `--faint` (hints: light 3.3:1, dark 4.4:1 on bg).
+- Sidebar: "Search actions ⌘K" on top, Repository card, the open investigation as a card holding the views in three groups (Investigate / Capture / Report) with a measured sliding indicator, "Other investigations" below, icon theme switch at the foot; fits at 176 px.
+- Empty states: line illustrations (`src/ui/illustrations.tsx`) on no-runs, Notes, Git, Live, HTTP response, Database result and Retest; motion off with Reduce Motion.
+- Motion: one ease-out curve; view fade-in, button press, palette blur and scale, list stagger, notices slide in.
+- Glass: raised regions (toolbar, sidebar, repo/investigation cards, run and note cards, variants table, palette, dialogs, inspector) are frosted panes (translucent fill, `backdrop-filter`, light top edge, dark bottom edge, soft shadow); fields, search and switch tracks are recessed (inner shadow). A faint fixed colour field behind the window. `prefers-reduced-transparency` falls back to solid surfaces.
+- Checked: `pnpm check` ok, vitest 78/78, screenshots `docs/screenshots/premium-ui/{before,after,v2,v3,v4}` (web preview with mocked IPC, not native evidence).
+- `pnpm smoke` on this branch: phase 1 reached 49 passes on one run (only the two AX checks failed); the last three runs (the last one after the glass pass) stopped at `a11y.ax_tree_compare_for_voiceover` (AX tree walk hung, 41 passes, no failure) → overall TIMEOUT, so the native layout checks that run after it have not run on the glass version. Phases 2–3 pending; needs a run by a person at the Mac with Accessibility permission.
 
 ## Not verified / known gaps
 

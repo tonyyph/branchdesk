@@ -328,3 +328,16 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* the layout fills the height whether or not a message sits above it */
+.handoff-body {
+  display: flex;
+  flex-direction: column;
+}
+.handoff-body > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.handoff-page > .handoff-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}

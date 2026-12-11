@@ -119,3 +119,61 @@
 .diag-actions [role="status"] {
   flex: 1;
 }
+
+/* ---- motion for overlays: the backdrop fades and blurs, the dialog rises ---- */
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.palette-backdrop {
+  background: var(--backdrop);
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+  backdrop-filter: blur(6px) saturate(1.2);
+  animation: backdrop-in var(--dur-2) var(--ease-out) both;
+}
+.palette,
+.diag-dialog {
+  border: 1px solid color-mix(in srgb, var(--line2) 60%, transparent);
+  animation: dialog-in var(--dur-3) var(--ease-out) both;
+  transform-origin: 50% 0;
+}
+.palette-input {
+  height: 52px;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.palette-group {
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+.palette-item {
+  min-height: 34px;
+  border-radius: var(--radius-m);
+}
+.palette-item.is-active {
+  background: var(--sel);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.palette-item.is-active .palette-key {
+  color: var(--accent);
+}
+.diag-dialog h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}

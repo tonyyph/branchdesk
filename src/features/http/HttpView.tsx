@@ -25,6 +25,7 @@ import type {
 import { CorrelationPanel } from "../capture/CorrelationPanel";
 import "../capture/live.css";
 import "./http.css";
+import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
   workspaceId: string;
@@ -492,7 +493,13 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
           </div>
           <div className="http-below">
             <div className="http-response-area">
-              {!result && <p className="faint http-nothing">Nothing sent yet for this request.</p>}
+              {!result && (
+                <div className="empty-inline">
+                  <EmptyArt name="http" small />
+                  <p className="faint http-nothing">Nothing sent yet for this request.</p>
+                  <p className="faint small">Press Send: the response, its timing and headers show here.</p>
+                </div>
+              )}
 
               {result && (
                 <section className="http-result" aria-label="Response">

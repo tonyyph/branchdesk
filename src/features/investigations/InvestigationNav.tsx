@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import type { Investigation } from "../../ipc/contract";
 import type { View } from "../session/session";
+import { Icon } from "../../ui/icons";
 
 interface Props {
   investigations: Investigation[];
@@ -91,6 +92,73 @@ function RenameForm({
   );
 }
 
+/** Views in three groups, in the order the work goes: look, capture, report. */
+const GROUPS: { label: string; views: View[] }[] = [
+  { label: "Investigate", views: ["compare", "runs", "notes", "git"] },
+  { label: "Capture", views: ["live", "http", "db"] },
+  { label: "Report", views: ["retest", "export"] },
+];
+
+function ViewNav({ view, onView, badges }: { view: View; onView(v: View): void; badges: Partial<Record<View, NavBadge>> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<{ y: number; h: number } | null>(null);
+  // the highlight slides to the current view; measured, so groups, zoom and
+  // wrapped labels never put it on the wrong row
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const place = () => {
+      const b = el.querySelector<HTMLElement>("[aria-current=page]");
+      setMark(b ? { y: b.offsetTop, h: b.offsetHeight } : null);
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view]);
+  return (
+    <div className="view-nav" role="group" aria-label="Views" ref={box}>
+      <span
+        className="view-nav-indicator"
+        aria-hidden="true"
+        hidden={!mark}
+        style={mark ? { transform: `translateY(${mark.y}px)`, height: mark.h } : undefined}
+      />
+      {GROUPS.map((g) => (
+        <div key={g.label} className="view-group" role="group" aria-label={g.label}>
+          <span className="view-group-label" aria-hidden="true">
+            {g.label}
+          </span>
+          {g.views.map((value) => {
+            const v = VIEWS.find((x) => x.value === value);
+            if (!v) return null;
+            const b = badges[v.value];
+            return (
+              <button
+                key={v.value}
+                type="button"
+                className="nav-item"
+                aria-current={view === v.value ? "page" : undefined}
+                aria-description={b?.label}
+                onClick={() => onView(v.value)}
+              >
+                <Icon name={v.value} className="nav-icon" />
+                <span className="nav-label">{v.label}</span>
+                {b && (
+                  <span className={`nav-badge${b.tone ? ` nav-badge-${b.tone}` : ""}`} aria-hidden="true">
+                    {b.text}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function InvestigationNav({
   investigations,
   currentId,
@@ -103,72 +171,62 @@ export function InvestigationNav({
   onView,
   badges = {},
 }: Props) {
+  const current = investigations.find((x) => x.id === currentId) ?? null;
+  const others = investigations.filter((x) => x.id !== currentId);
   return (
     <div className="inv-nav">
       <div className="nav-row">
         <h2 className="nav-title">Investigations</h2>
-        <button type="button" className="btn-link small nav-link" onClick={onCreate}>
+        <button type="button" className="nav-add" onClick={onCreate} title="New investigation">
+          <Icon name="plus" className="nav-add-icon" />
           New
         </button>
       </div>
       {investigations.length === 0 && <p className="nav-empty">None yet</p>}
-      <ul className="inv-list">
-        {investigations.map((inv) => {
-          const current = inv.id === currentId;
-          return (
-            <li key={inv.id}>
-              {renamingId === inv.id ? (
-                <RenameForm inv={inv} onRename={onRename} onDone={() => onRenamingChange(null)} />
-              ) : (
-                <div className={`inv-item${current ? " inv-current" : ""}`}>
-                  <button
-                    type="button"
-                    className="inv-open"
-                    aria-current={current ? "true" : undefined}
-                    onClick={() => onOpen(inv.id)}
-                  >
-                    {inv.title}
-                  </button>
-                  {current && (
-                    <button
-                      type="button"
-                      className="btn-link small nav-link"
-                      onClick={() => onRenamingChange(inv.id)}
-                      aria-label={`Rename ${inv.title}`}
-                    >
-                      Rename
+      {current && (
+        <div className="inv-card">
+          {renamingId === current.id ? (
+            <RenameForm inv={current} onRename={onRename} onDone={() => onRenamingChange(null)} />
+          ) : (
+            <div className="inv-item inv-current">
+              <button type="button" className="inv-open" aria-current="true" onClick={() => onOpen(current.id)}>
+                {current.title}
+              </button>
+              <button
+                type="button"
+                className="inv-rename"
+                onClick={() => onRenamingChange(current.id)}
+                aria-label={`Rename ${current.title}`}
+                title="Rename"
+              >
+                <Icon name="pen" />
+              </button>
+            </div>
+          )}
+          <ViewNav view={view} onView={onView} badges={badges} />
+        </div>
+      )}
+      {others.length > 0 && (
+        <>
+          {current && <h3 className="nav-subtitle">Other investigations</h3>}
+          <ul className="inv-list">
+            {others.map((inv) => (
+              <li key={inv.id}>
+                {renamingId === inv.id ? (
+                  <RenameForm inv={inv} onRename={onRename} onDone={() => onRenamingChange(null)} />
+                ) : (
+                  <div className="inv-item">
+                    <button type="button" className="inv-open" onClick={() => onOpen(inv.id)}>
+                      <span className="inv-dot" aria-hidden="true" />
+                      <span className="inv-title">{inv.title}</span>
                     </button>
-                  )}
-                </div>
-              )}
-              {current && (
-                <div className="view-nav" role="group" aria-label="Views">
-                  {VIEWS.map((v) => {
-                    const b = badges[v.value];
-                    return (
-                      <button
-                        key={v.value}
-                        type="button"
-                        className="nav-item"
-                        aria-current={view === v.value ? "page" : undefined}
-                        aria-description={b?.label}
-                        onClick={() => onView(v.value)}
-                      >
-                        <span className="nav-label">{v.label}</span>
-                        {b && (
-                          <span className={`nav-badge${b.tone ? ` nav-badge-${b.tone}` : ""}`} aria-hidden="true">
-                            {b.text}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

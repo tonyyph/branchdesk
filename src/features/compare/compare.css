@@ -117,12 +117,21 @@
 .dcell {
   flex: 1 1 0;
   min-width: 2px;
-  border-radius: 3px;
-  background: var(--line2);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--line2) 70%, var(--panel));
   cursor: default;
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    filter var(--dur-1) var(--ease-out);
+}
+.dcell:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.94);
 }
 .dcell-chg {
-  background: var(--chg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--chg) 78%, var(--surface)), color-mix(in srgb, var(--chg) 92%, var(--surface)));
+  box-shadow: 0 2px 6px -3px color-mix(in srgb, var(--chg) 45%, transparent);
 }
 .dcell-explained {
   background: color-mix(in srgb, var(--chg) 35%, var(--line2));

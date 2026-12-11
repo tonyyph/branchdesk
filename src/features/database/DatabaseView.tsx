@@ -31,6 +31,7 @@ import { NoteEditor } from "../notes/NoteEditor";
 import "../http/http.css";
 import "./database.css";
 import { PathText } from "../../ui/PathText";
+import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
   workspaceId: string;
@@ -615,6 +616,17 @@ export function DatabaseView({ workspaceId, investigation, onPinned, onNoteSaved
             </p>
           )}
           {running && <p className="small muted">Running…</p>}
+          {!run && !running && !error && (
+            <div className="empty-inline">
+              <EmptyArt name="db" small />
+              <h2>{profile ? "Rows show here after Run" : "Add a database to query"}</h2>
+              <p className="muted small">
+                {profile
+                  ? "Nothing runs until you press Run. The session is read only and stops at the row limit."
+                  : "Add a PostgreSQL connection or an SQLite file. Branchdesk only reads it, never changes it."}
+              </p>
+            </div>
+          )}
 
           {run && (
             <section className="db-result" aria-label="Result">

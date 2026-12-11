@@ -18,6 +18,7 @@ import {
 import "../http/http.css";
 import "./handoff.css";
 import { goToView } from "../shell/navigate";
+import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
   investigation: InvestigationDto;
@@ -396,7 +397,11 @@ export function RetestView({ investigation }: Props) {
           </section>
         ) : (
           <section className="http-main" aria-label="Playbook">
-            <p className="muted">Choose a playbook, or make one from this investigation's pins: the good run's values become what a fixed build must show.</p>
+            <div className="empty-inline">
+              <EmptyArt name="retest" small />
+              <h2>Check a fix against the good run</h2>
+              <p className="muted">Choose a playbook, or make one from this investigation's pins: the good run's values become what a fixed build must show.</p>
+            </div>
           </section>
         )}
 

@@ -56,8 +56,10 @@ import type { CSSProperties } from "react";
 import type { ThemeSetting } from "./features/settings/theme";
 import { onGoToView } from "./features/shell/navigate";
 import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
+import { BranchMark, Icon } from "./ui/icons";
 import type { NavBadge } from "./features/investigations/InvestigationNav";
 import appIcon from "./assets/branchdesk-icon.png";
+import { EmptyArt } from "./ui/illustrations";
 
 type SampleState =
   | { status: "idle" }
@@ -694,7 +696,8 @@ export default function App() {
         <section className="content" aria-live="polite">
           {restoring && sample.status === "idle" && <p className="muted">Opening your last investigation…</p>}
           {!restoring && !inv && sample.status === "idle" && (
-            <div className="empty">
+            <div className="empty welcome">
+              <BranchMark />
               <h2>Find where a good run and a bad run part ways</h2>
               <p className="muted">
                 The sample holds two recordings of a duplicate-transaction bug, plus edge cases. It runs offline, no
@@ -712,6 +715,7 @@ export default function App() {
           )}
           {inv && !sampleIdOf(inv.investigation) && (
             <div className="empty">
+              <EmptyArt name="runs" />
               <h2>No runs in this investigation yet</h2>
               <p className="muted">
                 Recording runs from a device arrives with live capture. Notes already work here; to try Compare, open
@@ -773,26 +777,36 @@ export default function App() {
           <img src={appIcon} alt="" width={24} height={24} />
           <span>Branchdesk</span>
         </div>
+        <button type="button" className="side-search" onClick={() => setPaletteOpen(true)}>
+          <Icon name="search" className="side-search-icon" />
+          <span className="side-search-label">Search actions</span>
+          <kbd aria-hidden="true">⌘K</kbd>
+        </button>
         <nav className="nav" aria-label="Investigation">
-          <section className="nav-block" aria-labelledby="nav-workspace">
-            <h2 className="nav-title" id="nav-workspace">
-              Repository
-            </h2>
-            {store.status === "ready" &&
-              (store.workspace.root_path ? (
-                <p className="nav-context">
-                  <span className="nav-repo-name">{store.workspace.root_path.split("/").filter(Boolean).pop()}</span>
-                  <PathText className="nav-repo" path={store.workspace.root_path} />
-                </p>
-              ) : (
-                <p className="nav-context nav-row">
-                  <span className="muted">None open</span>
-                  <button type="button" className="btn-link small nav-link" onClick={() => void onOpenRepository()}>
-                    Open…
-                  </button>
-                </p>
-              ))}
-            {store.status === "loading" && <p className="nav-empty">Opening…</p>}
+          <section className="nav-block repo-card" aria-labelledby="nav-workspace">
+            <span className="repo-card-icon" aria-hidden="true">
+              <Icon name="folder" />
+            </span>
+            <div className="repo-card-body">
+              <h2 className="nav-title" id="nav-workspace">
+                Repository
+              </h2>
+              {store.status === "ready" &&
+                (store.workspace.root_path ? (
+                  <p className="nav-context">
+                    <span className="nav-repo-name">{store.workspace.root_path.split("/").filter(Boolean).pop()}</span>
+                    <PathText className="nav-repo" path={store.workspace.root_path} />
+                  </p>
+                ) : (
+                  <p className="nav-context nav-row">
+                    <span className="muted">None open</span>
+                    <button type="button" className="btn-link small nav-link" onClick={() => void onOpenRepository()}>
+                      Open…
+                    </button>
+                  </p>
+                ))}
+              {store.status === "loading" && <p className="nav-empty">Opening…</p>}
+            </div>
           </section>
           {store.status === "unavailable" && (
             <p className="nav-warning" role="alert">
@@ -835,17 +849,11 @@ export default function App() {
           )}
         </nav>
         <div className="nav-foot">
-          <button type="button" className="nav-item" onClick={() => setPaletteOpen(true)}>
-            <span className="nav-label">Actions</span>
-            <kbd className="nav-badge" aria-hidden="true">
-              ⌘K
-            </kbd>
-          </button>
           <fieldset className="theme-pick">
             <legend>Appearance</legend>
-            <div className="segmented">
+            <div className="theme-switch">
               {THEMES.map((t) => (
-                <label key={t.value}>
+                <label key={t.value} title={t.label}>
                   <input
                     type="radio"
                     name="theme"
@@ -853,7 +861,8 @@ export default function App() {
                     checked={theme === t.value}
                     onChange={() => setTheme(t.value)}
                   />
-                  <span>{t.label}</span>
+                  <Icon name={t.value} />
+                  <span className="theme-switch-label">{t.label}</span>
                 </label>
               ))}
             </div>

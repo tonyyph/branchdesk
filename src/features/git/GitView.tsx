@@ -24,6 +24,7 @@ import { formatWhen } from "../notes/time";
 import { HunkText, headLabel, noHunksReason } from "./DiffText";
 import "./git.css";
 import { PathText } from "../../ui/PathText";
+import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
   workspace: Workspace;
@@ -152,6 +153,7 @@ export function GitView(props: Props) {
         )}
         {ctx && !repo && (
           <div className="empty">
+            <EmptyArt name="git" />
             <h2>Link this workspace to its Git repository</h2>
             <p className="muted">
               Branchdesk records the branch, HEAD and uncommitted changes next to each run, so you can see what code a
@@ -211,6 +213,7 @@ export function GitView(props: Props) {
                 <SnapshotView key={shown.id} dto={shown} {...props} />
               ) : (
                 <div className="empty">
+                  <EmptyArt name="git" small />
                   <h2>No Git context for this run</h2>
                   <p className="muted">
                     The sample runs were recorded without it. Choose <strong>Record current Git state</strong> to attach
