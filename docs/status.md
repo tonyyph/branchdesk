@@ -431,6 +431,11 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 - SIGTERM / SIGHUP / SIGINT now go through the normal exit, so services stop. Before the fix, 1 service process was left per quit.
 - `capture/reaper.rs`: the next launch ends the process groups a killed run left. A group is ended only if its start times prove it is ours.
 
+**Live view while hidden:**
+- Frame timing (`features/capture/metrics.ts`) keeps one pending frame callback holding numbers only. Before, it queued one per commit and each kept that render's 5,000-line array.
+- Hidden pages get no frames, so before the fix memory grew ~29 MB/min while the window was hidden.
+- `pnpm load --hide-secs N` reproduces it. The runner now counts only the WebKit processes present at launch.
+
 **Help › Export Diagnostics…** (`commands/diagnostics.rs`, `DiagnosticsDialog.tsx`):
 - The person sees the whole text first.
 - Save uses the native panel and writes exactly the preview (SHA-256 check).
@@ -449,7 +454,8 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 | Lock, read-only, lost DB, damaged DB | **pass** |
 | 3,000 fuzzed inputs | no panic — **pass** |
 | Memory | RSS — **fail** (see blocker 2) |
-| Soak 2 h | see `docs/hardening-15.md` row 20 |
+| Soak 2 h | 3.6 M lines, 0 dropped; latency in budget while the window was shown; no footprint growth while shown. It found the hidden-window memory growth below |
+| Window hidden 180 s | WebContent footprint +88 MB before the fix, flat after — **pass after fix** |
 
 **Commands run:**
 - `pnpm check`: ok.
@@ -463,6 +469,8 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 - The memory metric decision (blocker 2).
 - A real phone unplugged mid-capture (stage 08).
 - A killed Branchdesk's services keep running until the next launch: nothing can run at SIGKILL time.
+- The 2 h soak on the fixed build has not been re-run. Run it under `caffeinate -dims` so the Mac does not sleep.
+- Open fds rose 77 → 83 over the 2 h soak; to watch.
 
 ## Stage 14 — macOS polish · done (VoiceOver by a person pending)
 

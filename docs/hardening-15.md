@@ -41,17 +41,20 @@ Artifacts are in `docs/perf/15/`. Each JSON file starts with the machine block.
 | 17 | Backup / restore **from an RC** | **pending** | there is no RC yet (stage 16). Run the same restore test with the first RC's store before the next schema change | — |
 | 18 | Diagnostics export the person chooses | **pass** | Help › Export Diagnostics…: preview of the whole text, Save… through the native save panel, saved text = preview (SHA-256). Counts, states, versions, codes only. Native smoke: 46 lines, no `/Users/` path, no title; the runner found 0 smoke secrets and no home path in the saved file | `tests/diagnostics.rs`, `pnpm smoke` `diagnostics.export_from_help_menu` |
 | 19 | Child processes / file handles over time | **pass** | open fds 74–76 for the whole 10 min; 0 descendants outside the service rounds | load JSON `samples[].fds`, `descendants` |
-| 20 | Soak 2 h | SOAK_RESULT | SOAK_NUMBERS | SOAK_FILE |
+| 20 | Soak 2 h at 500 lines/s, record on (build before the hidden-window fix) | **pass with one bug found** (fixed: row 22) | 3,600,206 lines, **0 dropped**, 0 gaps; while the window was shown: every 10 s window p95 read→frame ≤ 111 ms, key ≤ 46 ms, select ≤ 85 ms. Footprint of app + its WebContent, median per half hour: 212 → 168 → 167 → 191 MB, so no growth while shown. Open fds 77 → 83 over 2 h (+6, to watch). Burst and 30 stop/starts afterwards: pass, 0 left. The Mac stopped drawing the window for 11 min (display sleep, t ≈ 1130–1790 s); lines kept arriving and 0 were lost, but footprint rose 172 → 416 MB in that time. After that, RSS stayed at 1.3–1.4 GB: pages are not given back, although the footprint went back to ~170 MB. Samples taken after other apps started WebKit processes counted those processes too; the numbers here use only Branchdesk's own processes, and the runner now fixes the process set at launch | `perf/15/load-7200s-release-2026-12-10T09-53-49.json` |
 | 21 | Any number above on Apple Silicon (arm64) | **pending** | blocker 1 | — |
+| 22 | Window hidden while capturing (app hidden 180 s at 500 lines/s) | **pass after fix** | before: WebContent footprint **82 → 170 MB** in 180 s and still growing (+29 MB/min); after: **103–112 MB, flat**. Cause: each list commit queued a frame callback that kept that render's 5,000-line array; hidden pages get no frames, so the callbacks piled up. Now one pending callback holds numbers only, and nothing is timed while hidden | before `perf/15/before-hidden-fix-load-360s-hidden180s-*.json`, after `perf/15/load-360s-hidden180s-release-2026-12-10T10-31-02.json`; `metrics.test.ts` |
+| 23 | 2 h soak on the fixed build | **pending** | not re-run after the row 22 fix. Run it under `caffeinate` so the Mac does not sleep: `caffeinate -dims pnpm load --skip-build --secs 7200` | — |
 
 ## RC blockers checked
 
 - **Pin loss:** none. 11 of 11 pins after 10 kills, and 0 lost across the 30 stop/starts.
 - **Secret leak:** none found in the fuzzed redaction, the diagnostics text or the smoke's saved files.
 - **Reproducible crash:** none. No panic in 3,000 malformed inputs. No crash in 10 min at 500/s, the burst or the soak.
-- **Two bugs found and fixed:**
+- **Three bugs found and fixed:**
   - The recorder miscounted lines and bytes after a full disk.
   - Services kept running after a SIGTERM quit.
+  - The Live view grew memory while its window was hidden.
 
 ## Bottlenecks and before/after
 
@@ -59,6 +62,7 @@ Artifacts are in `docs/perf/15/`. Each JSON file starts with the machine block.
 |---|---|---|
 | Recording on a full disk | counters ahead of the file by 248 lines; last line cut | counters = file, last line whole |
 | Quit by SIGTERM / logout | 1 service process left per run | 0 |
+| Live view while its window is hidden | +29 MB/min WebContent footprint, without bound | flat |
 | Services of a killed Branchdesk | kept running until the person found them | ended at the next launch (`capture/reaper.rs`, only if start times prove they are ours) |
 
 Speed was not tuned. Every latency number is inside its budget even under Rosetta.
@@ -78,5 +82,6 @@ The threshold was not changed here.
 
 - arm64 build (blocker 1), and a 16 GB Mac.
 - Load while the Mac is doing other heavy work.
+- An aborted run (`aborted-mac-slept-*`) stopped because the Mac slept, with a 454 s gap between samples. It was re-run under `caffeinate`.
 - A real phone unplugged during capture (stage 08 device gate).
 

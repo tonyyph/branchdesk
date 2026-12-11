@@ -226,8 +226,20 @@ async function loadRun() {
   // in front once, so macOS draws it (a covered window is not drawn; the scenario records hidden time)
   spawnSync("osascript", ["-e", `tell application "System Events" to set frontmost of (first application process whose unix id is ${child.pid}) to true`]);
   for (const p of webkitPids()) if (!before.has(p)) webkit.add(p);
+  const hideSecs = Number(opt("--hide-secs", "0"));
+  if (hideSecs > 0) {
+    // hide the app (as when the person switches away or the display sleeps), then show it again
+    setTimeout(() => {
+      console.log(`  hiding Branchdesk for ${hideSecs} s`);
+      spawnSync("osascript", ["-e", `tell application "System Events" to set visible of (first application process whose unix id is ${child.pid}) to false`]);
+      setTimeout(() => {
+        console.log("  showing Branchdesk again");
+        spawnSync("osascript", ["-e", `tell application "System Events" to set frontmost of (first application process whose unix id is ${child.pid}) to true`]);
+      }, hideSecs * 1000);
+    }, 60_000);
+  }
   const timer = setInterval(() => {
-    for (const p of webkitPids()) if (!before.has(p)) webkit.add(p);
+    // the set is fixed after launch: WebKit processes started later belong to other apps
     const s = sample(child.pid, webkit, t0);
     samples.push(s);
     if (samples.length % 6 === 0) console.log(`  sample ${JSON.stringify(s)}`);
@@ -259,7 +271,7 @@ async function loadRun() {
     report,
   };
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const name = `load-${secs}s-${profile}-${stamp}`;
+  const name = `load-${secs}s${hideSecs ? `-hidden${hideSecs}s` : ""}-${profile}-${stamp}`;
   writeFileSync(join(outDir, `${name}.json`), JSON.stringify({ ...summary, windows, samples }, null, 1));
   console.log(`load: summary ${JSON.stringify(summary, null, 1)}`);
   console.log(`load: wrote ${join(outDir, `${name}.json`)}`);
