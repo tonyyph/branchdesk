@@ -547,6 +547,8 @@ export default function App() {
   const storeMessage = store.status === "unavailable" ? store.message : null;
 
   let main;
+  // the welcome / runs page stands in when a view has nothing to show: its keys are the default ones
+  let keysFor: View | null = view;
   if (view === "db" && store.status === "ready") {
     main = (
       <DatabaseView key={store.workspace.id} workspaceId={store.workspace.id} investigation={inv} onPinned={onPinned} onNoteSaved={onNoteSaved} />
@@ -672,6 +674,7 @@ export default function App() {
       />
     );
   } else {
+    keysFor = null;
     const title = ready ? "Runs in this sample" : inv ? inv.investigation.title : "Welcome";
     main = (
       <div className="page">
@@ -879,7 +882,7 @@ export default function App() {
             {notice}
           </span>
           <span className="statusbar-keys" aria-label="Shortcuts">
-            {(VIEW_KEYS[view] ?? DEFAULT_KEYS).map(([k, what]) => (
+            {((keysFor && VIEW_KEYS[keysFor]) ?? DEFAULT_KEYS).map(([k, what]) => (
               <span key={what} className="statusbar-key">
                 <kbd>{k}</kbd>
                 {what}
