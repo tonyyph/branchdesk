@@ -36,7 +36,7 @@ export function DiagnosticsDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="palette-backdrop diag-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className="diag-dialog"
         role="dialog"
@@ -60,10 +60,10 @@ export function DiagnosticsDialog({ onClose }: { onClose: () => void }) {
           <span className="small" role="status">
             {status}
           </span>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Close
           </button>
-          <button type="button" className="primary" ref={save} disabled={!diag || busy} onClick={() => void onSave()}>
+          <button type="button" className="btn-primary" ref={save} disabled={!diag || busy} onClick={() => void onSave()}>
             Save…
           </button>
         </div>

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 
 const KEY = "branchdesk.layout";
 
-export const SIDEBAR = { min: 176, max: 360, initial: 208 };
+export const SIDEBAR = { min: 176, max: 360, initial: 232 };
 export const INSPECTOR = { min: 280, max: 560, initial: 320 };
 
 export interface Layout {

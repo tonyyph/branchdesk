@@ -11,11 +11,16 @@ const answers: Record<string, unknown> = {
   compare_sample_runs: compare,
   smoke_mode: false,
 };
+// ?store=1: answer store commands from the in-memory fake the UI tests use
+const store = params.has("store") ? new (await import("./test/fakeStore")).FakeStore() : null;
 (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
-  invoke: async (cmd: string) => {
+  invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
     if (cmd in answers) return answers[cmd];
+    const r = store?.handle(cmd, args);
+    if (r?.handled) return r.value;
     throw { code: "preview", message: `${cmd} is not mocked in the web preview` };
   },
+  transformCallback: () => 0,
 };
 const theme = params.get("theme");
 if (theme === "light" || theme === "dark") localStorage.setItem("branchdesk.theme", theme);
