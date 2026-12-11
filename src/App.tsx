@@ -49,7 +49,7 @@ import { ActionPalette } from "./features/shell/ActionPalette";
 import { clickAction, focusFind, useCommands } from "./features/shell/commands";
 import type { Action } from "./features/shell/commands";
 import { useZoom } from "./features/shell/zoom";
-import { SIDEBAR, useLayout } from "./features/shell/layout";
+import { SIDEBAR, SIDEBAR_HIDDEN_KEY, useLayout } from "./features/shell/layout";
 import { Splitter } from "./ui/Splitter";
 import { PathText } from "./ui/PathText";
 import type { CSSProperties } from "react";
@@ -151,6 +151,22 @@ export default function App() {
   const [theme, setTheme] = useTheme();
   const zoom = useZoom();
   const [layout, setLayout] = useLayout();
+  const [sidebarHidden, setSidebarHidden] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_HIDDEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () =>
+    setSidebarHidden((h) => {
+      try {
+        localStorage.setItem(SIDEBAR_HIDDEN_KEY, h ? "0" : "1");
+      } catch {
+        /* storage unavailable: keep for this session */
+      }
+      return !h;
+    });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
   /** Short message read by VoiceOver and shown in the status bar (shortcut feedback). */
@@ -498,6 +514,7 @@ export default function App() {
       enabled: sample.status !== "loading" && store.status !== "loading",
       run: () => void onOpenSample(),
     },
+    { id: "toggle_sidebar", label: sidebarHidden ? "Show sidebar" : "Hide sidebar", group: "View", key: "\\", enabled: true, run: toggleSidebar },
     { id: "zoom_in", label: "Zoom in", group: "View", key: "=", enabled: zoom.zoom < 2, run: () => zoom.step(1) },
     { id: "zoom_out", label: "Zoom out", group: "View", key: "-", enabled: zoom.zoom > 0.75, run: () => zoom.step(-1) },
     { id: "zoom_reset", label: `Actual size (now ${Math.round(zoom.zoom * 100)} %)`, group: "View", key: "0", enabled: true, run: () => zoom.step(0) },
@@ -761,27 +778,56 @@ export default function App() {
   }
 
   return (
-    <div className="app" style={{ "--sidebar-width": `${layout.sidebar}px` } as CSSProperties}>
-      <Splitter
-        label="Resize sidebar"
-        pane="left"
-        className="sidebar-edge"
-        value={layout.sidebar}
-        min={SIDEBAR.min}
-        max={SIDEBAR.max}
-        initial={SIDEBAR.initial}
-        onChange={(w) => setLayout({ sidebar: w })}
-      />
-      <aside className="sidebar" aria-label="Workspace">
-        <div className="wordmark">
-          <img src={appIcon} alt="" width={24} height={24} />
-          <span>Branchdesk</span>
+    <div className="app" data-sidebar={sidebarHidden ? "hidden" : "shown"} style={{ "--sidebar-width": `${layout.sidebar}px` } as CSSProperties}>
+      <header className="topbar">
+        <div className="topbar-start">
+          <button
+            type="button"
+            className="topbar-btn"
+            aria-label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
+            aria-expanded={!sidebarHidden}
+            aria-controls="sidebar"
+            title={`${sidebarHidden ? "Show" : "Hide"} sidebar (⌘\\)`}
+            onClick={toggleSidebar}
+          >
+            <Icon name="sidebar" />
+          </button>
+          <div className="wordmark">
+            <img src={appIcon} alt="" width={22} height={22} />
+            <span>Branchdesk</span>
+          </div>
         </div>
         <button type="button" className="side-search" onClick={() => setPaletteOpen(true)}>
           <Icon name="search" className="side-search-icon" />
           <span className="side-search-label">Search actions</span>
           <kbd aria-hidden="true">⌘K</kbd>
         </button>
+        <fieldset className="theme-pick">
+          <legend className="visually-hidden">Appearance</legend>
+          <div className="theme-switch">
+            {THEMES.map((t) => (
+              <label key={t.value} title={t.label}>
+                <input type="radio" name="theme" value={t.value} checked={theme === t.value} onChange={() => setTheme(t.value)} />
+                <Icon name={t.value} />
+                <span className="theme-switch-label">{t.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </header>
+      {!sidebarHidden && (
+        <Splitter
+          label="Resize sidebar"
+          pane="left"
+          className="sidebar-edge"
+          value={layout.sidebar}
+          min={SIDEBAR.min}
+          max={SIDEBAR.max}
+          initial={SIDEBAR.initial}
+          onChange={(w) => setLayout({ sidebar: w })}
+        />
+      )}
+      <aside className="sidebar" id="sidebar" aria-label="Workspace" inert={sidebarHidden} aria-hidden={sidebarHidden || undefined}>
         <nav className="nav" aria-label="Investigation">
           <section className="nav-block repo-card" aria-labelledby="nav-workspace">
             <span className="repo-card-icon" aria-hidden="true">
@@ -848,26 +894,6 @@ export default function App() {
             </p>
           )}
         </nav>
-        <div className="nav-foot">
-          <fieldset className="theme-pick">
-            <legend>Appearance</legend>
-            <div className="theme-switch">
-              {THEMES.map((t) => (
-                <label key={t.value} title={t.label}>
-                  <input
-                    type="radio"
-                    name="theme"
-                    value={t.value}
-                    checked={theme === t.value}
-                    onChange={() => setTheme(t.value)}
-                  />
-                  <Icon name={t.value} />
-                  <span className="theme-switch-label">{t.label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
       </aside>
 
       <main className="main">

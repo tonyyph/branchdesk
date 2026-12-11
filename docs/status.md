@@ -557,13 +557,17 @@ Deviations from the prototype:
 ## Design pass: premium UI (branch `design/premium-ui`, not committed)
 
 - Font: Be Vietnam Pro (OFL) from `@fontsource/be-vietnam-pro`, bundled by Vite; mono stays SF Mono.
-- Theme: soft mist palette, no pure white or near-black; all text inks ≥ 4.5:1 on bg/panel/surface/sel in both themes, except `--faint` (hints: light 3.3:1, dark 4.4:1 on bg).
+- Theme: soft mist palette, no pure white or near-black; every text ink, `--faint` included, is ≥ 4.5:1 on bg/panel/surface/sel in both themes (light muted `#4d555e`, faint `#626a74`: 4.6–5.3:1). Field rims are deliberately soft and do not meet WCAG 1.4.11 3:1.
 - Sidebar: "Search actions ⌘K" on top, Repository card, the open investigation as a card holding the views in three groups (Investigate / Capture / Report) with a measured sliding indicator, "Other investigations" below, icon theme switch at the foot; fits at 176 px.
 - Empty states: line illustrations (`src/ui/illustrations.tsx`) on no-runs, Notes, Git, Live, HTTP response, Database result and Retest; motion off with Reduce Motion.
 - Motion: one ease-out curve; view fade-in, button press, palette blur and scale, list stagger, notices slide in.
 - Glass: raised regions (toolbar, sidebar, repo/investigation cards, run and note cards, variants table, palette, dialogs, inspector) are frosted panes (translucent fill, `backdrop-filter`, light top edge, dark bottom edge, soft shadow); fields, search and switch tracks are recessed (inner shadow). A faint fixed colour field behind the window. `prefers-reduced-transparency` falls back to solid surfaces.
 - Checked: `pnpm check` ok, vitest 78/78, screenshots `docs/screenshots/premium-ui/{before,after,v2,v3,v4}` (web preview with mocked IPC, not native evidence).
-- `pnpm smoke` on this branch: phase 1 reached 49 passes on one run (only the two AX checks failed); the last three runs (the last one after the glass pass) stopped at `a11y.ax_tree_compare_for_voiceover` (AX tree walk hung, 41 passes, no failure) → overall TIMEOUT, so the native layout checks that run after it have not run on the glass version. Phases 2–3 pending; needs a run by a person at the Mac with Accessibility permission.
+- Fixes after the release review: Live source select no longer clips ("Synthetic, 500 lines/s"), Live config row aligned with Start capture beside Record to disk, dark recessed fields visible (`--field-bg`/`--field-rim`), Retest aside shows a numbered 3-step guide; Retest milestone/assertion tables turn into labelled two-column cards when the column is under 760 px; the sidebar middle scrolls so the theme switch stays in view with many investigations.
+- Smoke tooling: `scripts/ax-tree.swift` (read-only AX walk, built by the runner with `swiftc`, retries until WebKit exposes the web area; falls back to System Events) replaces the System Events walk that hung; the `key` request raises the window (AXRaise + AXMain) before the ⌘K keystroke; the HTTP correlation check waits until the backend capture has read the send's line (it lagged one poll and failed once).
+- `pnpm smoke` (native-smoke runner, debug `.app`, 11 Dec 2026): 4 of the last 5 runs passed fully (3 phases, 97 PASS lines, phase 1 ≈ 60 s); the failing run was the HTTP correlation lag fixed above, and the three runs after that fix all passed. Reviewed native screenshots in `docs/screenshots/premium-ui/native/` (others not kept unreviewed).
+- Load with glass (`pnpm load --secs 120 --out docs/perf/premium-ui`): 500 lines/s, frame p95 107 ms, key p95 33 ms, select p95 35 ms, 0 dropped, burst 200,140 lines 0 dropped, 30 stop/starts, footprint ≈ 196 MB (stage 15: 107/33/35 ms, ≈ 206 MB). 600 s run not repeated on this branch.
+- Pending (needs a person): a VoiceOver walkthrough, judging the motion by eye on the Mac. One vitest flake seen once (iOS "opens a recorded iOS run and a recorded Android run"), passed on 3 reruns.
 
 ## Not verified / known gaps
 

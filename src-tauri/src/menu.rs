@@ -33,6 +33,7 @@ pub fn is_app_item(id: &str) -> bool {
                 | "find"
                 | "palette"
                 | "jump_first_difference"
+                | "toggle_sidebar"
                 | "zoom_in"
                 | "zoom_out"
                 | "zoom_reset"
@@ -108,6 +109,12 @@ pub fn build<R: Runtime, M: tauri::Manager<R>>(app: &M) -> tauri::Result<Menu<R>
             "jump_first_difference",
             "Jump to First Difference",
             Some("CmdOrCtrl+J"),
+        )?)
+        .separator()
+        .item(&item(
+            "toggle_sidebar",
+            "Toggle Sidebar",
+            Some("CmdOrCtrl+Backslash"),
         )?)
         .separator()
         .item(&item("zoom_in", "Zoom In", Some("CmdOrCtrl+Equal"))?)

@@ -326,6 +326,13 @@ writeFileSync(join(exportDir, "cancel-once"), "");
 // smoke_ax_result(<name>). Menu items are pressed through AX (no key
 // events); a real keystroke is sent only if Branchdesk itself is frontmost.
 const axDir = join(childDir, "ax");
+// AX tree reader (scripts/ax-tree.swift): one pass over the tree instead of
+// three System Events round trips per element, which took over a minute on
+// Compare once the WebView exposed its contents. Built once per smoke run;
+// if it cannot be built or this shell is not trusted, System Events is used.
+const axTreeBin = join(childDir, "ax-tree");
+const axTreeBuilt = spawnSync("swiftc", ["-O", join(ROOT, "scripts/ax-tree.swift"), "-o", axTreeBin], { encoding: "utf8", timeout: 180_000 }).status === 0;
+console.log(`smoke: AX tree reader ${axTreeBuilt ? "built" : "not built (System Events fallback)"}`);
 mkdirSync(axDir, { recursive: true });
 
 function osa(script) {
@@ -373,7 +380,12 @@ end tell`);
     const res = osa(`tell application "System Events"
   set p to ${proc}
   set frontmost of p to true
-  delay 0.4
+  -- frontmost is not enough: the window must also be the key window
+  try
+    perform action "AXRaise" of window 1 of p
+    set value of attribute "AXMain" of window 1 of p to true
+  end try
+  delay 0.6
   if frontmost of p then
     keystroke ${q(arg)} using command down
     return "sent"
@@ -383,6 +395,14 @@ end tell`);
     return { ok: res === "sent", detail: res };
   }
   if (name === "tree") {
+    if (axTreeBuilt) {
+      const r = spawnSync(axTreeBin, [String(pid)], { encoding: "utf8", timeout: 30_000, maxBuffer: 8 << 20 });
+      if (r.status === 0) {
+        const rows = r.stdout.trim().split("\n").map((l) => l.split("\t"));
+        return { ok: true, detail: `${rows.length} elements (AX API)`, data: rows };
+      }
+      console.log(`smoke: AX tree reader exit ${r.status ?? r.signal}, falling back to System Events`);
+    }
     const out = osa(`tell application "System Events"
   set p to ${proc}
   set out to ""

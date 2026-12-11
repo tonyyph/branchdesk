@@ -2,6 +2,9 @@ import { useCallback, useState } from "react";
 
 const KEY = "branchdesk.layout";
 
+/** "1" while the sidebar is hidden (⌘\); kept apart from the pane sizes. */
+export const SIDEBAR_HIDDEN_KEY = "branchdesk.sidebarHidden";
+
 export const SIDEBAR = { min: 176, max: 360, initial: 232 };
 /** Height of the Compare row details pane under the timeline. */
 export const DETAIL = { min: 200, max: 640, initial: 400 };

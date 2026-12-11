@@ -249,7 +249,7 @@ export function RetestView({ investigation }: Props) {
             </label>
 
             <h2 className="small">Milestones</h2>
-            <table className="handoff-table">
+            <table className="handoff-table handoff-table-fluid">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -262,19 +262,19 @@ export function RetestView({ investigation }: Props) {
               <tbody>
                 {b.milestones.map((m, i) => (
                   <tr key={i}>
-                    <td>
+                    <td data-label="Name">
                       <input aria-label={`Milestone ${i + 1} name`} value={m.name} onChange={(e) => setMilestone(i, { name: e.target.value })} />
                     </td>
-                    <td>
+                    <td data-label="Operation">
                       <input aria-label={`Milestone ${i + 1} operation`} className="mono" value={m.operation} onChange={(e) => setMilestone(i, { operation: e.target.value })} />
                     </td>
-                    <td>
+                    <td data-label="Step">
                       <input aria-label={`Milestone ${i + 1} step`} className="mono" value={m.step} onChange={(e) => setMilestone(i, { step: e.target.value })} />
                     </td>
-                    <td>
+                    <td data-label="Source kind">
                       <input aria-label={`Milestone ${i + 1} source kind`} placeholder="any" value={m.source_kind ?? ""} onChange={(e) => setMilestone(i, { source_kind: e.target.value.trim() || null })} />
                     </td>
-                    <td>
+                    <td className="handoff-row-action">
                       <button type="button" className="btn-link small" onClick={() => update((x) => void x.milestones.splice(i, 1))}>
                         Remove
                       </button>
@@ -289,7 +289,7 @@ export function RetestView({ investigation }: Props) {
 
             <h2 className="small">Assertions</h2>
             <p className="muted small">A field of a milestone's event must equal the expected value (JSON, or plain text). A missing milestone or field makes the check inconclusive, never a pass.</p>
-            <table className="handoff-table">
+            <table className="handoff-table handoff-table-fluid">
               <thead>
                 <tr>
                   <th>Label</th>
@@ -302,10 +302,10 @@ export function RetestView({ investigation }: Props) {
               <tbody>
                 {b.assertions.map((a: Assertion, i) => (
                   <tr key={i}>
-                    <td>
+                    <td data-label="Label">
                       <input aria-label={`Assertion ${i + 1} label`} value={a.label} onChange={(e) => setAssertion(i, { label: e.target.value })} />
                     </td>
-                    <td>
+                    <td data-label="Milestone">
                       <select aria-label={`Assertion ${i + 1} milestone`} value={a.milestone} onChange={(e) => setAssertion(i, { milestone: e.target.value })}>
                         {milestoneNames.map((n) => (
                           <option key={n} value={n}>
@@ -314,10 +314,10 @@ export function RetestView({ investigation }: Props) {
                         ))}
                       </select>
                     </td>
-                    <td>
+                    <td data-label="Field">
                       <input aria-label={`Assertion ${i + 1} field`} className="mono" value={a.path} onChange={(e) => setAssertion(i, { path: e.target.value })} />
                     </td>
-                    <td>
+                    <td data-label="Expected">
                       <input
                         aria-label={`Assertion ${i + 1} expected`}
                         className="mono"
@@ -325,7 +325,7 @@ export function RetestView({ investigation }: Props) {
                         onChange={(e) => setEditing({ ...editing, expectedText: editing.expectedText.map((t, k) => (k === i ? e.target.value : t)) })}
                       />
                     </td>
-                    <td>
+                    <td className="handoff-row-action">
                       <button
                         type="button"
                         className="btn-link small"
@@ -408,7 +408,14 @@ export function RetestView({ investigation }: Props) {
         <aside className="http-vars" aria-label="Retest a run">
           <h2 className="small">Retest a run</h2>
           {!editing?.id ? (
-            <p className="muted small">Save the playbook first.</p>
+            <div className="retest-steps-wrap">
+              <p className="muted small">Save the playbook first. Then a recorded run can be checked against it:</p>
+              <ol className="retest-steps">
+                <li className={editing ? "done" : undefined}>Make a playbook from this investigation's pins</li>
+                <li>Save it</li>
+                <li>Pick a run recorded after the fix and press Retest</li>
+              </ol>
+            </div>
           ) : runs.length === 0 ? (
             <p className="muted small">
               No recorded run yet.{" "}

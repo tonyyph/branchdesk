@@ -341,3 +341,64 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* Retest editor tables: a table when the column is wide, one small card per
+   row (two fields a line, each with its label) when it is narrow */
+.handoff-page .http-main {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .handoff-table-fluid,
+  .handoff-table-fluid tbody,
+  .handoff-table-fluid tr,
+  .handoff-table-fluid td {
+    display: block;
+  }
+  .handoff-table-fluid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .handoff-table-fluid tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .handoff-table-fluid tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--glass);
+    box-shadow: var(--raised);
+    animation: item-in var(--dur-3) var(--ease-out) both;
+  }
+  .handoff-table-fluid td {
+    padding: 0;
+    min-width: 0;
+  }
+  .handoff-table-fluid td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin: 0 0 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--faint);
+  }
+  .handoff-table-fluid td.handoff-row-action {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-top: -2px;
+  }
+}
+/* wide column: the long paths get the room */
+.handoff-table-fluid th:nth-child(1),
+.handoff-table-fluid th:nth-child(3) {
+  width: 30%;
+}
+.handoff-table-fluid th:nth-child(2),
+.handoff-table-fluid th:nth-child(4) {
+  width: 20%;
+}

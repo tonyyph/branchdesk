@@ -42,8 +42,8 @@
   --line2: #d3d9dd;
   --rail: #b8c0c6;
   --text: #252a30;
-  --muted: #59616a;
-  --faint: #7c848e;
+  --muted: #4d555e;
+  --faint: #626a74;
   --accent: #4a62c4;
   --on-accent: #ffffff;
   --accent-soft: #e9ecf8;
@@ -103,7 +103,7 @@
     --rail: #59606a;
     --text: #dde1e6;
     --muted: #a1a8b1;
-    --faint: #848b95;
+    --faint: #959ca6;
     --accent: #9daef0;
     --on-accent: #151a32;
     --accent-soft: #2a3050;
@@ -138,7 +138,7 @@
   --rail: #59606a;
   --text: #dde1e6;
   --muted: #a1a8b1;
-  --faint: #848b95;
+  --faint: #959ca6;
   --accent: #9daef0;
   --on-accent: #151a32;
   --accent-soft: #2a3050;
@@ -1258,7 +1258,7 @@ h3 {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%23868c98' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%23727a84' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   background-size: 10px 14px;
@@ -2352,5 +2352,260 @@ input[type="radio"] {
   }
   .main {
     background: var(--surface);
+  }
+}
+
+/* ===================================================================
+   Release polish
+   =================================================================== */
+/* recessed fields keep a visible edge in both themes */
+:root {
+  --field-bg: color-mix(in srgb, var(--sunken) 75%, transparent);
+  --field-rim: rgb(40 52 66 / 18%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --field-bg: rgb(0 0 0 / 26%);
+    --field-rim: rgb(255 255 255 / 16%);
+  }
+}
+:root[data-theme="dark"] {
+  --field-bg: rgb(0 0 0 / 26%);
+  --field-rim: rgb(255 255 255 / 16%);
+}
+.side-search,
+.theme-switch,
+.segmented,
+.seg,
+.page :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="url"]),
+.page select,
+.page textarea {
+  background-color: var(--field-bg);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 10%),
+    inset 0 0 0 1px var(--field-rim);
+}
+.page :is(input:not([type="checkbox"], [type="radio"]), select, textarea):hover:not(:disabled, :focus) {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 10%),
+    inset 0 0 0 1px color-mix(in srgb, var(--field-rim) 60%, var(--text));
+}
+.page :is(input, select, textarea):focus-visible,
+.page :is(input, select, textarea):focus {
+  background-color: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.page :is(input, select, textarea):disabled {
+  opacity: 0.6;
+}
+
+/* Live: the source list is as wide as its longest name */
+.live-page .pick select {
+  min-width: 250px;
+  max-width: 340px;
+}
+
+/* Retest: what happens next, in order */
+.retest-steps-wrap {
+  display: grid;
+  gap: 10px;
+}
+.retest-steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.retest-steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  line-height: 1.45;
+}
+.retest-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--field-bg);
+  box-shadow: inset 0 0 0 1px var(--field-rim);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.retest-steps li.done::before {
+  content: "✓";
+  background: var(--add-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--add) 35%, transparent);
+  color: var(--add);
+}
+/* Live: the new-capture form reads as one block, its button beside it */
+.live-config > * {
+  max-width: 860px;
+}
+.live-config-foot .btn-primary,
+.live-config-foot .btn-secondary {
+  flex: none;
+}
+/* the sidebar's middle scrolls; search on top and the theme switch at the
+   foot stay in view however many investigations there are */
+.sidebar {
+  overflow: hidden;
+}
+.sidebar > .nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin: 0 -12px;
+  padding: 0 12px 6px;
+  overscroll-behavior: contain;
+  /* fade the cut edges so a scrolled list reads as one */
+  mask-image: linear-gradient(180deg, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%);
+}
+.sidebar > .wordmark,
+.sidebar > .side-search,
+.sidebar > .nav-foot {
+  flex: none;
+}
+
+/* ===================================================================
+   Top bar: sidebar toggle and name on the left, search in the middle,
+   the theme switch on the right. The sidebar below it can be hidden
+   (⌘\); its width slides to nothing.
+   =================================================================== */
+.app {
+  --topbar-h: 48px;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  transition: grid-template-columns var(--dur-3) var(--ease-out);
+}
+.app[data-sidebar="hidden"] {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+.topbar {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 4;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 440px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--glass-rim);
+  background: color-mix(in srgb, var(--panel) 64%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 -1px 0 var(--glass-edge);
+}
+.topbar-start {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.topbar .wordmark {
+  min-width: 0;
+  padding: 0 2px;
+}
+.topbar .wordmark span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.topbar-btn:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+.topbar-btn:active {
+  transform: scale(0.94);
+}
+.topbar-btn[aria-expanded="false"] {
+  color: var(--accent);
+}
+.topbar .side-search {
+  justify-self: center;
+  width: 100%;
+  height: 32px;
+}
+.topbar .theme-pick {
+  justify-self: end;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* a narrow window: the name gives way to the search */
+@container (max-width: 640px) {
+  .topbar .wordmark span,
+  .topbar .side-search kbd {
+    display: none;
+  }
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+.sidebar-edge {
+  top: var(--topbar-h);
+}
+.sidebar {
+  padding-top: 14px;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.app[data-sidebar="hidden"] .sidebar {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    visibility 0s linear var(--dur-2);
+}
+/* the nav now starts the sidebar: no top fade on the first card */
+.sidebar > .nav {
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .sidebar {
+    transition: none;
   }
 }

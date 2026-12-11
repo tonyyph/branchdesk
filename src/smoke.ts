@@ -1073,8 +1073,12 @@ async function backendPhaseOne(checks: SmokeCheck[]) {
       }, 10_000, "two sends in history");
       const cids = [...hist.querySelectorAll("li .mono")].map((e) => e.textContent ?? "");
       expect(new Set(cids).size === 2, `two ids: ${cids.join(", ")}`);
-      buttonNamed("Find in captures")?.click();
       const cid = cids[0] ?? "";
+      // the panel shows what the captures hold when it opens: wait until the
+      // backend tail has read the line for this send (the log is polled, so
+      // it can lag the response by a poll interval)
+      await waitForAsync(async () => (await capturePoll(backendId, 0, 5000)).items.some((i) => i.text.includes(cid)), 10_000, "backend line read by the capture");
+      buttonNamed("Find in captures")?.click();
       const panel = await waitFor(() => byLabel(`Request ${cid} in all sources`), 10_000, "http correlation");
       await waitFor(() => panel.querySelector(`[aria-label="Backend: api.jsonl (smoke)"]`)?.querySelectorAll("li").length === 1 || null, 10_000, "backend line of the send");
       expect(panel.querySelector(`[aria-label="HTTP sends"]`)?.querySelectorAll("li").length === 1, "its HTTP send");

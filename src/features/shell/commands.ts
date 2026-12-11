@@ -21,7 +21,7 @@ export interface Action {
   run(): void;
 }
 
-const SHOWN_KEY: Record<string, string> = { "=": "=", "-": "−", "/": "/" };
+const SHOWN_KEY: Record<string, string> = { "=": "=", "-": "−", "/": "/", "\\": "\\" };
 
 /** "⌘K", "⇧⌘E" — the way macOS menus show it. */
 export function shortcutText(a: Pick<Action, "key" | "shift">): string {
