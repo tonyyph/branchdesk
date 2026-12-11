@@ -17,7 +17,7 @@ Stages 01–14 are committed (… `5823f70`, `01555d8` on `master`). Stage 15 is
 
 1. **Built app is x86_64, not Apple Silicon (still open).** Homebrew Rust in `/usr/local` is the Intel build. App runs (Rosetta) and all gates pass, but performance numbers taken on it would be invalid, and V1 targets arm64. Fix (not done — changes the system toolchain): install rustup (`curl https://sh.rustup.rs -sSf | sh`, then `rustup default stable`) or `/opt/homebrew/bin/brew install rust`, make sure it is first on `PATH`, then `rustc -vV` should show `host: aarch64-apple-darwin`. The stage 03 benchmark ran under Rosetta, so its numbers are **not** budget evidence; re-run `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` after the switch. After upgrading Rust (≥ 1.92), `tauri` can move to 2.13: bump `rust-version`, `@tauri-apps/api`, `@tauri-apps/cli` together.
 2. **Memory budget metric (stage 15).** "RSS app + WebContent ≤ 350 MB" fails as written: ~600 MB RSS, flat after warmup (no leak). WebContent alone is 348 MB RSS before any load. Physical footprint is ~206 MB. Decide which metric the budget means, or set a new RSS number with a reason. The threshold was not changed. Details in `docs/hardening-15.md` row 4.
-3. Bundle identifier `dev.branchdesk.desktop` is a placeholder (Tauri warns against ids ending in `.app`). Owner-controlled id is decided in stage 16. Icons are still the Tauri defaults.
+3. Bundle identifier `dev.branchdesk.desktop` is a placeholder (Tauri warns against ids ending in `.app`). Owner-controlled id is decided in stage 16. Icons now come from the design v3 handoff (see below).
 
 ## Commands (all run on this Mac on 2026-12-08, exit 0)
 
@@ -431,6 +431,11 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 - SIGTERM / SIGHUP / SIGINT now go through the normal exit, so services stop. Before the fix, 1 service process was left per quit.
 - `capture/reaper.rs`: the next launch ends the process groups a killed run left. A group is ended only if its start times prove it is ours.
 
+**Live view while hidden:**
+- Frame timing (`features/capture/metrics.ts`) keeps one pending frame callback holding numbers only. Before, it queued one per commit and each kept that render's 5,000-line array.
+- Hidden pages get no frames, so before the fix memory grew ~29 MB/min while the window was hidden.
+- `pnpm load --hide-secs N` reproduces it. The runner now counts only the WebKit processes present at launch.
+
 **Help › Export Diagnostics…** (`commands/diagnostics.rs`, `DiagnosticsDialog.tsx`):
 - The person sees the whole text first.
 - Save uses the native panel and writes exactly the preview (SHA-256 check).
@@ -449,7 +454,8 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 | Lock, read-only, lost DB, damaged DB | **pass** |
 | 3,000 fuzzed inputs | no panic — **pass** |
 | Memory | RSS — **fail** (see blocker 2) |
-| Soak 2 h | see `docs/hardening-15.md` row 20 |
+| Soak 2 h | 3.6 M lines, 0 dropped; latency in budget while the window was shown; no footprint growth while shown. It found the hidden-window memory growth below |
+| Window hidden 180 s | WebContent footprint +88 MB before the fix, flat after — **pass after fix** |
 
 **Commands run:**
 - `pnpm check`: ok.
@@ -463,6 +469,8 @@ Full table (pass / fail / pending, each with an artifact): **`docs/hardening-15.
 - The memory metric decision (blocker 2).
 - A real phone unplugged mid-capture (stage 08).
 - A killed Branchdesk's services keep running until the next launch: nothing can run at SIGKILL time.
+- The 2 h soak on the fixed build has not been re-run. Run it under `caffeinate -dims` so the Mac does not sleep.
+- Open fds rose 77 → 83 over the 2 h soak; to watch.
 
 ## Stage 14 — macOS polish · done (VoiceOver by a person pending)
 
@@ -513,6 +521,35 @@ Pending / not verified:
 - Retest evaluates an existing run; it does not start a capture itself (record in Live or import, then retest).
 - Secret values are known only for this session (Keychain values used by HTTP sends since launch); a value typed into a note that was never sent through Branchdesk and does not look like a secret is not detected.
 - Retest layout at 1024 px and with zoom 125 % only seen in the 1280 px smoke shot.
+
+## Design v3 (handoff `design_handoff_branchdesk_v3/`) · done on stacked branches, 2026-12-10
+
+Layout, hierarchy and styling only; IPC, redaction, autosave, capture polling and the close handshake are unchanged.
+One branch per step, each on the previous one: `design/01-tokens` → `02-shell` → `03-compare` → `04-notes` → `05-git` → `06-live` → `07-http` → `08-databases` → `09-retest-export` → `10-runs-settings` → `11-icon`. Not pushed yet.
+
+Gates (run in a separate worktree on each commit; smoke with `VITE_SKIP_AX=1`, a local uncommitted patch that reports the two AX checks as NOT RUN):
+
+| Step | `pnpm check` | `pnpm test` | `pnpm smoke` |
+|---|---|---|---|
+| 01 tokens | ok (with 02) | ok (with 02) | PASS (3 phases) |
+| 02 shell | ok | ok (vitest 70) | PASS |
+| 03 compare | ok | ok (vitest 77, cargo 22 suites) | PASS |
+| 04 notes | ok | ok | PASS |
+| 05 git | ok | ok | PASS |
+| 06 live | ok | ok | PASS |
+| 07 http · 08 databases · 09 retest/export · 10 runs/welcome · 11 icon | ok | ok | **pending**: phase 1 hangs in `layout.1280x800-light` after the window resize (no animation frame). A control run of 06, which passed an hour earlier, hung the same way, so the cause is this Mac's state at that time (display asleep or locked; a load run also logged "mac slept"), not the change. Re-run with the screen awake. |
+
+Pending everywhere: `shell.real_keystroke_cmd_k` and `a11y.ax_tree_compare_for_voiceover` need Accessibility permission for the shell that runs the smoke; they fail the same way on `master`.
+
+Deviations from the prototype:
+- Native title bar kept (no 52 px traffic-light header); fonts stay on the system stack (CSP, no CDN).
+- Palette labels keep "Go to X"; the Compare find bar is kept.
+- Timeline rows show no per-row volatile fields (the DTO does not carry them); no diff-count badge on Compare and no Live badge in the sidebar yet.
+- Differences mode is the default only when the runs differ; the status column is a glyph plus a screen-reader word.
+- Very long payloads (over 1,500 lines a side) are shown as plain text without line alignment.
+- Live keeps the Source select (more sources than the prototype's three); HTTP and Databases keep their editable forms.
+- The prototype's Settings screen lists settings the app does not have. Only Appearance exists, and it stays in the sidebar; no Settings view was added.
+- Icon: `pnpm tauri icon design_handoff_branchdesk_v3/assets/branchdesk-icon.png`; Android/iOS outputs it also wrote were removed.
 
 ## Not verified / known gaps
 

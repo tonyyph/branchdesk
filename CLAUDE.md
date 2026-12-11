@@ -37,7 +37,7 @@
 | Native smoke + window screenshots into `docs/screenshots/14/` (needs Screen Recording permission) | `pnpm smoke:shots` |
 | Android gate on two booted devices/emulators (not in `pnpm test`) | `BRANCHDESK_ANDROID_GATE=1 BRANCHDESK_GATE_AVD=<avd> cargo test --manifest-path src-tauri/Cargo.toml --test android_device -- --ignored --nocapture` |
 | Web preview with mocked IPC (dev only, not native evidence) | `pnpm web:dev`, open `/preview.html?theme=dark&open=1&jump=1` |
-| Load run (release `.app`, temp store): 500 lines/s for N s + burst + 30 stop/start, RSS/footprint/fds/children every 10 s → `docs/perf/15/` | `pnpm load [--secs 600] [--skip-build]` |
+| Load run (release `.app`, temp store): 500 lines/s for N s + burst + 30 stop/start, RSS/footprint/fds/children every 10 s → `docs/perf/15/` | `caffeinate -dims pnpm load [--secs 600] [--skip-build] [--hide-secs N]` (a sleeping Mac stops the WebView drawing) |
 | Kill loop: 10 × SIGKILL while writing, then integrity + pins/notes check | `pnpm load --skip-build --kill-loop` |
 | 20k-event compare drawn in the WebView (imports two synthetic runs) | `pnpm load --compare-render` |
 | Disk-full gate (4 MB `hdiutil` image, recorder + store; not in `pnpm test`) | `BRANCHDESK_DISK_GATE=1 cargo test --manifest-path src-tauri/Cargo.toml --test disk_full -- --ignored --nocapture` |

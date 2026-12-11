@@ -15,6 +15,35 @@ export const liveMetrics = {
 
 const MAX_SAMPLES = 50_000;
 
+// One pending frame callback at a time, holding only numbers. A callback per
+// commit that closed over the render (as before stage 15) kept every
+// commit's 5,000-line array alive while the window was hidden, because
+// hidden pages get no frames: +29 MB a minute.
+let pending: number[] = [];
+let scheduled = false;
+// a frame still pending when the page hides would time the hidden period too
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") pending = [];
+  });
+}
+
+/** Lines just committed: their delay is taken at the next frame. Lines that
+ *  arrive while the page is hidden are not timed (nothing is drawn then). */
+export function frameAfterCommit(atMs: number[]) {
+  if (atMs.length === 0 || document.visibilityState === "hidden") return;
+  const room = MAX_SAMPLES - pending.length;
+  if (room > 0) pending.push(...(atMs.length > room ? atMs.slice(0, room) : atMs));
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    const batch = pending;
+    pending = [];
+    recordFrame(batch);
+  });
+}
+
 export function recordFrame(atMs: number[]) {
   const now = Date.now();
   for (const at of atMs) {

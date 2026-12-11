@@ -19,7 +19,7 @@ import type { BackendChoice } from "./BackendPicker";
 import { CorrelationPanel } from "./CorrelationPanel";
 import { IosPicker } from "./IosPicker";
 import type { IosChoice } from "./IosPicker";
-import { liveMetrics, recordFrame } from "./metrics";
+import { frameAfterCommit, liveMetrics } from "./metrics";
 import "./live.css";
 import { CopyButton } from "../../ui/CopyButton";
 
@@ -299,7 +299,7 @@ export function LiveView({ workspaceId, investigation, onRunsChanged, onPinned, 
     shownBefore.current = items;
     const batch = fresh.current;
     fresh.current = [];
-    if (batch.length) requestAnimationFrame(() => recordFrame(batch));
+    frameAfterCommit(batch);
   }, [items]);
 
   useEffect(() => {
