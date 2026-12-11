@@ -671,7 +671,7 @@ async function livePhaseOne(checks: SmokeCheck[]) {
       goTo("Live");
       const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
       setSelect(select, "steady");
-      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[name=record]");
       if (rec && !rec.checked) rec.click();
       liveMetrics.reset();
       (await waitFor(() => buttonNamed("Start capture"))).click();
@@ -712,7 +712,7 @@ async function livePhaseOne(checks: SmokeCheck[]) {
     await check("live.faults_burst_malformed_exit_reconnect", async () => {
       const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
       setSelect(select, "faults");
-      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[name=record]");
       if (rec?.checked) rec.click();
       (await waitFor(() => buttonNamed("Start capture"))).click();
       await waitFor(() => textOf(".live-state").includes("generation 2") && textOf(".live-state").includes("Capturing"), 20_000);
@@ -823,7 +823,7 @@ async function androidPhaseOne(checks: SmokeCheck[]) {
         return s && [...s.options].some((o) => o.value === "com.example.ledger") ? s : null;
       }, 10_000, `app list: ${textOf(".android-filter")}`);
       setSelect(app, "com.example.ledger");
-      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[name=record]");
       if (rec?.checked) rec.click();
       (await waitFor(() => buttonNamed("Start capture")))?.click();
       await waitFor(() => textOf(".live-state").includes("Capturing") || null, 10_000, "capturing").catch(() => {
@@ -941,7 +941,7 @@ async function startFromPicker(kind: string, pick: () => Promise<void>, expectLa
   const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"), 10_000, "source select");
   setSelect(select, kind);
   await pick();
-  const rec = document.querySelector<HTMLInputElement>(".live-page .toolbar input[type=checkbox]");
+  const rec = document.querySelector<HTMLInputElement>(".live-page input[name=record]");
   if (rec?.checked) rec.click();
   const start = await waitFor(() => {
     const b = buttonNamed("Start capture");
@@ -1206,7 +1206,7 @@ async function startRecorded(kind: string, pick: () => Promise<void>, expectLabe
   const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"), 10_000, "source select");
   setSelect(select, kind);
   await pick();
-  const rec = document.querySelector<HTMLInputElement>(".live-page .toolbar input[type=checkbox]");
+  const rec = document.querySelector<HTMLInputElement>(".live-page input[name=record]");
   if (rec && !rec.checked) rec.click();
   const start = await waitFor(() => {
     const b = buttonNamed("Start capture");
@@ -1846,7 +1846,7 @@ async function loadScenario(checks: SmokeCheck[]) {
       goTo("Live");
       const select = await waitFor(() => document.querySelector<HTMLSelectElement>(".live-page select"));
       setSelect(select, "steady");
-      const rec = document.querySelector<HTMLInputElement>(".live-page input[type=checkbox]");
+      const rec = document.querySelector<HTMLInputElement>(".live-page input[name=record]");
       if (rec && rec.checked !== record) rec.click();
       return `Live, synthetic 500 lines/s, record to disk ${record ? "on" : "off"}, ${secs} s`;
     }),
