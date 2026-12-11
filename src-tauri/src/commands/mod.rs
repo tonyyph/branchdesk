@@ -196,6 +196,8 @@ pub fn smoke_layout<R: Runtime>(
     window
         .set_size(tauri::LogicalSize::new(width, height))
         .map_err(|e| e.to_string())?;
+    // keep the whole window on screen, or its screenshot is cut at the display edge
+    window.center().map_err(|e| e.to_string())?;
     window.set_zoom(zoom).map_err(|e| e.to_string())
 }
 
@@ -213,6 +215,87 @@ pub fn window_set_zoom<R: Runtime>(
         });
     }
     window.set_zoom(zoom).map_err(|e| CommandError {
+        code: "window",
+        message: e.to_string(),
+    })
+}
+
+/// Size of the welcome window shown at launch (logical px).
+pub const LAUNCHER_SIZE: (f64, f64) = (760.0, 480.0);
+/// Smallest workspace window; also the smoke's start size.
+pub const WORKSPACE_MIN: (f64, f64) = (1024.0, 700.0);
+
+/// `launcher`: the small fixed welcome window. `workspace`: resizable with its
+/// minimum size, filling the screen (the smoke uses a fixed 1280 × 800 so its
+/// layouts do not depend on the Mac's display).
+#[tauri::command]
+pub fn window_set_mode<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    mode: String,
+) -> Result<(), CommandError> {
+    let err = |e: tauri::Error| CommandError {
+        code: "window",
+        message: e.to_string(),
+    };
+    match mode.as_str() {
+        "launcher" => {
+            if window.is_maximized().map_err(err)? {
+                window.unmaximize().map_err(err)?;
+            }
+            window
+                .set_min_size(None::<tauri::LogicalSize<f64>>)
+                .map_err(err)?;
+            window.set_resizable(false).map_err(err)?;
+            window.set_maximizable(false).map_err(err)?;
+            window
+                .set_size(tauri::LogicalSize::new(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1))
+                .map_err(err)?;
+            window.center().map_err(err)
+        }
+        "workspace" => {
+            window.set_resizable(true).map_err(err)?;
+            window.set_maximizable(true).map_err(err)?;
+            window
+                .set_min_size(Some(tauri::LogicalSize::new(
+                    WORKSPACE_MIN.0,
+                    WORKSPACE_MIN.1,
+                )))
+                .map_err(err)?;
+            if SMOKE.load(Ordering::Relaxed) {
+                window
+                    .set_size(tauri::LogicalSize::new(1280.0, 800.0))
+                    .map_err(err)?;
+                window.center().map_err(err)
+            } else {
+                window.maximize().map_err(err)
+            }
+        }
+        _ => Err(CommandError {
+            code: "invalid",
+            message: "mode must be launcher or workspace".into(),
+        }),
+    }
+}
+
+/// Follows the theme picked in the app, so the window's native material
+/// (sidebar vibrancy, traffic lights) matches it. `system` follows macOS.
+#[tauri::command]
+pub fn window_set_theme<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    theme: String,
+) -> Result<(), CommandError> {
+    let t = match theme.as_str() {
+        "system" => None,
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => {
+            return Err(CommandError {
+                code: "invalid",
+                message: "theme must be system, light or dark".into(),
+            });
+        }
+    };
+    window.set_theme(t).map_err(|e| CommandError {
         code: "window",
         message: e.to_string(),
     })

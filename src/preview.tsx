@@ -22,6 +22,9 @@ const store = params.has("store") ? new (await import("./test/fakeStore")).FakeS
   },
   transformCallback: () => 0,
 };
+(window as unknown as { __BRANCHDESK_PREVIEW__: boolean }).__BRANCHDESK_PREVIEW__ = true;
+// ?titlebar=overlay: leave room for the traffic lights as the app does
+if (params.get("titlebar") === "overlay") document.documentElement.dataset.titlebar = "overlay";
 const theme = params.get("theme");
 if (theme === "light" || theme === "dark") localStorage.setItem("branchdesk.theme", theme);
 

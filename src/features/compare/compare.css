@@ -833,3 +833,27 @@
 .recorded-pick select {
   max-width: 360px;
 }
+
+/* the top bar takes 48 px of the window: the row details give way (down to
+   160 px) instead of running under the status bar */
+@media (min-width: 1080px) {
+  .inspector {
+    flex: 0 1 auto;
+    min-height: 160px;
+  }
+}
+.compare {
+  overflow: hidden;
+}
+
+/* The close button keeps the top-right corner whether or not the header
+   wraps; a wrapped second line is then just the tabs and the pin. */
+.inspector-head {
+  position: relative;
+  padding-right: 52px;
+}
+.inspector-head > .btn-icon:last-child {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+}

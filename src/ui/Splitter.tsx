@@ -22,14 +22,14 @@ const STEP = 16;
 export function Splitter({ label, value, min, max, initial, pane, onChange, className }: Props) {
   const drag = useRef<{ x: number; start: number } | null>(null);
   const vertical = pane === "bottom";
+  const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
   // several keys can arrive before the next render (key repeat): count from the last value sent
   const sent = useRef<{ from: number; to: number } | null>(null);
-  const base = () => (sent.current && sent.current.from === value ? sent.current.to : value);
+  const base = () => clamp(sent.current && sent.current.from === value ? sent.current.to : value);
   const change = (v: number) => {
     sent.current = { from: value, to: v };
     onChange(v);
   };
-  const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
   const sign = pane === "left" ? 1 : -1;
   const at = (e: PointerEvent<HTMLDivElement>) => (vertical ? e.clientY : e.clientX);
 
@@ -74,7 +74,7 @@ export function Splitter({ label, value, min, max, initial, pane, onChange, clas
         return change(max);
       case "Enter":
         e.preventDefault();
-        return change(initial);
+        return change(clamp(initial));
     }
   }
 

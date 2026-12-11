@@ -1329,6 +1329,14 @@ export async function onMenu(handler: (id: string) => void): Promise<() => void>
 export function windowSetZoom(zoom: number): Promise<void> {
   return invoke("window_set_zoom", { zoom });
 }
+/** The small welcome window at launch, or the full workspace (Rust sizes the window). */
+export function windowSetMode(mode: "launcher" | "workspace"): Promise<void> {
+  return invoke("window_set_mode", { mode });
+}
+/** Native window appearance (vibrancy, traffic lights) follows the app's theme. */
+export function windowSetTheme(theme: "system" | "light" | "dark"): Promise<void> {
+  return invoke("window_set_theme", { theme });
+}
 /** Smoke only: result of an AX request answered by scripts/native-smoke.mjs. */
 export function smokeAxResult(name: string): Promise<{ ok: boolean; detail: string; data?: unknown } | null> {
   return invoke("smoke_ax_result", { name });

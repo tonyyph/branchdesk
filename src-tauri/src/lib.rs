@@ -113,6 +113,8 @@ pub fn run() {
             commands::smoke_close,
             commands::window_close_ready,
             commands::window_set_zoom,
+            commands::window_set_mode,
+            commands::window_set_theme,
             commands::workspace::workspace_open,
             commands::workspace::investigation_create,
             commands::workspace::investigation_rename,

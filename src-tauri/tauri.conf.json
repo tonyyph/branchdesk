@@ -14,19 +14,36 @@
       {
         "label": "main",
         "title": "Branchdesk",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 1024,
-        "minHeight": 700
+        "width": 760,
+        "height": 480,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 24
+        },
+        "resizable": false,
+        "maximizable": false,
+        "center": true,
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "sidebar"
+          ],
+          "state": "followsWindowActiveState"
+        }
       }
     ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": [
+      "app"
+    ],
     "category": "DeveloperTool",
     "macOS": {
       "minimumSystemVersion": "13.0"

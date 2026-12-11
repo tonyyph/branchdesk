@@ -2507,7 +2507,6 @@ input[type="radio"] {
   background: color-mix(in srgb, var(--panel) 64%, transparent);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 -1px 0 var(--glass-edge);
 }
 .topbar-start {
   display: flex;
@@ -2573,7 +2572,7 @@ input[type="radio"] {
   white-space: nowrap;
 }
 /* a narrow window: the name gives way to the search */
-@container (max-width: 640px) {
+@container (max-width: 820px) {
   .topbar .wordmark span,
   .topbar .side-search kbd {
     display: none;
@@ -2607,5 +2606,191 @@ input[type="radio"] {
   .app,
   .sidebar {
     transition: none;
+  }
+}
+/* overlay title bar: the top bar is the window's title bar row; the
+   traffic lights sit at its left (tauri.conf.json trafficLightPosition) */
+:root[data-titlebar="overlay"] .topbar {
+  padding-left: 84px;
+}
+.topbar,
+.topbar .wordmark {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* top bar quick actions (same actions as the menu and ⌘K) */
+.topbar-start {
+  gap: 2px;
+}
+.topbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line2);
+  flex: none;
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.topbar-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+  transform: none;
+}
+/* the name heads the sidebar, above the repository card */
+.sidebar > .wordmark {
+  padding: 2px 6px 0;
+}
+
+/* ===================================================================
+   Materials, second pass. The first glass pass frosted cards over a flat
+   colour field, so the blur had nothing to show and panes read as washed
+   out grey. Now, as in macOS apps:
+   - window chrome (top bar, sidebar) is the real NSVisualEffectView
+     "sidebar" material behind a transparent WebView (data-material=vibrancy,
+     set in main.tsx in the app; tauri.conf.json windowEffects);
+   - content is opaque: cards are solid surfaces lifted by a hairline and a
+     soft shadow, never blurred;
+   - only what floats over content (palette, dialogs, the narrow-window row
+     details drawer) is frosted, because there is content behind it.
+   =================================================================== */
+:root {
+  --glass: var(--surface);
+  --glass-strong: var(--surface);
+  --glass-blur: none;
+  --chrome: var(--panel);
+  --overlay: color-mix(in srgb, var(--surface) 78%, transparent);
+  --overlay-blur: blur(28px) saturate(180%);
+  --on-chrome-card: color-mix(in srgb, var(--surface) 70%, transparent);
+  --chrome-field: rgb(40 52 66 / 7%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --overlay: color-mix(in srgb, var(--surface) 72%, transparent);
+    --on-chrome-card: rgb(255 255 255 / 5%);
+    --chrome-field: rgb(255 255 255 / 7%);
+  }
+}
+:root[data-theme="dark"] {
+  --overlay: color-mix(in srgb, var(--surface) 72%, transparent);
+  --on-chrome-card: rgb(255 255 255 / 5%);
+  --chrome-field: rgb(255 255 255 / 7%);
+}
+
+/* no fake colour field: content sits on the plain window background */
+.app {
+  background: var(--bg);
+}
+.main {
+  background: var(--surface);
+}
+.statusbar {
+  background: var(--panel);
+  border-top-color: var(--line);
+}
+.toolbar {
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--line);
+}
+.inspector {
+  background: var(--surface);
+  box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -18px rgb(20 28 40 / 30%);
+}
+
+/* chrome: solid in the web preview, real vibrancy in the app */
+.topbar,
+.sidebar {
+  background: var(--chrome);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.topbar {
+  border-bottom: 1px solid var(--line);
+}
+.sidebar {
+  border-right: 1px solid var(--line);
+  box-shadow: none;
+}
+:root[data-material="vibrancy"],
+:root[data-material="vibrancy"] body,
+:root[data-material="vibrancy"] #root,
+:root[data-material="vibrancy"] .app {
+  background: transparent;
+}
+:root[data-material="vibrancy"] .topbar,
+:root[data-material="vibrancy"] .sidebar {
+  background: transparent;
+}
+:root[data-material="vibrancy"] .topbar {
+  border-bottom-color: color-mix(in srgb, var(--text) 9%, transparent);
+}
+:root[data-material="vibrancy"] .sidebar {
+  border-right-color: color-mix(in srgb, var(--text) 9%, transparent);
+}
+/* the content pane is a sheet over the material */
+:root[data-material="vibrancy"] .main {
+  background: var(--surface);
+}
+
+/* cards that sit on the chrome: a lighter layer of the same material */
+.repo-card,
+.inv-card {
+  background: var(--on-chrome-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 1px 2px rgb(20 28 40 / 6%);
+}
+/* fields on the chrome: tinted wells, as macOS toolbar search fields */
+.topbar .side-search,
+.topbar .theme-switch {
+  background-color: var(--chrome-field);
+  border-color: transparent;
+  box-shadow: none;
+}
+.topbar .side-search:hover {
+  background-color: color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow: none;
+}
+.topbar .theme-switch label:has(input:checked) {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(20 28 40 / 18%), 0 0 0 0.5px rgb(20 28 40 / 10%);
+}
+
+/* content cards: solid, lifted */
+.run-card,
+.note-card,
+.variants,
+.settings-group,
+.notice-item,
+.agent-composer {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* floating over content: frosted */
+.palette,
+.diag-dialog {
+  background: var(--overlay);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+}
+@media (max-width: 1079px) {
+  .inspector {
+    background: var(--overlay);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .palette,
+  .diag-dialog,
+  .inspector {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

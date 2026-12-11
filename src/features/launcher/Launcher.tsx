@@ -1,0 +1,100 @@
+import type { Investigation } from "../../ipc/contract";
+import { EmptyArt } from "../../ui/illustrations";
+import { Icon, type IconName } from "../../ui/icons";
+import appIcon from "../../assets/branchdesk-icon.png";
+
+export interface LauncherProps {
+  version: string | null;
+  repoPath: string | null;
+  investigations: Investigation[];
+  /** The investigation open when Branchdesk last closed: reopened where it was left. */
+  lastId: string | null;
+  /** Store unavailable, or opening failed: shown, never hidden. */
+  problem: string | null;
+  busy: boolean;
+  onOpenSample(): void;
+  onOpenRepository(): void;
+  onNew(): void;
+  onOpen(id: string): void;
+}
+
+const when = (ms: number) => {
+  const d = new Date(ms);
+  const today = new Date();
+  return d.toDateString() === today.toDateString()
+    ? `Today, ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+};
+
+function Action({ icon, label, hint, disabled, onClick }: { icon: IconName; label: string; hint: string; disabled?: boolean; onClick(): void }) {
+  return (
+    <li>
+      <button type="button" className="launcher-action" disabled={disabled} aria-describedby={`hint-${icon}`} onClick={onClick}>
+        <span className="launcher-action-icon" aria-hidden="true">
+          <Icon name={icon} size={18} />
+        </span>
+        <span className="launcher-action-label">{label}</span>
+      </button>
+      <span className="launcher-action-hint" id={`hint-${icon}`}>
+        {hint}
+      </span>
+    </li>
+  );
+}
+
+/** The small window shown at launch: pick a repository or an investigation, then the workspace opens full size. */
+export function Launcher(p: LauncherProps) {
+  // the last one first, then by when they were opened
+  const recent = [...p.investigations].sort((a, b) => (a.id === p.lastId ? -1 : b.id === p.lastId ? 1 : b.opened_at - a.opened_at)).slice(0, 8);
+  const repoName = p.repoPath?.split("/").filter(Boolean).pop() ?? null;
+  return (
+    <div className="launcher" data-tauri-drag-region>
+      <section className="launcher-start" aria-labelledby="launcher-title" data-tauri-drag-region>
+        <img className="launcher-icon" src={appIcon} alt="" width={72} height={72} />
+        <h1 id="launcher-title">Branchdesk</h1>
+        <p className="launcher-version muted">{p.version ? `Version ${p.version}` : " "}</p>
+        <ul className="launcher-actions">
+          <Action icon="plus" label="New investigation" hint="An empty case to record runs into" disabled={p.busy} onClick={p.onNew} />
+          <Action
+            icon="folder-open"
+            label="Open repository…"
+            hint={repoName ? `Now ${repoName}` : "Runs record its branch and changes"}
+            disabled={p.busy}
+            onClick={p.onOpenRepository}
+          />
+          <Action icon="compare" label="Open sample" hint="A good run against a bad one" disabled={p.busy} onClick={p.onOpenSample} />
+        </ul>
+      </section>
+      <section className="launcher-recent" aria-labelledby="launcher-recent-title">
+        <h2 id="launcher-recent-title">Recent investigations</h2>
+        {p.problem && (
+          <p className="launcher-problem" role="alert">
+            {p.problem}
+          </p>
+        )}
+        {recent.length === 0 ? (
+          <div className="launcher-empty">
+            <EmptyArt name="runs" small />
+            <p className="muted">Nothing yet. Start an investigation or open the sample to see how two runs compare.</p>
+          </div>
+        ) : (
+          <ul className="launcher-list">
+            {recent.map((i) => (
+              <li key={i.id}>
+                <button type="button" className="launcher-item" data-last={i.id === p.lastId || undefined} disabled={p.busy} onClick={() => p.onOpen(i.id)}>
+                  <span className="launcher-item-icon" aria-hidden="true">
+                    <Icon name={i.origin ? "compare" : "notes"} />
+                  </span>
+                  <span className="launcher-item-text">
+                    <span className="launcher-item-title">{i.title}</span>
+                    <span className="launcher-item-meta">{i.id === p.lastId ? `Last open · ${when(i.opened_at)}` : when(i.opened_at)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

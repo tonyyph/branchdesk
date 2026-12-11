@@ -376,7 +376,11 @@ end tell`);
     return { ok: true, detail: `pressed ${arg}` };
   }
   if (name === "key") {
-    // only when Branchdesk is in front: never type into another app
+    // only when Branchdesk is in front: never type into another app. Another
+    // Branchdesk (the person's own copy) shares the bundle id: macOS can hand
+    // it the keystroke, so then nothing is typed.
+    const others = osa(`tell application "System Events" to count (application processes whose bundle identifier is "dev.branchdesk.desktop" and unix id is not ${pid})`);
+    if (Number(others) > 0) return { ok: false, detail: "another Branchdesk window is open (close it to run this check)" };
     const res = osa(`tell application "System Events"
   set p to ${proc}
   set frontmost of p to true

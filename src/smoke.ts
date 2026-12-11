@@ -246,9 +246,16 @@ export async function runSmokeIfRequested(): Promise<void> {
     }),
   );
   checks.push(
-    await check("ui.statusbar_shows_version", async () => {
-      const el = await waitFor(() => document.querySelector("[data-testid=app-version]"));
-      return el.textContent ?? "";
+    await check("ui.welcome_window", async () => {
+      await waitFor(() => document.querySelector(".launcher"), 10_000, "welcome window");
+      await waitFor(() => (Math.abs(window.innerWidth - 760) < 4 && Math.abs(window.innerHeight - 480) < 4) || null, 5000, `welcome size (now ${window.innerWidth}×${window.innerHeight})`);
+      for (const n of ["New investigation", "Open repository…", "Open sample"]) expect(!!buttonNamed(n), `${n} button`);
+      await waitFor(() => (/Version \d/.test(document.querySelector(".launcher-version")?.textContent ?? "") || null), 5000, "version shown");
+      await settle();
+      const problems = layoutProblems();
+      expect(problems.length === 0, problems.join("; "));
+      const shot = await smokeCapture("welcome").catch(() => null);
+      return `welcome window ${window.innerWidth}×${window.innerHeight}: New investigation, Open repository…, Open sample, version${shot ? "; shot" : ""}`;
     }),
   );
   checks.push(
@@ -306,6 +313,15 @@ export async function runSmokeIfRequested(): Promise<void> {
     }),
   );
 
+  checks.push(
+    await check("ui.workspace_after_welcome_statusbar_version", async () => {
+      const el = await waitFor(() => document.querySelector("[data-testid=app-version]"));
+      // Rust sized the window for the workspace (the smoke's fixed 1280 × 800)
+      await waitFor(() => (window.innerWidth >= 1270 && window.innerHeight >= 780) || null, 5000, `workspace size (now ${window.innerWidth}×${window.innerHeight})`);
+      expect(!document.querySelector(".launcher"), "welcome window gone");
+      return `${window.innerWidth}×${window.innerHeight}; ${el.textContent ?? ""}`;
+    }),
+  );
   checks.push(
     await check("gate.note_from_compare", async () => {
       const pin = await waitFor(() => buttonNamed("Pin and add note"));
@@ -376,7 +392,19 @@ export async function runSmokeIfRequested(): Promise<void> {
   await smokeClose(report());
 }
 
+/** After a restart the welcome window shows first: reopen the investigation open at the last close (one click). */
+async function continueFromWelcome(): Promise<string> {
+  const b = await waitFor(() => document.querySelector<HTMLButtonElement>(".launcher-item[data-last]"), 10_000, "last investigation in the welcome window");
+  const title = b.querySelector(".launcher-item-title")?.textContent ?? "";
+  b.click();
+  await waitFor(() => (document.querySelector(".launcher") ? null : true), 10_000, "workspace after the welcome window");
+  return title;
+}
+
 async function phaseTwo(checks: SmokeCheck[]) {
+  checks.push(
+    await check("restart.welcome_window_offers_last_investigation", async () => `reopened “${await continueFromWelcome()}” from the welcome window`),
+  );
   checks.push(
     await check("restart.pane_widths_restored", async () => {
       const edge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize sidebar']"), 10_000, "sidebar edge");
@@ -398,7 +426,7 @@ async function phaseTwo(checks: SmokeCheck[]) {
         list?.getAttribute("aria-activedescendant") === `row-${cmp.first_difference?.row}`,
         `selected ${list?.getAttribute("aria-activedescendant")}`,
       );
-      return `no clicks: Compare reopened on row ${cmp.first_difference?.row} (cache.merge) with the note, status Saved`;
+      return `one click in the welcome window: Compare reopened on row ${cmp.first_difference?.row} (cache.merge) with the note, status Saved`;
     }),
   );
   await gitPhaseTwo(checks);
@@ -456,6 +484,9 @@ async function phaseTwo(checks: SmokeCheck[]) {
 const SAVED_LAYOUT = "branchdesk.smoke.saved-layout";
 
 async function phaseThree(checks: SmokeCheck[]) {
+  checks.push(
+    await check("restart.welcome_window_again", async () => `reopened “${await continueFromWelcome()}”`),
+  );
   checks.push(
     await check("restart.person_layout_put_back", async () => {
       const saved = localStorage.getItem(SAVED_LAYOUT);

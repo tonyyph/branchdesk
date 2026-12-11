@@ -27,6 +27,7 @@ pub fn is_app_item(id: &str) -> bool {
         || matches!(
             id,
             "new_investigation"
+                | "open_settings"
                 | "open_repository"
                 | "import_run"
                 | "export_markdown"
@@ -52,6 +53,12 @@ pub fn build<R: Runtime, M: tauri::Manager<R>>(app: &M) -> tauri::Result<Menu<R>
     };
     let app_menu = SubmenuBuilder::new(app, "Branchdesk")
         .about(None)
+        .separator()
+        .item(&item(
+            "open_settings",
+            "Settings…",
+            Some("CmdOrCtrl+Comma"),
+        )?)
         .separator()
         .services()
         .separator()

@@ -1,0 +1,228 @@
+/* The welcome window (760 × 480, fixed): the start column sits on the
+   window's own material, the recent list on a solid sheet. */
+.launcher-shell {
+  height: 100%;
+  background: var(--chrome);
+}
+:root[data-material="vibrancy"] .launcher-shell {
+  background: transparent;
+}
+.launcher {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* start column */
+.launcher-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 52px 28px 24px;
+  text-align: center;
+  animation: launcher-in var(--dur-4, 420ms) var(--ease-out) both;
+}
+.launcher-icon {
+  border-radius: 18px;
+  box-shadow: 0 10px 24px -10px rgb(20 28 40 / 45%);
+}
+.launcher-start h1 {
+  margin-top: 14px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.launcher-version {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.launcher-actions {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.launcher-actions li {
+  position: relative;
+}
+.launcher-action {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px 25px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.launcher-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.launcher-action:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.launcher-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.launcher-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.launcher-action-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.launcher-action-label {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+/* the hint sits under the label, inside the row, but is not the button's name */
+.launcher-action-hint {
+  position: absolute;
+  left: 56px;
+  right: 10px;
+  top: 27px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* recent list: a sheet over the material */
+.launcher-recent {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 18px 12px 12px;
+  background: var(--surface);
+  border-left: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+}
+.launcher-recent h2 {
+  padding: 0 10px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.launcher-problem {
+  margin: 0 10px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--miss) 12%, transparent);
+  color: var(--miss);
+  font-size: 12.5px;
+}
+.launcher-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.launcher-list li {
+  animation: item-in var(--dur-3) var(--ease-out) both;
+}
+.launcher-list li:nth-child(2) {
+  animation-delay: 30ms;
+}
+.launcher-list li:nth-child(3) {
+  animation-delay: 60ms;
+}
+.launcher-list li:nth-child(n + 4) {
+  animation-delay: 90ms;
+}
+.launcher-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+.launcher-item:hover:not(:disabled) {
+  background: var(--sunken);
+}
+.launcher-item[data-last] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.launcher-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.launcher-item-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--sunken);
+  color: var(--muted);
+}
+.launcher-item[data-last] .launcher-item-icon {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.launcher-item-text {
+  display: grid;
+  min-width: 0;
+}
+.launcher-item-title {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.launcher-item-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.launcher-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: auto 0;
+  padding: 0 24px;
+  text-align: center;
+  font-size: 13px;
+}
+@keyframes launcher-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launcher-start,
+  .launcher-list li {
+    animation: none;
+  }
+}

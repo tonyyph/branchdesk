@@ -7,7 +7,8 @@ import { Icon } from "../../ui/icons";
 interface Props {
   investigations: Investigation[];
   currentId: string | null;
-  view: View;
+  /** null while a top bar page (Settings, Notifications, Agent) is open. */
+  view: View | null;
   /** Investigation id whose title is being edited (e.g. right after "New"). */
   renamingId: string | null;
   onRenamingChange(id: string | null): void;
@@ -99,7 +100,7 @@ const GROUPS: { label: string; views: View[] }[] = [
   { label: "Report", views: ["retest", "export"] },
 ];
 
-function ViewNav({ view, onView, badges }: { view: View; onView(v: View): void; badges: Partial<Record<View, NavBadge>> }) {
+function ViewNav({ view, onView, badges }: { view: View | null; onView(v: View): void; badges: Partial<Record<View, NavBadge>> }) {
   const box = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<{ y: number; h: number } | null>(null);
   // the highlight slides to the current view; measured, so groups, zoom and

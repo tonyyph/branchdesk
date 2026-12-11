@@ -1,7 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window. Keep minimal; OS access lives in Rust commands.",
+  "description": "Capability for the main window. Keep minimal; OS access lives in Rust commands. start-dragging: the top bar shares the row with the traffic lights (overlay title bar) and moves the window, as the native title bar did.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ]
 }

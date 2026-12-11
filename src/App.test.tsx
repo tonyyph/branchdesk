@@ -60,6 +60,21 @@ afterEach(() => {
 });
 
 /** Clicks "Open sample" once the workspace has loaded (it is disabled before). */
+/** The welcome window at launch: reopen the investigation that was open at the last close. */
+async function continueLast() {
+  const b = await waitFor(() => {
+    const x = document.querySelector<HTMLButtonElement>(".launcher-item[data-last]");
+    if (!x) throw new Error("no last investigation in the welcome window");
+    return x;
+  });
+  fireEvent.click(b);
+}
+
+/** From the welcome window to the workspace: open the sample there. */
+async function enterWorkspace() {
+  fireEvent.click(await screen.findByRole("button", { name: "Open sample" }));
+}
+
 async function openSample() {
   const [button] = await screen.findAllByRole("button", { name: "Open sample" });
   if (!button) throw new Error("no Open sample button");
@@ -89,6 +104,7 @@ describe("App shell", () => {
   it("shows the backend version in the status bar", async () => {
     routeIpc();
     render(<App />);
+    await enterWorkspace();
     expect((await screen.findByTestId("app-version")).textContent).toBe(
       "Branchdesk 0.1.0 · Tauri 2.x · event schema v1",
     );
@@ -110,7 +126,8 @@ describe("App shell", () => {
   it("theme choice applies and persists", async () => {
     routeIpc();
     render(<App />);
-    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    await enterWorkspace();
+    fireEvent.click(await screen.findByRole("radio", { name: "Dark" }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(localStorage.getItem("branchdesk.theme")).toBe("dark");
     fireEvent.click(screen.getByRole("radio", { name: "System" }));
@@ -309,10 +326,11 @@ describe("Investigations, pins and notes", () => {
     return { inspector, box };
   }
 
-  function restart() {
+  async function restart() {
     cleanup();
     closeHandlers.clear();
     render(<App />);
+    await continueLast();
   }
 
   it("gate: a note made in Compare survives a restart and reopens on the same row", async () => {
@@ -327,7 +345,7 @@ describe("Investigations, pins and notes", () => {
       expect(store.session).toMatchObject({ view: "compare", inspector_open: true, anchor: { baseline_index: 14, candidate_index: 14 } }),
     );
 
-    restart(); // new App, same store; nothing else carried over
+    await restart(); // new App, same store; nothing else carried over
     const inspector = await screen.findByRole("complementary", { name: "Row details" });
     expect(within(inspector).getByText("cache.merge")).toBeTruthy();
     const box2 = within(inspector).getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
@@ -375,7 +393,7 @@ describe("Investigations, pins and notes", () => {
     await screen.findByRole("alert", undefined, SAVED);
     expect(JSON.parse(localStorage.getItem(`branchdesk.draft.${noteId}`) ?? "{}")).toMatchObject({ body: "unsaved thought" });
 
-    restart();
+    await restart();
     delete store.failures.note_save;
     const restored = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
     expect(restored.value).toBe("unsaved thought");
@@ -442,7 +460,8 @@ describe("Investigations, pins and notes", () => {
   it("creates, renames and validates investigations; notes work without runs", async () => {
     routeIpc();
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    // the welcome window's New investigation opens the workspace on it
+    fireEvent.click(await screen.findByRole("button", { name: "New investigation" }));
     const input = await screen.findByRole("textbox", { name: "Investigation title" });
     fireEvent.change(input, { target: { value: "Login loops on resume" } });
     click("Save title");
@@ -544,6 +563,7 @@ describe("Git context", () => {
     cleanup();
     closeHandlers.clear();
     render(<App />);
+    await continueLast();
     await screen.findByRole("listbox");
     click("Notes");
     const card = (await screen.findByRole("textbox", { name: /Note on src\/cache.ts @@/ })).closest("li") as HTMLElement;
@@ -576,6 +596,7 @@ describe("Git context", () => {
     cleanup();
     closeHandlers.clear();
     render(<App />);
+    await continueLast();
     expect(await screen.findByRole("heading", { name: "Git context" })).toBeTruthy();
 
     click("Compare");
@@ -675,6 +696,7 @@ describe("Live capture", () => {
     cleanup();
     closeHandlers.clear();
     render(<App />);
+    await continueLast();
     expect(await screen.findByText("Capturing")).toBeTruthy();
   });
 });
@@ -1366,6 +1388,58 @@ describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
     expect(app?.style.getPropertyValue("--sidebar-width")).toBe("360px");
     fireEvent.keyDown(screen.getByRole("separator", { name: "Resize sidebar" }), { key: "Enter" });
     expect(app?.style.getPropertyValue("--sidebar-width")).toBe("232px");
+  });
+
+  it("hides and shows the sidebar from the top bar, ⌘\\ and the menu, and keeps it after a restart", async () => {
+    await openSampleToCompare();
+    const sidebar = () => document.getElementById("sidebar") as HTMLElement;
+    click("Hide sidebar");
+    expect(document.querySelector(".app")?.getAttribute("data-sidebar")).toBe("hidden");
+    expect(sidebar().hasAttribute("inert")).toBe(true);
+    expect(screen.queryByRole("separator", { name: "Resize sidebar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show sidebar" }).getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    await openSampleToCompare();
+    expect(document.querySelector(".app")?.getAttribute("data-sidebar")).toBe("hidden");
+    key("\\");
+    expect(document.querySelector(".app")?.getAttribute("data-sidebar")).toBe("shown");
+    // past the window in which a key press and its menu echo count as one
+    await act(() => new Promise((r) => setTimeout(r, 450)));
+    menu("toggle_sidebar");
+    await waitFor(() => expect(document.querySelector(".app")?.getAttribute("data-sidebar")).toBe("hidden"));
+    click("Show sidebar");
+    expect(sidebar().hasAttribute("inert")).toBe(false);
+    // the theme switch sits in the top bar, named but with no visible word
+    expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
+  });
+
+  it("opens Settings, Notifications and the agent page from the top bar", async () => {
+    await openSampleToCompare();
+    // Settings (also ⌘,): the theme set here is the one the app uses
+    key(",");
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Settings" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole("radio", { name: /Dark/ }));
+    expect(localStorage.getItem("branchdesk.theme")).toBe("dark");
+    // a notice of this session shows up as unread, then in the list
+    menu("view:runs");
+    await screen.findByRole("heading", { name: "Runs in this sample" });
+    key("f");
+    const bell = await screen.findByRole("button", { name: "Notifications, 1 new" });
+    fireEvent.click(bell);
+    expect(await screen.findByRole("heading", { name: "Notifications" })).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Notifications, newest first" })).getByText(/Runs has nothing to search/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
+    click("Clear all");
+    expect(screen.getByRole("heading", { name: "Nothing new" })).toBeTruthy();
+    // the agent page is layout only: nothing can be sent
+    click("Agent chat");
+    expect(await screen.findByText("Not connected")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "Message to the agent" }) as HTMLTextAreaElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    // picking a view leaves the page
+    menu("view:compare");
+    await waitFor(() => expect(screen.queryByText("Not connected")).toBeNull());
   });
 
   it("copies ids and times from the inspector", async () => {

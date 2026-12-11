@@ -4,7 +4,7 @@
 // entirely with Reduce Motion.
 import type { JSX } from "react";
 
-export type ArtName = "runs" | "notes" | "git" | "live" | "http" | "db" | "retest";
+export type ArtName = "runs" | "notes" | "git" | "live" | "http" | "db" | "retest" | "inbox" | "chat";
 
 function Halo() {
   return <ellipse className="art-halo" cx="100" cy="70" rx="86" ry="58" />;
@@ -147,6 +147,33 @@ const ART: Record<ArtName, () => JSX.Element> = {
             style={{ animationDelay: `${350 + i * 260}ms` }}
           />
         </g>
+      ))}
+    </>
+  ),
+  // a quiet bell over an empty tray
+  inbox: () => (
+    <>
+      <Halo />
+      <g className="art-card art-rise">
+        <rect x="46" y="74" width="108" height="34" rx="8" />
+      </g>
+      <path className="art-line art-draw" pathLength={1} d="M46 92h28l6 8h40l6-8h28" />
+      <path className="art-accent-line art-breathe" d="M100 30c-13 0-21 9-21 22v10l-6 8h54l-6-8V52c0-13-8-22-21-22zM94 74a6 6 0 0 0 12 0" />
+    </>
+  ),
+  // two speech bubbles, one still being written
+  chat: () => (
+    <>
+      <Halo />
+      <g className="art-card art-rise" style={{ animationDelay: "0ms" }}>
+        <rect x="36" y="34" width="92" height="32" rx="10" />
+      </g>
+      <g className="art-card art-rise" style={{ animationDelay: "110ms" }}>
+        <rect x="72" y="76" width="92" height="32" rx="10" />
+      </g>
+      <path className="art-line art-draw" pathLength={1} d="M50 46h56M50 55h36" />
+      {[0, 1, 2].map((i) => (
+        <circle key={i} className="art-dot art-good art-pop" cx={104 + i * 14} cy="92" r="3.5" style={{ animationDelay: `${260 + i * 90}ms` }} />
       ))}
     </>
   ),

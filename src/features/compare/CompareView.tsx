@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { Splitter } from "../../ui/Splitter";
 import { DETAIL } from "../shell/layout";
+
+/** The timeline keeps at least this height under the row details (compare.css `.timeline`). */
+const TIMELINE_MIN = 90;
 import { compareSampleRuns, isCommandError } from "../../ipc/contract";
 import type { CompareResult, CompareRow, RowAnchor } from "../../ipc/contract";
 import { anchorOf, findAnchoredRow } from "./anchor";
@@ -262,6 +265,43 @@ export function CompareView({
       : { key: pairKey, row: anchoredRow, open: anchoredRow !== null && initialOpen };
   const selected = current.row;
   const inspectorOpen = current.open;
+  // room for the row details: the body less the timeline's minimum, so the
+  // splitter's value is the height the pane really has (0: not measured, as in jsdom)
+  const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = bodyEl;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // the pane can grow by what the timeline has above its minimum
+    const measure = () => {
+      const timeline = el.querySelector<HTMLElement>(".timeline");
+      const pane = el.querySelector<HTMLElement>("aside.inspector");
+      if (!timeline || !pane) return;
+      setRoom(Math.max(DETAIL.min, Math.floor(pane.offsetHeight + timeline.offsetHeight - TIMELINE_MIN)));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    // the pane comes and goes with the selection: watch it too
+    let watched: Element | null = null;
+    const mo = new MutationObserver(() => {
+      const pane = el.querySelector("aside.inspector");
+      if (pane === watched) return;
+      if (watched) ro.unobserve(watched);
+      if (pane) ro.observe(pane);
+      watched = pane;
+      measure();
+    });
+    mo.observe(el, { childList: true, subtree: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [bodyEl]);
+  const detailMax = room > 0 ? Math.min(DETAIL.max, room) : DETAIL.max;
+  // one height for the pane and its edge: what is drawn is what the keys step from
+  // untouched, the row details take at most half the room, so the timeline keeps its rows on a small window
+  const detailDefault = room > 0 ? Math.min(DETAIL.initial, Math.max(DETAIL.min, Math.round((room + TIMELINE_MIN) / 2))) : DETAIL.initial;
+  const detailShown = Math.min(detailHeight ?? detailDefault, detailMax);
 
   function select(row: number | null, open: boolean) {
     setSelection({ key: pairKey, row, open });
@@ -340,7 +380,7 @@ export function CompareView({
     <div
       className="compare"
       onKeyDown={onKeyDown}
-      style={detailHeight ? ({ "--detail-height": `${detailHeight}px` } as CSSProperties) : undefined}
+      style={{ "--detail-height": `${detailShown}px` } as CSSProperties}
     >
       <header className="toolbar compare-toolbar">
         <div className="pair">
@@ -468,7 +508,7 @@ export function CompareView({
               </>
             )}
           </div>
-          <div className={`compare-body${inspectorOpen && row ? " has-inspector" : ""}`}>
+          <div ref={setBodyEl} className={`compare-body${inspectorOpen && row ? " has-inspector" : ""}`}>
             <Timeline
               ref={timeline}
               result={result}
@@ -483,10 +523,10 @@ export function CompareView({
                 <Splitter
                   label="Resize row details"
                   pane="bottom"
-                  value={detailHeight ?? DETAIL.initial}
+                  value={detailShown}
                   min={DETAIL.min}
-                  max={DETAIL.max}
-                  initial={DETAIL.initial}
+                  max={detailMax}
+                  initial={detailDefault}
                   onChange={onDetailHeight}
                 />
               </div>

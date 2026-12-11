@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { windowSetTheme } from "../../ipc/contract";
 
 export type ThemeSetting = "system" | "light" | "dark";
 const KEY = "branchdesk.theme";
@@ -21,7 +22,13 @@ export function applyTheme(t: ThemeSetting): void {
 /** Theme preference. Stored in localStorage until settings move to the app DB (stage 05). */
 export function useTheme(): [ThemeSetting, (t: ThemeSetting) => void] {
   const [theme, setThemeState] = useState<ThemeSetting>(readTheme);
-  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    applyTheme(theme);
+    // the window's native material and traffic lights follow the app's theme
+    windowSetTheme(theme).catch(() => {
+      /* web preview / tests: no window to tell */
+    });
+  }, [theme]);
   const setTheme = useCallback((t: ThemeSetting) => {
     try {
       localStorage.setItem(KEY, t);

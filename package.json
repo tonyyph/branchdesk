@@ -28,6 +28,7 @@
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.1",
     "@tauri-apps/api": "^2.11.1",
+    "lucide-react": "^1.90.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
