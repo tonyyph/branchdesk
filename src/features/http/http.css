@@ -1,26 +1,121 @@
 /* ---- HTTP view (stage 09) ---- */
-.http-page {
-  grid-template-columns: minmax(0, 1fr);
+.page.http-page {
+  display: flex;
+  flex-direction: column;
+}
+.http-page > .note-msg {
+  margin: var(--space-3) var(--space-4) 0;
+}
+.http-page > .http-layout {
+  flex: 1;
 }
 .http-page .toolbar-title {
   flex: 1 0 auto;
 }
+/* saved requests + variables | request over response | history */
 .http-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 280px;
-  gap: var(--space-4);
-  align-items: start;
-  padding: var(--space-3) var(--space-4);
+  grid-template-columns: 250px minmax(0, 1fr);
   min-width: 0;
+  min-height: 0;
+}
+.http-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding-bottom: var(--space-4);
+}
+.http-page .http-list ul {
+  display: grid;
+}
+.http-page .http-list > p {
+  padding: 0 var(--space-4);
+}
+.http-page .http-item {
+  padding: 7px var(--space-4);
+  border-radius: 0;
+}
+.http-page .http-item:hover {
+  background: var(--sunken);
+}
+.http-page .http-item.is-selected {
+  background: var(--sel);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.http-page .http-method {
+  display: inline-block;
+  min-width: 4ch;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--add);
+}
+.http-page .http-method-POST,
+.http-page .http-method-PUT,
+.http-page .http-method-PATCH {
+  color: var(--chg);
+}
+.http-page .http-method-DELETE {
+  color: var(--miss);
+}
+.http-page .http-vars {
+  padding: 0 var(--space-4);
+}
+.http-page .http-vars .pane-title {
+  padding: 10px 0 2px;
+}
+.http-page .http-var {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.http-page .http-var > input {
+  grid-column: 1 / -1;
+}
+.http-page .http-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
   overflow: auto;
 }
-@media (max-width: 1180px) {
-  .http-layout {
-    grid-template-columns: 180px minmax(0, 1fr);
-  }
-  .http-vars {
-    grid-column: 1 / -1;
-  }
+.http-request {
+  display: grid;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.http-request > p {
+  margin: 0;
+}
+.http-below {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 200px;
+}
+.http-response-area {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 20px;
+}
+.http-nothing {
+  padding: 20px 0;
+  margin: 0;
+}
+.http-page .http-history {
+  width: 270px;
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+.http-page .http-history li {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.http-page .http-history .pane-title {
+  padding: var(--space-3) 14px 6px;
 }
 .http-list ul,
 .http-history ul,
@@ -73,8 +168,18 @@
   margin: 0;
   padding: 0;
   display: grid;
+  justify-items: start;
   gap: var(--space-1);
   min-width: 0;
+}
+.http-headers > .http-line {
+  justify-self: stretch;
+}
+.http-headers legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+  color: var(--faint);
 }
 .http-body-edit textarea,
 .backend-args textarea {
@@ -93,25 +198,28 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-m);
-  background: var(--warning-bg);
+  background: var(--warn-soft);
 }
 .http-confirm p {
   flex: 1 1 100%;
   margin: 0;
 }
-.http-result,
-.corr-panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  padding: var(--space-2) var(--space-3);
+.http-result {
   display: grid;
-  gap: var(--space-1);
+  gap: 6px;
   min-width: 0;
+}
+.http-response-area .corr-panel {
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--line);
 }
 .http-body {
   margin: 0;
-  max-height: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--sunken);
+  max-height: 420px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
