@@ -10,17 +10,18 @@ interface Props {
   max: number;
   /** The width Return / double-click restores. */
   initial: number;
-  /** `left`: the pane is left of the handle (dragging right widens it). */
-  pane: "left" | "right";
+  /** `left`: the pane is left of the handle (dragging right widens it); `bottom`: below it (dragging up makes it taller). */
+  pane: "left" | "right" | "bottom";
   onChange(width: number): void;
   className?: string;
 }
 
 const STEP = 16;
 
-/** A pane edge: drag it, or focus it and use ←/→ (⇧ for bigger steps), Home/End, Return to reset. */
+/** A pane edge: drag it, or focus it and use ←/→ (↑/↓ for a bottom pane; ⇧ for bigger steps), Home/End, Return to reset. */
 export function Splitter({ label, value, min, max, initial, pane, onChange, className }: Props) {
   const drag = useRef<{ x: number; start: number } | null>(null);
+  const vertical = pane === "bottom";
   // several keys can arrive before the next render (key repeat): count from the last value sent
   const sent = useRef<{ from: number; to: number } | null>(null);
   const base = () => (sent.current && sent.current.from === value ? sent.current.to : value);
@@ -30,18 +31,19 @@ export function Splitter({ label, value, min, max, initial, pane, onChange, clas
   };
   const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
   const sign = pane === "left" ? 1 : -1;
+  const at = (e: PointerEvent<HTMLDivElement>) => (vertical ? e.clientY : e.clientX);
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     e.currentTarget.focus();
-    drag.current = { x: e.clientX, start: value };
+    drag.current = { x: at(e), start: value };
   }
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
     if (!d) return;
-    change(clamp(d.start + sign * (e.clientX - d.x)));
+    change(clamp(d.start + sign * (at(e) - d.x)));
   }
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
     drag.current = null;
@@ -53,10 +55,16 @@ export function Splitter({ label, value, min, max, initial, pane, onChange, clas
       e.preventDefault();
       change(clamp(base() + n));
     };
-    switch (e.key) {
+    switch (vertical ? { ArrowUp: "grow", ArrowDown: "shrink" }[e.key] ?? e.key : e.key) {
+      case "grow":
+        return by(step);
+      case "shrink":
+        return by(-step);
       case "ArrowLeft":
+        if (vertical) return;
         return by(-sign * step);
       case "ArrowRight":
+        if (vertical) return;
         return by(sign * step);
       case "Home":
         e.preventDefault();
@@ -73,14 +81,14 @@ export function Splitter({ label, value, min, max, initial, pane, onChange, clas
   return (
     <div
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={vertical ? "horizontal" : "vertical"}
       aria-label={label}
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
-      aria-valuetext={`${value} points wide`}
+      aria-valuetext={`${value} points ${vertical ? "high" : "wide"}`}
       tabIndex={0}
-      title={`${label} — drag, or use ← → (Return resets)`}
+      title={`${label} — drag, or use ${vertical ? "↑ ↓" : "← →"} (Return resets)`}
       className={`splitter${className ? ` ${className}` : ""}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

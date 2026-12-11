@@ -127,7 +127,7 @@ describe("Compare", () => {
       candidateRunId: "bad",
       volatileFields: null,
     });
-    expect(within(screen.getByRole("region", { name: "Result" })).getByText("First difference")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Result" })).getByText("Runs diverge at")).toBeTruthy();
     click("Jump to first difference"); // action 2
 
     const inspector = await screen.findByRole("complementary", { name: "Row details" });
@@ -146,16 +146,37 @@ describe("Compare", () => {
 
   it("every row states its status in words, not only color", async () => {
     await openSampleToCompare();
+    // Differences (the default when runs differ): unchanged steps are folded away
+    expect(rowsIn()).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Differences" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("7 unchanged steps")).toBeTruthy();
+    click("All steps");
     const options = rowsIn();
     expect(options).toHaveLength(COMPARE.rows.length);
     const changed = options.filter((o) => o.textContent?.includes("Changed"));
     expect(changed).toHaveLength(2);
     expect(options.filter((o) => o.textContent?.includes("Same"))).toHaveLength(14);
-    expect(changed[0]?.textContent).toContain("after_count 2 → 3");
+    expect(changed[0]?.textContent).toContain("after_count: 2");
+    expect(changed[0]?.textContent).toContain("after_count: 3 +8 more");
+  });
+
+  it("U folds unchanged steps, N moves to the next difference", async () => {
+    const list = await openSampleToCompare();
+    list.focus();
+    fireEvent.keyDown(list, { key: "u" });
+    expect(rowsIn()).toHaveLength(COMPARE.rows.length);
+    fireEvent.keyDown(list, { key: "Home" });
+    fireEvent.keyDown(list, { key: "n" });
+    expect(list.getAttribute("aria-activedescendant")).toBe(`row-${COMPARE.first_difference?.row}`);
+    fireEvent.keyDown(list, { key: "u" });
+    expect(rowsIn()).toHaveLength(2);
+    // a selected row stays on screen even when its neighbours fold
+    expect(list.getAttribute("aria-activedescendant")).toBe(`row-${COMPARE.first_difference?.row}`);
   });
 
   it("arrow keys move, Enter opens, Escape closes and focus returns to the same row", async () => {
     const list = await openSampleToCompare();
+    click("All steps");
     list.focus();
     fireEvent.keyDown(list, { key: "ArrowDown" });
     fireEvent.keyDown(list, { key: "ArrowDown" });
@@ -230,6 +251,7 @@ describe("Compare", () => {
     render(<App />);
     await openSample();
     await screen.findByRole("listbox");
+    click("All steps");
     const first = rowsIn()[0];
     expect(first?.textContent).toContain("ambiguous pairing");
     if (first) fireEvent.click(first);
@@ -247,6 +269,7 @@ describe("Compare", () => {
     render(<App />);
     await openSample();
     await screen.findByRole("listbox");
+    click("All steps");
     const first = rowsIn()[0];
     if (first) fireEvent.click(first);
     const pre = screen.getByLabelText("Baseline payload");
@@ -511,11 +534,10 @@ describe("Git context", () => {
     // Compare shows both sides with committed and uncommitted context
     click("Compare");
     const strip = await screen.findByRole("region", { name: "Git context" });
-    await waitFor(() => expect(strip.textContent).toContain("1 commit only in candidate, 1 file differs."));
-    expect(strip.textContent).toMatch(/Baseline\s*main @ a43eb5e\s*1 staged, 1 unstaged/);
-    expect(strip.textContent).toContain("fix/dedupe-merge @ 5f8fd8a");
-    expect(strip.textContent).toContain("Dedupe merged rows by id");
-    expect(strip.textContent).toContain("2 paths differ: src/cache.ts, src/sync.ts");
+    await waitFor(() => expect(strip.textContent).toContain("1 commit only in candidate: “Dedupe merged rows by id” · 1 file differs"));
+    expect(strip.textContent).toMatch(/main @ a43eb5e\s*→\s*fix\/dedupe-merge @ 5f8fd8a/);
+    expect(within(strip).getByTitle("Baseline: 1 staged, 1 unstaged")).toBeTruthy();
+    expect(strip.textContent).toContain("2 uncommitted paths differ: src/cache.ts, src/sync.ts");
 
     // after a restart, Notes still shows the diff as it was on main
     await waitFor(() => expect(store.session).toMatchObject({ view: "compare" }));
@@ -1332,10 +1354,11 @@ describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
     fireEvent.keyDown(edge, { key: "End" });
     expect(edge.getAttribute("aria-valuenow")).toBe("360");
     click("Jump to first difference");
-    const inspectorEdge = await screen.findByRole("separator", { name: "Resize row details" });
-    fireEvent.keyDown(inspectorEdge, { key: "ArrowLeft" }); // the inspector is right of its edge: ← widens it
-    expect(inspectorEdge.getAttribute("aria-valuenow")).toBe("336");
-    expect(JSON.parse(localStorage.getItem("branchdesk.layout") ?? "{}")).toEqual({ sidebar: 360, inspector: 336 });
+    const detailEdge = await screen.findByRole("separator", { name: "Resize row details" });
+    expect(detailEdge.getAttribute("aria-orientation")).toBe("horizontal");
+    fireEvent.keyDown(detailEdge, { key: "ArrowUp" }); // the pane is under its edge: ↑ makes it taller
+    expect(detailEdge.getAttribute("aria-valuenow")).toBe("416");
+    expect(JSON.parse(localStorage.getItem("branchdesk.layout") ?? "{}")).toEqual({ sidebar: 360, detail: 416 });
     cleanup();
     await openSampleToCompare();
     expect(screen.getByRole("separator", { name: "Resize sidebar" }).getAttribute("aria-valuenow")).toBe("360");

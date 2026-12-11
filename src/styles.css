@@ -179,6 +179,9 @@ input {
 .muted {
   color: var(--text-muted);
 }
+.faint {
+  color: var(--faint);
+}
 .small {
   font-size: var(--text-sm);
 }
@@ -469,9 +472,10 @@ input {
 .btn-danger:disabled {
   opacity: 0.5;
 }
-/* shortcut shown inside a button: "Jump to first difference ⌘J" */
-.btn-key {
-  font: inherit;
+/* shortcut shown inside a button ("Jump to first difference ⌘J"); drawn by CSS so the
+   button's text and accessible name stay the action alone */
+[data-key]::after {
+  content: attr(data-key);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: 400;
@@ -768,13 +772,20 @@ input {
   text-overflow: ellipsis;
   color: var(--text);
 }
+/* hints that do not fit wrap onto a hidden second line: whole chips, never a cut one */
 .statusbar-keys {
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  height: 26px;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   justify-content: flex-end;
+}
+.statusbar-key {
+  height: 26px;
 }
 .statusbar-key {
   display: inline-flex;

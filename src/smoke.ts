@@ -625,7 +625,7 @@ async function gitPhaseTwo(checks: SmokeCheck[]) {
       const t = textOf(".git-strip");
       expect(t.includes("Dedupe merged rows by id"), "commit subject");
       expect(t.includes("main @") && t.includes("fix/dedupe-merge @"), "both heads");
-      expect(/Uncommitted\s*(1 path differs|\d+ paths differ): /.test(t), "uncommitted paths differ");
+      expect(/(1 uncommitted path differs|\d+ uncommitted paths differ): /.test(t), "uncommitted paths differ");
       await reopenInspector();
       await settle();
       const problems = layoutProblems();
@@ -1701,12 +1701,17 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
       if (!document.querySelector("aside.inspector")) buttonNamed("Jump to first difference")?.click();
       const iedge = await waitFor(() => document.querySelector<HTMLElement>("[role=separator][aria-label='Resize row details']"), 5000, `inspector edge (inspector ${document.querySelector("aside.inspector") ? "open" : "closed"})`);
       iedge.focus();
-      for (let i = 0; i < 2; i++) iedge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+      iedge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); // start from 400
       await settle();
-      const insp = document.querySelector("aside.inspector")?.getBoundingClientRect().width ?? 0;
+      const h0 = document.querySelector("aside.inspector")?.getBoundingClientRect().height ?? 0;
+      // the row details sit under the timeline: ↑ makes them taller
+      for (let i = 0; i < 2; i++) iedge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      await settle();
+      const insp = document.querySelector("aside.inspector")?.getBoundingClientRect().height ?? 0;
+      expect(insp < h0 - 20, `row details ${Math.round(h0)} → ${Math.round(insp)} px high after ↓↓`);
       const problems = layoutProblems();
       expect(problems.length === 0, problems.join("; "));
-      return `sidebar 232→280 px, inspector ${iedge.getAttribute("aria-valuenow")} px (measured ${Math.round(insp)}); no clipped control`;
+      return `sidebar 232→280 px, row details ${iedge.getAttribute("aria-valuenow")} px high (measured ${Math.round(h0)}→${Math.round(insp)}); no clipped control`;
     }),
   );
   const sample = await currentInvestigation();

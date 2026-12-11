@@ -39,6 +39,7 @@ import { DatabaseView } from "./features/database/DatabaseView";
 import { ExportView } from "./features/handoff/ExportView";
 import { RetestView } from "./features/handoff/RetestView";
 import { RecordedRuns, recordedRuns } from "./features/compare/RecordedRuns";
+import { anchorOf, sameAnchor } from "./features/compare/anchor";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
 import { parseSession } from "./features/session/session";
@@ -90,9 +91,9 @@ const DEFAULT_KEYS: [string, string][] = [
 const VIEW_KEYS: Partial<Record<View, [string, string][]>> = {
   compare: [
     ["↑↓", "Move"],
-    ["⏎", "Details"],
+    ["N", "Next difference"],
+    ["U", "Unchanged steps"],
     ["⌘J", "First difference"],
-    ["⌘F", "Find"],
     ["Esc", "Close"],
   ],
   notes: [
@@ -610,8 +611,8 @@ export default function App() {
         baseline={recordedPair.baseline}
         candidate={recordedPair.candidate}
         onPairChange={(baseline, candidate) => setRecordedPair({ baseline, candidate })}
-        inspectorWidth={layout.inspector}
-        onInspectorWidth={(w) => setLayout({ inspector: w })}
+        detailHeight={layout.detail}
+        onDetailHeight={(h) => setLayout({ detail: h })}
         context={
           <p className="strip small">
             Recorded live runs.{" "}
@@ -637,8 +638,8 @@ export default function App() {
         }}
         initialAnchor={nav.anchor}
         initialOpen={nav.open}
-        inspectorWidth={layout.inspector}
-        onInspectorWidth={(w) => setLayout({ inspector: w })}
+        detailHeight={layout.detail}
+        onDetailHeight={(h) => setLayout({ detail: h })}
         onSelectionChange={(anchor, open) => setSelection({ anchor, open })}
         context={
           inv && store.status === "ready" ? (
@@ -650,7 +651,7 @@ export default function App() {
             />
           ) : null
         }
-        renderPin={(result, row) => (
+        renderPin={(result, row, render) => (
           <PinPanel
             key={`${row.baseline?.index ?? "-"}:${row.candidate?.index ?? "-"}`}
             investigation={inv}
@@ -660,8 +661,14 @@ export default function App() {
             onPinned={onPinned}
             onNoteCreated={onNoteCreated}
             onNoteSaved={onNoteSaved}
+            render={render}
           />
         )}
+        isPinned={(result, row) => {
+          if (!inv || inv.evidence.length === 0) return false;
+          const a = anchorOf(result, row);
+          return inv.evidence.some((e) => sameAnchor(e.provenance.anchor, a));
+        }}
       />
     );
   } else {

@@ -200,39 +200,53 @@
   font-style: italic;
 }
 
-/* ---- strip under the Compare toolbar ---- */
+/* ---- strip under the Compare toolbar: one 32 px line ---- */
 .git-strip {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-6);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-sunken);
-}
-.strip-sides,
-.strip-diff {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.strip-diff {
-  flex: 1 1 22em; /* below that it moves to its own line instead of being squeezed under the link */
-}
-.strip-diff p {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-}
-.strip-side {
-  display: flex;
+  align-items: center;
   gap: var(--space-2);
-  align-items: baseline;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--muted);
+  white-space: nowrap;
 }
 .strip-label {
-  display: inline-block;
-  min-width: 7.5em;
-  margin-right: var(--space-2);
-  color: var(--text-muted);
+  flex: none;
+  font-weight: 600;
+  color: var(--faint);
+}
+.strip-diff {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.strip-head {
+  flex: none;
+  color: var(--text);
+}
+.strip-head .badge {
+  margin-left: var(--space-1);
+}
+.strip-arrow,
+.strip-sep {
+  flex: none;
+  color: var(--faint);
+}
+.strip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.git-strip > .btn-link {
+  flex: none;
 }
 
 /* ---- git evidence in Notes ---- */
