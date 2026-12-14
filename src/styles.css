@@ -1,7 +1,8 @@
-/* Branchdesk tokens. 4 px spacing baseline, Be Vietnam Pro + system mono.
-   Theme: `system` follows macOS; html[data-theme=light|dark] overrides.
-   Soft mist surfaces (no pure white, no near-black), gentle contrast that
-   still meets AA for text, muted accent and status inks. */
+/* Branchdesk tokens. 4 px spacing baseline.
+   Palette: ION — Modern Technology (Electric Indigo, Cyber Cyan, Digital
+   Violet over Graphite / Arctic Silver), Industrial Amber for the brand.
+   Type: Inter (text), Space Grotesk (headings), JetBrains Mono (code).
+   Theme: `system` follows macOS; html[data-theme=light|dark] overrides. */
 :root {
   --space-1: 4px;
   --space-2: 8px;
@@ -18,8 +19,9 @@
   --sidebar-width: 232px;
   --inspector-width: 320px;
 
-  --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-display: "Space Grotesk", "Inter", -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;
@@ -33,38 +35,51 @@
   --dur-2: 180ms;
   --dur-3: 260ms;
 
-  --bg: #edf0f1;
-  --panel: #f3f5f6;
-  --surface: #fafbfb;
-  --sunken: #f0f2f4;
-  --line: #e2e6e9;
-  --line-soft: #eaedef;
-  --line2: #d3d9dd;
-  --rail: #b8c0c6;
-  --text: #252a30;
-  --muted: #4d555e;
-  --faint: #626a74;
-  --accent: #4a62c4;
+  /* ION — Arctic Silver (light). Inks marked * are darkened from the ION
+     sheet so every text ink is >= 4.5:1 on bg, panel, surface and sel. */
+  --bg: #f5f7fb;
+  --panel: #edf1f7;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --sunken: #edf1f7;
+  --line: #e0e5ef;
+  --line-soft: #e9eef6;
+  --line2: #c5cedf;
+  --rail: #a0abbd;
+  --text: #111827;
+  --muted: #49566d;
+  --faint: #5e6b82; /* * ION #66738a */
+  --disabled: #a0abbd;
+  --accent: #4856e8;
+  --accent-hover: #3946d5;
+  --accent-pressed: #303ab5;
   --on-accent: #ffffff;
-  --accent-soft: #e9ecf8;
-  --sel: #e7ebf7;
-  --chg: #7d56b0;
-  --chg-soft: #f1ecf8;
-  --add: #2a7246;
-  --add-soft: #e5f2ea;
-  --miss: #b04a3e;
-  --miss-soft: #fbebe8;
-  --warn: #8f5d17;
-  --warn-soft: #f8efdf;
-  --src2: #267279;
-  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(0 0 0 / 5%) 5px 6px);
-  --shadow-xs: 0 1px 2px rgb(30 40 50 / 5%);
-  --shadow-sm: 0 1px 2px rgb(30 40 50 / 4%), 0 4px 14px rgb(30 40 50 / 5%);
-  --shadow: 0 0 0 1px rgb(30 40 50 / 7%), 0 12px 32px rgb(30 40 50 / 11%), 0 32px 80px rgb(30 40 50 / 12%);
-  --shadow-pill: 0 6px 20px rgb(0 0 0 / 22%);
-  --hover: rgb(30 40 50 / 4%);
-  --press: rgb(30 40 50 / 7%);
-  --backdrop: rgb(30 36 44 / 18%);
+  --accent-soft: #e8ebff;
+  --sel: #e8ebff;
+  --chg: #7946d9;
+  --chg-soft: #f3edff;
+  --add: #087653;
+  --add-soft: #e3f8ef;
+  --miss: #bc2a44; /* * ION #cb304b */
+  --miss-soft: #ffe8ed;
+  --warn: #925600;
+  --warn-soft: #fff3d8;
+  --info: #1764c0;
+  --info-soft: #e5f0ff;
+  --src2: #08677d; /* * ION cyan 800; #007e99 is 4.0:1 on sel */
+  --amber: #ffac48;
+  --gradient-primary: linear-gradient(135deg, #4856e8, #7946d9);
+  --gradient-tech: linear-gradient(135deg, #4856e8, #007e99);
+  --gradient-ai: linear-gradient(135deg, #007e99, #4856e8, #7946d9);
+  --glow-primary: 0 0 24px #4856e81a;
+  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(23 37 84 / 5%) 5px 6px);
+  --shadow-xs: 0 1px 2px #1725540a;
+  --shadow-sm: 0 2px 8px #1725540a, 0 1px 2px #1725540d;
+  --shadow: 0 0 0 1px #1725540f, 0 20px 60px #1725541f;
+  --shadow-pill: 0 6px 20px rgb(23 37 84 / 20%);
+  --hover: rgb(23 37 84 / 4%);
+  --press: rgb(23 37 84 / 7%);
+  --backdrop: rgb(17 24 39 / 18%);
   color-scheme: light;
 
   /* older names, kept so every view follows the tokens above */
@@ -93,72 +108,96 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #191c21;
-    --panel: #1e2127;
-    --surface: #23272d;
-    --sunken: #1b1e23;
-    --line: #2f343b;
-    --line-soft: #292d34;
-    --line2: #3c424a;
-    --rail: #59606a;
-    --text: #dde1e6;
-    --muted: #a1a8b1;
-    --faint: #959ca6;
-    --accent: #9daef0;
-    --on-accent: #151a32;
-    --accent-soft: #2a3050;
-    --sel: #2a3147;
-    --chg: #c2a9e6;
-    --chg-soft: #322b43;
-    --add: #8cc8a0;
-    --add-soft: #22332a;
-    --miss: #eb9a8f;
-    --miss-soft: #3c2a28;
-    --warn: #e0b46f;
-    --warn-soft: #3a3123;
-    --src2: #7cc3c8;
+    /* ION — Midnight Graphite (dark); * as in light */
+    --bg: #090b10;
+    --panel: #0e1118;
+    --surface: #141821;
+    --surface-elevated: #1b202c;
+    --sunken: #0e1118;
+    --line: #282f3e;
+    --line-soft: #1f2531;
+    --line2: #3a4356;
+    --rail: #505c73;
+    --text: #f1f5fc;
+    --muted: #a2aec3;
+    --faint: #8794ac; /* * ION #7d8aa3 */
+    --disabled: #505c73;
+    --accent: #818cff;
+    --accent-hover: #9ba4ff;
+    --accent-pressed: #6472ef;
+    --on-accent: #0b0e1a;
+    --accent-soft: #202546;
+    --sel: #202546;
+    --chg: #b49aff;
+    --chg-soft: #241a3d;
+    --add: #38d9a2;
+    --add-soft: #102d26;
+    --miss: #ff7185;
+    --miss-soft: #351b26;
+    --warn: #f5ba53;
+    --warn-soft: #302619;
+    --info: #64adff;
+    --info-soft: #142942;
+    --src2: #36d5ef;
+    --amber: #ffac48;
+    --gradient-primary: linear-gradient(135deg, #818cff, #b49aff);
+    --gradient-tech: linear-gradient(135deg, #818cff, #36d5ef);
+    --gradient-ai: linear-gradient(135deg, #36d5ef, #818cff, #b49aff);
+    --glow-primary: 0 0 24px #818cff26;
     --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
-    --shadow-xs: 0 1px 2px rgb(0 0 0 / 25%);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 22%), 0 6px 16px rgb(0 0 0 / 18%);
-    --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 16px 40px rgb(0 0 0 / 32%), 0 40px 100px rgb(0 0 0 / 28%);
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-sm: 0 4px 16px #00000026, 0 1px 2px rgb(0 0 0 / 25%);
+    --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 20px 60px #00000066;
     --hover: rgb(255 255 255 / 4.5%);
     --press: rgb(255 255 255 / 8%);
-    --backdrop: rgb(10 12 16 / 38%);
+    --backdrop: rgb(4 6 10 / 50%);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #191c21;
-  --panel: #1e2127;
-  --surface: #23272d;
-  --sunken: #1b1e23;
-  --line: #2f343b;
-  --line-soft: #292d34;
-  --line2: #3c424a;
-  --rail: #59606a;
-  --text: #dde1e6;
-  --muted: #a1a8b1;
-  --faint: #959ca6;
-  --accent: #9daef0;
-  --on-accent: #151a32;
-  --accent-soft: #2a3050;
-  --sel: #2a3147;
-  --chg: #c2a9e6;
-  --chg-soft: #322b43;
-  --add: #8cc8a0;
-  --add-soft: #22332a;
-  --miss: #eb9a8f;
-  --miss-soft: #3c2a28;
-  --warn: #e0b46f;
-  --warn-soft: #3a3123;
-  --src2: #7cc3c8;
+  /* ION — Midnight Graphite (dark); * as in light */
+  --bg: #090b10;
+  --panel: #0e1118;
+  --surface: #141821;
+  --surface-elevated: #1b202c;
+  --sunken: #0e1118;
+  --line: #282f3e;
+  --line-soft: #1f2531;
+  --line2: #3a4356;
+  --rail: #505c73;
+  --text: #f1f5fc;
+  --muted: #a2aec3;
+  --faint: #8794ac; /* * ION #7d8aa3 */
+  --disabled: #505c73;
+  --accent: #818cff;
+  --accent-hover: #9ba4ff;
+  --accent-pressed: #6472ef;
+  --on-accent: #0b0e1a;
+  --accent-soft: #202546;
+  --sel: #202546;
+  --chg: #b49aff;
+  --chg-soft: #241a3d;
+  --add: #38d9a2;
+  --add-soft: #102d26;
+  --miss: #ff7185;
+  --miss-soft: #351b26;
+  --warn: #f5ba53;
+  --warn-soft: #302619;
+  --info: #64adff;
+  --info-soft: #142942;
+  --src2: #36d5ef;
+  --amber: #ffac48;
+  --gradient-primary: linear-gradient(135deg, #818cff, #b49aff);
+  --gradient-tech: linear-gradient(135deg, #818cff, #36d5ef);
+  --gradient-ai: linear-gradient(135deg, #36d5ef, #818cff, #b49aff);
+  --glow-primary: 0 0 24px #818cff26;
   --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 25%);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 22%), 0 6px 16px rgb(0 0 0 / 18%);
-  --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 16px 40px rgb(0 0 0 / 32%), 0 40px 100px rgb(0 0 0 / 28%);
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-sm: 0 4px 16px #00000026, 0 1px 2px rgb(0 0 0 / 25%);
+  --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 20px 60px #00000066;
   --hover: rgb(255 255 255 / 4.5%);
   --press: rgb(255 255 255 / 8%);
-  --backdrop: rgb(10 12 16 / 38%);
+  --backdrop: rgb(4 6 10 / 50%);
   color-scheme: dark;
 }
 
@@ -2793,4 +2832,95 @@ input[type="radio"] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* ===================================================================
+   ION layer: type roles, CTA gradient, glow only on the moments that
+   matter, the AI gradient for the agent, Industrial Amber for the brand.
+   Colours come from the ION tokens at the top of this file.
+   =================================================================== */
+h1,
+h2,
+.wordmark,
+.empty h2,
+.launcher-start h1 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+:root {
+  letter-spacing: -0.003em;
+  font-feature-settings: "cv11", "ss03";
+}
+/* counts, sizes, times: figures line up */
+.nav-count,
+.statusbar,
+.launcher-item-meta,
+.topbar-badge,
+[data-numeric] {
+  font-variant-numeric: tabular-nums;
+}
+code,
+kbd,
+.mono {
+  font-feature-settings: "calt" 0;
+}
+
+/* overlays sit one step above the content */
+:root {
+  --overlay: color-mix(in srgb, var(--surface-elevated) 82%, transparent);
+}
+
+/* CTA: the Primary gradient, glow on hover and keyboard focus only */
+.btn-primary {
+  border-color: transparent;
+  background: var(--gradient-primary);
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 1px 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.btn-primary:hover:not(:disabled) {
+  filter: none;
+  background:
+    linear-gradient(rgb(255 255 255 / 8%), rgb(255 255 255 / 8%)),
+    var(--gradient-primary);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 24%),
+    var(--glow-primary),
+    0 4px 14px -6px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.btn-primary:active:not(:disabled) {
+  filter: none;
+  background:
+    linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)),
+    var(--gradient-primary);
+}
+.btn-primary:focus-visible {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent), var(--glow-primary);
+}
+.btn-primary:disabled {
+  background: var(--sunken);
+  color: var(--disabled);
+}
+
+/* the agent page is the one AI feature: it carries the AI gradient */
+.agent-status-dot {
+  background: var(--gradient-ai);
+}
+.agent-thread h2 {
+  background: var(--gradient-ai);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Industrial Amber: the brand mark, used once per screen */
+.launcher-item[data-last] .launcher-item-icon {
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
+  color: color-mix(in srgb, var(--amber) 55%, var(--text));
+}
+.launcher-icon {
+  box-shadow:
+    0 10px 24px -10px rgb(0 0 0 / 45%),
+    0 0 0 1px color-mix(in srgb, var(--amber) 22%, transparent);
 }

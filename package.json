@@ -26,7 +26,9 @@
     "load": "node scripts/load.mjs"
   },
   "dependencies": {
-    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
     "@tauri-apps/api": "^2.11.1",
     "lucide-react": "^1.90.0",
     "react": "^19.1.0",
