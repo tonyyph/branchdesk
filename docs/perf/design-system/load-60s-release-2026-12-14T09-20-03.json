@@ -1,0 +1,571 @@
+{
+ "machine": {
+  "model": "MacBookPro18,2",
+  "cpu": "Apple M1 Max",
+  "mem_gb": 64,
+  "macos": "26.4 (25E246)",
+  "binary": "Mach-O 64-bit executable x86_64",
+  "profile": "release",
+  "rosetta": "0",
+  "app_version": "0.1.0"
+ },
+ "secs": 60,
+ "exit": 0,
+ "result": {
+  "secs": 60,
+  "received": 30058,
+  "dropped": 0,
+  "ingest": {
+   "n": 30058,
+   "p50": 61,
+   "p95": 107,
+   "p99": 111,
+   "max": 118
+  },
+  "input": {
+   "n": 57,
+   "p50": 16,
+   "p95": 33,
+   "p99": 38,
+   "max": 38
+  },
+  "select": {
+   "n": 57,
+   "p50": 33,
+   "p95": 34,
+   "p99": 39,
+   "max": 39
+  }
+ },
+ "burst": {
+  "delivered_to_ui": 199221,
+  "gap_items": 0,
+  "poll": {
+   "n": 172,
+   "p50": 7,
+   "p95": 10,
+   "p99": 11,
+   "max": 12
+  },
+  "received": 200440,
+  "dropped": 0,
+  "evicted_before_poll": 150442
+ },
+ "budget_app_webcontent_rss_mb": {
+  "first": 381.2,
+  "max": 437.1,
+  "last": 437.1
+ },
+ "app_webcontent_footprint_mb": {
+  "first": 247,
+  "max": 259,
+  "last": 259
+ },
+ "footprint_total_mb": {
+  "first": 328.6,
+  "max": 329.6,
+  "last": 329.6
+ },
+ "rss_total_mb": {
+  "first": 471.2,
+  "max": 516.8,
+  "last": 516.8
+ },
+ "app_rss_mb": {
+  "first": 140.4,
+  "max": 140.4,
+  "last": 135.7
+ },
+ "fds": {
+  "first": 76,
+  "max": 76,
+  "last": 76
+ },
+ "stop_start": {
+  "before": {
+   "t": 63,
+   "app_rss_mb": 98.7,
+   "webkit_rss_mb": 291.2,
+   "total_footprint_mb": 261.7,
+   "app_webcontent_rss_mb": 292.9,
+   "app_webcontent_footprint_mb": 178,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 87.1,
+     "footprint_mb": 71
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63.9,
+     "footprint_mb": 78
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 16,
+     "footprint_mb": 5.7
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 205.8,
+     "footprint_mb": 107
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 76,
+   "descendants": 0
+  },
+  "after": {
+   "t": 76,
+   "app_rss_mb": 135.7,
+   "webkit_rss_mb": 381.1,
+   "total_footprint_mb": 308.6,
+   "app_webcontent_rss_mb": 437.1,
+   "app_webcontent_footprint_mb": 251,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 135.7,
+     "footprint_mb": 151
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63.8,
+     "footprint_mb": 52
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 16,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 301.4,
+     "footprint_mb": 100
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 76,
+   "descendants": 0,
+   "service_pids_alive": []
+  }
+ },
+ "leftover_service_pids": [],
+ "report": [
+  "BRANCHDESK_SMOKE PASS load.setup — Live, synthetic 500 lines/s, record to disk on, 60 s",
+  "BRANCHDESK_SMOKE PASS load.steady_500_per_s — {\"secs\":60,\"received\":30058,\"dropped\":0,\"ingest\":{\"n\":30058,\"p50\":61,\"p95\":107,\"p99\":111,\"max\":118},\"input\":{\"n\":57,\"p50\":16,\"p95\":33,\"p99\":38,\"max\":38},\"select\":{\"n\":57,\"p50\":33,\"p95\":34,\"p99\":39,\"max\":39}}",
+  "BRANCHDESK_SMOKE PASS load.burst_20000_per_s — {\"delivered_to_ui\":199221,\"gap_items\":0,\"poll\":{\"n\":172,\"p50\":7,\"p95\":10,\"p99\":11,\"max\":12},\"received\":200440,\"dropped\":0,\"evicted_before_poll\":150442}",
+  "BRANCHDESK_SMOKE PASS load.stop_start_30 — 30 × start/stop of a service with a grandchild, 120 items seen"
+ ],
+ "windows": [
+  {
+   "t": 11,
+   "ingest": {
+    "n": 5256,
+    "p50": 58,
+    "p95": 104,
+    "p99": 109,
+    "max": 117
+   },
+   "input": {
+    "n": 10,
+    "p50": 16,
+    "p95": 33,
+    "p99": 33,
+    "max": 33
+   },
+   "select": {
+    "n": 10,
+    "p50": 33,
+    "p95": 34,
+    "p99": 34,
+    "max": 34
+   },
+   "visible": "visible",
+   "focused": false,
+   "hidden_ms": 0,
+   "counters": "Received 5,256; In buffer 5,257 (2.0 MB); Dropped 0; Gaps 0"
+  },
+  {
+   "t": 21,
+   "ingest": {
+    "n": 5264,
+    "p50": 60,
+    "p95": 106,
+    "p99": 111,
+    "max": 118
+   },
+   "input": {
+    "n": 10,
+    "p50": 16,
+    "p95": 33,
+    "p99": 33,
+    "max": 33
+   },
+   "select": {
+    "n": 10,
+    "p50": 33,
+    "p95": 34,
+    "p99": 34,
+    "max": 34
+   },
+   "visible": "visible",
+   "focused": false,
+   "hidden_ms": 0,
+   "counters": "Received 10,571; In buffer 10,572 (4.0 MB); Dropped 0; Gaps 0"
+  },
+  {
+   "t": 32,
+   "ingest": {
+    "n": 5310,
+    "p50": 61,
+    "p95": 107,
+    "p99": 112,
+    "max": 115
+   },
+   "input": {
+    "n": 10,
+    "p50": 17,
+    "p95": 38,
+    "p99": 38,
+    "max": 38
+   },
+   "select": {
+    "n": 10,
+    "p50": 33,
+    "p95": 34,
+    "p99": 34,
+    "max": 34
+   },
+   "visible": "visible",
+   "focused": true,
+   "hidden_ms": 0,
+   "counters": "Received 15,830; In buffer 15,831 (6.1 MB); Dropped 0; Gaps 0"
+  },
+  {
+   "t": 42,
+   "ingest": {
+    "n": 5223,
+    "p50": 61,
+    "p95": 107,
+    "p99": 113,
+    "max": 118
+   },
+   "input": {
+    "n": 10,
+    "p50": 16,
+    "p95": 24,
+    "p99": 24,
+    "max": 24
+   },
+   "select": {
+    "n": 10,
+    "p50": 33,
+    "p95": 39,
+    "p99": 39,
+    "max": 39
+   },
+   "visible": "visible",
+   "focused": false,
+   "hidden_ms": 0,
+   "counters": "Received 21,103; In buffer 21,104 (8.1 MB); Dropped 0; Gaps 0"
+  },
+  {
+   "t": 53,
+   "ingest": {
+    "n": 5315,
+    "p50": 61,
+    "p95": 107,
+    "p99": 112,
+    "max": 117
+   },
+   "input": {
+    "n": 10,
+    "p50": 17,
+    "p95": 33,
+    "p99": 33,
+    "max": 33
+   },
+   "select": {
+    "n": 10,
+    "p50": 33,
+    "p95": 34,
+    "p99": 34,
+    "max": 34
+   },
+   "visible": "visible",
+   "focused": false,
+   "hidden_ms": 0,
+   "counters": "Received 26,368; In buffer 26,369 (10.1 MB); Dropped 0; Gaps 0"
+  }
+ ],
+ "samples": [
+  {
+   "t": 15,
+   "app_rss_mb": 68.4,
+   "webkit_rss_mb": 277.5,
+   "total_footprint_mb": 321.6,
+   "app_webcontent_rss_mb": 265.3,
+   "app_webcontent_footprint_mb": 238,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 68.3,
+     "footprint_mb": 48
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 64.7,
+     "footprint_mb": 78
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 15.9,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 197,
+     "footprint_mb": 190
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 77,
+   "descendants": 0
+  },
+  {
+   "t": 25,
+   "app_rss_mb": 71.6,
+   "webkit_rss_mb": 283.1,
+   "total_footprint_mb": 331.6,
+   "app_webcontent_rss_mb": 276.1,
+   "app_webcontent_footprint_mb": 246,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 71.6,
+     "footprint_mb": 52
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 62.6,
+     "footprint_mb": 80
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 15.9,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 204.5,
+     "footprint_mb": 194
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 77,
+   "descendants": 0
+  },
+  {
+   "t": 36,
+   "app_rss_mb": 75.4,
+   "webkit_rss_mb": 284.4,
+   "total_footprint_mb": 284.6,
+   "app_webcontent_rss_mb": 280.2,
+   "app_webcontent_footprint_mb": 202,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 75.2,
+     "footprint_mb": 55
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63,
+     "footprint_mb": 77
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 15.9,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 205,
+     "footprint_mb": 147
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 77,
+   "descendants": 0
+  },
+  {
+   "t": 45,
+   "app_rss_mb": 80,
+   "webkit_rss_mb": 285.8,
+   "total_footprint_mb": 245.6,
+   "app_webcontent_rss_mb": 286,
+   "app_webcontent_footprint_mb": 162,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 79.8,
+     "footprint_mb": 60
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63.5,
+     "footprint_mb": 78
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 15.9,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 206.2,
+     "footprint_mb": 102
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 77,
+   "descendants": 0
+  },
+  {
+   "t": 55,
+   "app_rss_mb": 84,
+   "webkit_rss_mb": 285.9,
+   "total_footprint_mb": 247.7,
+   "app_webcontent_rss_mb": 290.3,
+   "app_webcontent_footprint_mb": 166,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 83.9,
+     "footprint_mb": 64
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63.4,
+     "footprint_mb": 76
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 16,
+     "footprint_mb": 5.7
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 206.4,
+     "footprint_mb": 102
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 77,
+   "descendants": 0
+  },
+  {
+   "t": 65,
+   "app_rss_mb": 140.4,
+   "webkit_rss_mb": 330.8,
+   "total_footprint_mb": 328.6,
+   "app_webcontent_rss_mb": 381.2,
+   "app_webcontent_footprint_mb": 247,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 134.3,
+     "footprint_mb": 135
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63.9,
+     "footprint_mb": 76
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 16,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 246.9,
+     "footprint_mb": 112
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 76,
+   "descendants": 0
+  },
+  {
+   "t": 75,
+   "app_rss_mb": 135.7,
+   "webkit_rss_mb": 381.1,
+   "total_footprint_mb": 329.6,
+   "app_webcontent_rss_mb": 437.1,
+   "app_webcontent_footprint_mb": 259,
+   "procs": [
+    {
+     "pid": 75509,
+     "name": "branchdesk",
+     "rss_mb": 135.7,
+     "footprint_mb": 151
+    },
+    {
+     "pid": 75510,
+     "name": "com.apple.WebKit.GPU",
+     "rss_mb": 63.8,
+     "footprint_mb": 65
+    },
+    {
+     "pid": 75511,
+     "name": "com.apple.WebKit.Networking",
+     "rss_mb": 16,
+     "footprint_mb": 5.6
+    },
+    {
+     "pid": 75512,
+     "name": "com.apple.WebKit.WebContent",
+     "rss_mb": 301.4,
+     "footprint_mb": 108
+    }
+   ],
+   "webkit_procs": 3,
+   "fds": 76,
+   "descendants": 0
+  }
+ ]
+}

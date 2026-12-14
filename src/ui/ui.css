@@ -17,7 +17,7 @@
   left: 4px;
   width: 1px;
   background: transparent;
-  transition: background-color 120ms;
+  transition: background-color var(--dur-hover);
 }
 .splitter:hover::after,
 .splitter:focus-visible::after {

@@ -23,7 +23,7 @@
   height: 48px;
   border: 0;
   border-bottom: 1px solid var(--line);
-  padding: 0 var(--space-4) 0 18px;
+  padding: 0 var(--space-4) 0 16px;
   font: inherit;
   font-size: 15px;
   background: transparent;
@@ -42,7 +42,7 @@
   overflow: auto;
 }
 .palette-group {
-  padding: 10px 12px var(--space-1);
+  padding: 8px 12px var(--space-1);
   font-size: 11.5px;
   font-weight: 600;
   color: var(--faint);
@@ -88,8 +88,8 @@
   margin: 0 auto;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 10px;
-  padding: 20px 22px var(--space-4);
+  gap: 8px;
+  padding: 20px 20px var(--space-4);
   background: var(--surface);
   border-radius: var(--radius-dialog);
   box-shadow: var(--shadow);
@@ -103,7 +103,7 @@
   margin: 0;
   max-height: 340px;
   overflow: auto;
-  padding: 12px 14px;
+  padding: 12px 12px;
   background: var(--sunken);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);

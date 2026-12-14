@@ -1,204 +1,16 @@
-/* Branchdesk tokens. 4 px spacing baseline.
-   Palette: ION — Modern Technology (Electric Indigo, Cyber Cyan, Digital
-   Violet over Graphite / Arctic Silver), Industrial Amber for the brand.
-   Type: Inter (text), Space Grotesk (headings), JetBrains Mono (code).
-   Theme: `system` follows macOS; html[data-theme=light|dark] overrides. */
+/* Branchdesk styles. Every value comes from src/ui/tokens.css (the one
+   theme root); this file only applies them. */
+@import "./ui/tokens.css";
+
 :root {
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --radius-s: 5px;
-  --radius-m: 8px;
-  --radius-seg: 9px;
-  --radius-l: 10px;
-  --radius-dialog: 14px;
-  --sidebar-width: 232px;
-  --inspector-width: 320px;
-
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  --font-display: "Space Grotesk", "Inter", -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-md: 13px;
-  --text-lg: 15px;
-  --text-xl: 19px;
-
-  /* motion: one curve for everything that answers the person */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-1: 120ms;
-  --dur-2: 180ms;
-  --dur-3: 260ms;
-
-  /* ION — Arctic Silver (light). Inks marked * are darkened from the ION
-     sheet so every text ink is >= 4.5:1 on bg, panel, surface and sel. */
-  --bg: #f5f7fb;
-  --panel: #edf1f7;
-  --surface: #ffffff;
-  --surface-elevated: #ffffff;
-  --sunken: #edf1f7;
-  --line: #e0e5ef;
-  --line-soft: #e9eef6;
-  --line2: #c5cedf;
-  --rail: #a0abbd;
-  --text: #111827;
-  --muted: #49566d;
-  --faint: #5e6b82; /* * ION #66738a */
-  --disabled: #a0abbd;
-  --accent: #4856e8;
-  --accent-hover: #3946d5;
-  --accent-pressed: #303ab5;
-  --on-accent: #ffffff;
-  --accent-soft: #e8ebff;
-  --sel: #e8ebff;
-  --chg: #7946d9;
-  --chg-soft: #f3edff;
-  --add: #087653;
-  --add-soft: #e3f8ef;
-  --miss: #bc2a44; /* * ION #cb304b */
-  --miss-soft: #ffe8ed;
-  --warn: #925600;
-  --warn-soft: #fff3d8;
-  --info: #1764c0;
-  --info-soft: #e5f0ff;
-  --src2: #08677d; /* * ION cyan 800; #007e99 is 4.0:1 on sel */
-  --amber: #ffac48;
-  --gradient-primary: linear-gradient(135deg, #4856e8, #7946d9);
-  --gradient-tech: linear-gradient(135deg, #4856e8, #007e99);
-  --gradient-ai: linear-gradient(135deg, #007e99, #4856e8, #7946d9);
-  --glow-primary: 0 0 24px #4856e81a;
-  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(23 37 84 / 5%) 5px 6px);
-  --shadow-xs: 0 1px 2px #1725540a;
-  --shadow-sm: 0 2px 8px #1725540a, 0 1px 2px #1725540d;
-  --shadow: 0 0 0 1px #1725540f, 0 20px 60px #1725541f;
-  --shadow-pill: 0 6px 20px rgb(23 37 84 / 20%);
-  --hover: rgb(23 37 84 / 4%);
-  --press: rgb(23 37 84 / 7%);
-  --backdrop: rgb(17 24 39 / 18%);
-  color-scheme: light;
-
-  /* older names, kept so every view follows the tokens above */
-  --canvas: var(--surface);
-  --surface-sunken: var(--sunken);
-  --border: var(--line);
-  --border-strong: var(--line2);
-  --text-muted: var(--muted);
-  --accent-text: var(--on-accent);
-  --warning: var(--warn);
-  --warning-bg: var(--warn-soft);
-  --changed: var(--chg);
-  --changed-bg: var(--chg-soft);
-  --added: var(--add);
-  --missing: var(--miss);
-
   font-family: var(--font-sans);
   font-size: var(--text-md);
-  letter-spacing: -0.006em;
+  letter-spacing: -0.003em;
   line-height: 1.45;
   color: var(--text);
   background: var(--canvas);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "ss01" off;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    /* ION — Midnight Graphite (dark); * as in light */
-    --bg: #090b10;
-    --panel: #0e1118;
-    --surface: #141821;
-    --surface-elevated: #1b202c;
-    --sunken: #0e1118;
-    --line: #282f3e;
-    --line-soft: #1f2531;
-    --line2: #3a4356;
-    --rail: #505c73;
-    --text: #f1f5fc;
-    --muted: #a2aec3;
-    --faint: #8794ac; /* * ION #7d8aa3 */
-    --disabled: #505c73;
-    --accent: #818cff;
-    --accent-hover: #9ba4ff;
-    --accent-pressed: #6472ef;
-    --on-accent: #0b0e1a;
-    --accent-soft: #202546;
-    --sel: #202546;
-    --chg: #b49aff;
-    --chg-soft: #241a3d;
-    --add: #38d9a2;
-    --add-soft: #102d26;
-    --miss: #ff7185;
-    --miss-soft: #351b26;
-    --warn: #f5ba53;
-    --warn-soft: #302619;
-    --info: #64adff;
-    --info-soft: #142942;
-    --src2: #36d5ef;
-    --amber: #ffac48;
-    --gradient-primary: linear-gradient(135deg, #818cff, #b49aff);
-    --gradient-tech: linear-gradient(135deg, #818cff, #36d5ef);
-    --gradient-ai: linear-gradient(135deg, #36d5ef, #818cff, #b49aff);
-    --glow-primary: 0 0 24px #818cff26;
-    --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
-    --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
-    --shadow-sm: 0 4px 16px #00000026, 0 1px 2px rgb(0 0 0 / 25%);
-    --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 20px 60px #00000066;
-    --hover: rgb(255 255 255 / 4.5%);
-    --press: rgb(255 255 255 / 8%);
-    --backdrop: rgb(4 6 10 / 50%);
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  /* ION — Midnight Graphite (dark); * as in light */
-  --bg: #090b10;
-  --panel: #0e1118;
-  --surface: #141821;
-  --surface-elevated: #1b202c;
-  --sunken: #0e1118;
-  --line: #282f3e;
-  --line-soft: #1f2531;
-  --line2: #3a4356;
-  --rail: #505c73;
-  --text: #f1f5fc;
-  --muted: #a2aec3;
-  --faint: #8794ac; /* * ION #7d8aa3 */
-  --disabled: #505c73;
-  --accent: #818cff;
-  --accent-hover: #9ba4ff;
-  --accent-pressed: #6472ef;
-  --on-accent: #0b0e1a;
-  --accent-soft: #202546;
-  --sel: #202546;
-  --chg: #b49aff;
-  --chg-soft: #241a3d;
-  --add: #38d9a2;
-  --add-soft: #102d26;
-  --miss: #ff7185;
-  --miss-soft: #351b26;
-  --warn: #f5ba53;
-  --warn-soft: #302619;
-  --info: #64adff;
-  --info-soft: #142942;
-  --src2: #36d5ef;
-  --amber: #ffac48;
-  --gradient-primary: linear-gradient(135deg, #818cff, #b49aff);
-  --gradient-tech: linear-gradient(135deg, #818cff, #36d5ef);
-  --gradient-ai: linear-gradient(135deg, #36d5ef, #818cff, #b49aff);
-  --glow-primary: 0 0 24px #818cff26;
-  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
-  --shadow-sm: 0 4px 16px #00000026, 0 1px 2px rgb(0 0 0 / 25%);
-  --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 20px 60px #00000066;
-  --hover: rgb(255 255 255 / 4.5%);
-  --press: rgb(255 255 255 / 8%);
-  --backdrop: rgb(4 6 10 / 50%);
-  color-scheme: dark;
+  font-feature-settings: "cv11", "ss03";
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -232,7 +44,7 @@ input {
   color: inherit;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -267,7 +79,7 @@ input {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   background: var(--panel);
   border-right: 1px solid var(--line);
   padding: var(--space-4) var(--space-3) var(--space-3);
@@ -291,7 +103,7 @@ input {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
 }
 .nav-block {
@@ -344,7 +156,7 @@ input {
   text-align: left;
   border: 0;
   background: transparent;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: var(--radius-m);
   cursor: default;
 }
@@ -426,7 +238,7 @@ input {
   box-shadow: 0 0 0 1px var(--line2);
 }
 .segmented input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 /* the same look for button groups (aria-pressed) */
@@ -441,7 +253,7 @@ input {
 }
 .seg > button {
   height: 24px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -469,7 +281,7 @@ input {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 52px;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line);
@@ -612,7 +424,7 @@ input {
 }
 .badge {
   border-radius: 4px;
-  padding: 1px 7px;
+  padding: 1px 6px;
   font-size: 11.5px;
   background: var(--sunken);
   color: var(--muted);
@@ -652,7 +464,7 @@ input {
   font-size: 11.5px;
   font-weight: 500;
   border-radius: 4px;
-  padding: 1px 7px;
+  padding: 1px 6px;
   background: var(--sunken);
   color: var(--muted);
 }
@@ -686,7 +498,7 @@ input {
 }
 .meta dt,
 .meta dd {
-  padding: 7px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line-soft);
 }
 .meta dt {
@@ -709,14 +521,14 @@ input {
 .variants td {
   text-align: left;
   vertical-align: top;
-  padding: 9px var(--space-4);
+  padding: 8px var(--space-4);
   border-bottom: 1px solid var(--line-soft);
 }
 .variants tbody tr:last-child > * {
   border-bottom: 0;
 }
 .variants thead th {
-  padding-block: 7px;
+  padding-block: 6px;
   font-size: var(--text-sm);
   color: var(--faint);
   font-weight: 600;
@@ -748,7 +560,7 @@ input {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 5px 6px;
+  padding: 4px 6px;
   border-radius: var(--radius-m);
 }
 .inv-open {
@@ -791,7 +603,7 @@ input {
 .rename input {
   width: 100%;
   height: 26px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: 1px solid var(--accent);
   border-radius: 5px;
   background: var(--surface);
@@ -801,12 +613,12 @@ input {
 }
 .rename-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 .rename-actions .btn-secondary {
   min-height: 24px;
-  padding: 0 9px;
+  padding: 0 8px;
 }
 .rename-actions .btn-link {
   color: var(--muted);
@@ -915,7 +727,7 @@ input {
   line-height: 1.45;
 }
 .page :is(input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -1px;
 }
 .page :is(input, select, textarea):disabled {
@@ -979,7 +791,7 @@ h3 {
 .sidebar {
   background: linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--panel) 70%, var(--bg)));
   border-right-color: var(--line);
-  padding-top: 18px;
+  padding-top: 16px;
 }
 .wordmark {
   font-size: 14.5px;
@@ -1008,7 +820,7 @@ h3 {
   position: relative;
   z-index: 1;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 8px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -1043,7 +855,7 @@ h3 {
 }
 .view-nav {
   position: relative;
-  padding-left: 14px;
+  padding-left: 12px;
   margin: 4px 0 8px 4px;
 }
 /* the rail: the same line Compare draws for two runs that agree */
@@ -1111,7 +923,7 @@ h3 {
   border-radius: var(--radius-s);
 }
 .palette-key {
-  padding: 0 5px;
+  padding: 0 4px;
   line-height: 18px;
   border: 1px solid var(--line);
 }
@@ -1140,7 +952,7 @@ h3 {
 .btn-icon {
   min-height: 30px;
   border-radius: var(--radius-m);
-  padding: 0 14px;
+  padding: 0 12px;
   font-weight: 500;
   letter-spacing: -0.008em;
   cursor: default;
@@ -1194,7 +1006,7 @@ h3 {
 }
 :is(.btn-primary, .btn-secondary, .btn-danger, .btn-icon):active:not(:disabled) {
   transform: scale(0.97);
-  transition-duration: 60ms;
+  transition-duration: var(--dur-press);
 }
 .btn-primary:active:not(:disabled) {
   filter: brightness(0.96);
@@ -1296,7 +1108,7 @@ h3 {
 .toolbar select {
   appearance: none;
   -webkit-appearance: none;
-  padding-right: 28px;
+  padding-right: 24px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%23727a84' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
@@ -1316,7 +1128,7 @@ input[type="radio"] {
   margin: 14vh auto 0;
   justify-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 8px;
   animation: view-in var(--dur-3) var(--ease-out) both;
 }
 .empty h2 {
@@ -1443,7 +1255,7 @@ input[type="radio"] {
    a quiet theme switch at the foot.
    =================================================================== */
 .sidebar {
-  gap: 14px;
+  gap: 12px;
   padding: 16px 12px 12px;
 }
 .wordmark {
@@ -1457,7 +1269,7 @@ input[type="radio"] {
   gap: 8px;
   width: 100%;
   height: 32px;
-  padding: 0 6px 0 10px;
+  padding: 0 6px 0 8px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--surface);
@@ -1508,16 +1320,16 @@ input[type="radio"] {
 }
 
 .nav {
-  gap: 14px;
+  gap: 12px;
 }
 
 /* repository card */
 .repo-card {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  padding: 9px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--line);
   border-radius: 11px;
   background: color-mix(in srgb, var(--surface) 55%, transparent);
@@ -1571,7 +1383,7 @@ input[type="radio"] {
   align-items: center;
   gap: 3px;
   height: 22px;
-  padding: 0 8px 0 5px;
+  padding: 0 8px 0 4px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1686,7 +1498,7 @@ input[type="radio"] {
 }
 .view-group-label {
   display: block;
-  padding: 10px 8px 4px;
+  padding: 8px 8px 4px;
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -1703,8 +1515,8 @@ input[type="radio"] {
   right: 0;
   height: 30px;
   transition:
-    transform 340ms cubic-bezier(0.34, 1.32, 0.64, 1),
-    height var(--dur-3) var(--ease-out);
+    transform var(--dur-pane) var(--ease-out),
+    height var(--dur-pane) var(--ease-out);
 }
 .view-nav-indicator[hidden] {
   display: none;
@@ -1733,7 +1545,7 @@ input[type="radio"] {
 .inv-list .inv-open {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   padding: 6px 8px;
   border-radius: var(--radius-m);
@@ -1776,7 +1588,7 @@ input[type="radio"] {
 /* foot: theme switch */
 .nav-foot {
   display: block;
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
 .theme-pick {
@@ -1832,7 +1644,7 @@ input[type="radio"] {
   animation: icon-nudge var(--dur-3) var(--ease-out);
 }
 .theme-switch label:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .theme-switch-label {
@@ -1865,7 +1677,7 @@ input[type="radio"] {
   stroke-width: 1.25;
 }
 .art-card {
-  filter: drop-shadow(0 2px 3px rgb(20 24 34 / 8%)) drop-shadow(0 8px 18px rgb(20 24 34 / 7%));
+  filter: drop-shadow(0 2px 3px rgb(var(--ink) / 8%)) drop-shadow(0 8px 18px rgb(var(--ink) / 7%));
 }
 .art-line {
   stroke: var(--rail);
@@ -2173,7 +1985,7 @@ input[type="radio"] {
 @container (max-width: 180px) {
   .repo-card {
     grid-template-columns: minmax(0, 1fr);
-    padding: 8px 10px;
+    padding: 8px 8px;
   }
   .repo-card-icon,
   .theme-pick legend {
@@ -2191,67 +2003,6 @@ input[type="radio"] {
    pressed in: an inner shadow from the top. A faint colour field behind
    the window gives the frost something to blur.
    =================================================================== */
-:root {
-  --glass: color-mix(in srgb, var(--surface) 66%, transparent);
-  --glass-strong: color-mix(in srgb, var(--surface) 80%, transparent);
-  --glass-edge: rgb(255 255 255 / 70%);
-  --glass-rim: rgb(40 52 66 / 9%);
-  --glass-hi: inset 0 1px 0 rgb(255 255 255 / 85%);
-  --glass-lo: inset 0 -1px 0 rgb(40 52 66 / 5%);
-  --glass-blur: blur(20px) saturate(170%);
-  --raised: var(--glass-hi), var(--glass-lo), 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(40 52 66 / 5%),
-    0 8px 24px -8px rgb(40 52 66 / 14%);
-  --raised-hover: var(--glass-hi), var(--glass-lo), 0 0 0 1px rgb(40 52 66 / 12%), 0 2px 4px rgb(40 52 66 / 6%),
-    0 14px 32px -10px rgb(40 52 66 / 20%);
-  --recessed: inset 0 1px 2px rgb(40 52 66 / 9%), inset 0 0 0 1px rgb(40 52 66 / 8%), 0 1px 0 rgb(255 255 255 / 70%);
-  --ambient-1: color-mix(in srgb, var(--accent) 18%, transparent);
-  --ambient-2: color-mix(in srgb, var(--chg) 14%, transparent);
-  --ambient-3: color-mix(in srgb, var(--src2) 12%, transparent);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --glass: color-mix(in srgb, var(--surface) 58%, transparent);
-    --glass-strong: color-mix(in srgb, var(--surface) 76%, transparent);
-    --glass-edge: rgb(255 255 255 / 10%);
-    --glass-rim: rgb(255 255 255 / 7%);
-    --glass-hi: inset 0 1px 0 rgb(255 255 255 / 9%);
-    --glass-lo: inset 0 -1px 0 rgb(0 0 0 / 22%);
-    --raised: var(--glass-hi), var(--glass-lo), 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(0 0 0 / 22%),
-      0 10px 28px -10px rgb(0 0 0 / 45%);
-    --raised-hover: var(--glass-hi), var(--glass-lo), 0 0 0 1px rgb(255 255 255 / 11%), 0 2px 4px rgb(0 0 0 / 25%),
-      0 16px 36px -12px rgb(0 0 0 / 55%);
-    --recessed: inset 0 1px 3px rgb(0 0 0 / 35%), inset 0 0 0 1px rgb(255 255 255 / 6%), 0 1px 0 rgb(255 255 255 / 4%);
-    --ambient-1: color-mix(in srgb, var(--accent) 11%, transparent);
-    --ambient-2: color-mix(in srgb, var(--chg) 8%, transparent);
-    --ambient-3: color-mix(in srgb, var(--src2) 6%, transparent);
-  }
-}
-:root[data-theme="dark"] {
-  --glass: color-mix(in srgb, var(--surface) 58%, transparent);
-  --glass-strong: color-mix(in srgb, var(--surface) 76%, transparent);
-  --glass-edge: rgb(255 255 255 / 10%);
-  --glass-rim: rgb(255 255 255 / 7%);
-  --glass-hi: inset 0 1px 0 rgb(255 255 255 / 9%);
-  --glass-lo: inset 0 -1px 0 rgb(0 0 0 / 22%);
-  --raised: var(--glass-hi), var(--glass-lo), 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(0 0 0 / 22%),
-    0 10px 28px -10px rgb(0 0 0 / 45%);
-  --raised-hover: var(--glass-hi), var(--glass-lo), 0 0 0 1px rgb(255 255 255 / 11%), 0 2px 4px rgb(0 0 0 / 25%),
-    0 16px 36px -12px rgb(0 0 0 / 55%);
-  --recessed: inset 0 1px 3px rgb(0 0 0 / 35%), inset 0 0 0 1px rgb(255 255 255 / 6%), 0 1px 0 rgb(255 255 255 / 4%);
-  --ambient-1: color-mix(in srgb, var(--accent) 11%, transparent);
-  --ambient-2: color-mix(in srgb, var(--chg) 8%, transparent);
-  --ambient-3: color-mix(in srgb, var(--src2) 6%, transparent);
-}
-
-/* the colour field behind the window, fixed so it never scrolls */
-.app {
-  background:
-    radial-gradient(42% 52% at 8% 4%, var(--ambient-1), transparent 70%),
-    radial-gradient(38% 46% at 96% 10%, var(--ambient-2), transparent 70%),
-    radial-gradient(46% 50% at 70% 100%, var(--ambient-3), transparent 72%),
-    var(--bg);
-  background-attachment: fixed;
-}
 /* the two panes are large sheets of frost over it */
 .sidebar {
   background: color-mix(in srgb, var(--panel) 58%, transparent);
@@ -2286,7 +2037,7 @@ input[type="radio"] {
 .toolbar {
   background: var(--glass-strong);
   border-bottom-color: transparent;
-  box-shadow: var(--glass-hi), 0 1px 0 var(--glass-rim), 0 6px 16px -12px rgb(40 52 66 / 20%);
+  box-shadow: var(--glass-hi), 0 1px 0 var(--glass-rim), 0 6px 16px -12px rgb(var(--ink) / 20%);
   position: relative;
   z-index: 2;
 }
@@ -2300,7 +2051,7 @@ input[type="radio"] {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border-top-color: var(--glass-rim);
-  box-shadow: var(--glass-hi), 0 -8px 24px -16px rgb(40 52 66 / 25%);
+  box-shadow: var(--glass-hi), 0 -8px 24px -16px rgb(var(--ink) / 25%);
 }
 .run-card,
 .note-card {
@@ -2346,23 +2097,23 @@ input[type="radio"] {
 .segmented input:checked + span,
 .seg > button[aria-pressed="true"] {
   background: var(--glass-strong);
-  box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-rim), 0 1px 3px rgb(40 52 66 / 12%);
+  box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-rim), 0 1px 3px rgb(var(--ink) / 12%);
 }
 .side-search kbd {
   background: var(--glass-strong);
   border-color: transparent;
-  box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-rim), 0 1px 1px rgb(40 52 66 / 8%);
+  box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-rim), 0 1px 1px rgb(var(--ink) / 8%);
 }
 
 /* secondary buttons: a small pane of glass */
 .btn-secondary {
   background: var(--glass-strong);
   border-color: transparent;
-  box-shadow: var(--glass-hi), var(--glass-lo), 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(40 52 66 / 8%);
+  box-shadow: var(--glass-hi), var(--glass-lo), 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(var(--ink) / 8%);
 }
 .btn-secondary:hover:not(:disabled) {
   background: var(--surface);
-  box-shadow: var(--glass-hi), var(--glass-lo), 0 0 0 1px rgb(40 52 66 / 14%), 0 3px 8px -2px rgb(40 52 66 / 14%);
+  box-shadow: var(--glass-hi), var(--glass-lo), 0 0 0 1px rgb(var(--ink) / 14%), 0 3px 8px -2px rgb(var(--ink) / 14%);
 }
 /* the primary button gets the same top light on its colour */
 .btn-primary {
@@ -2398,20 +2149,6 @@ input[type="radio"] {
    Release polish
    =================================================================== */
 /* recessed fields keep a visible edge in both themes */
-:root {
-  --field-bg: color-mix(in srgb, var(--sunken) 75%, transparent);
-  --field-rim: rgb(40 52 66 / 18%);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --field-bg: rgb(0 0 0 / 26%);
-    --field-rim: rgb(255 255 255 / 16%);
-  }
-}
-:root[data-theme="dark"] {
-  --field-bg: rgb(0 0 0 / 26%);
-  --field-rim: rgb(255 255 255 / 16%);
-}
 .side-search,
 .theme-switch,
 .segmented,
@@ -2449,7 +2186,7 @@ input[type="radio"] {
 /* Retest: what happens next, in order */
 .retest-steps-wrap {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .retest-steps {
   list-style: none;
@@ -2463,7 +2200,7 @@ input[type="radio"] {
   counter-increment: step;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
   align-items: start;
   font-size: var(--text-sm);
   color: var(--muted);
@@ -2625,7 +2362,7 @@ input[type="radio"] {
   top: var(--topbar-h);
 }
 .sidebar {
-  padding-top: 14px;
+  padding-top: 12px;
   transition:
     opacity var(--dur-2) var(--ease-out),
     visibility 0s linear 0s;
@@ -2696,28 +2433,6 @@ input[type="radio"] {
    - only what floats over content (palette, dialogs, the narrow-window row
      details drawer) is frosted, because there is content behind it.
    =================================================================== */
-:root {
-  --glass: var(--surface);
-  --glass-strong: var(--surface);
-  --glass-blur: none;
-  --chrome: var(--panel);
-  --overlay: color-mix(in srgb, var(--surface) 78%, transparent);
-  --overlay-blur: blur(28px) saturate(180%);
-  --on-chrome-card: color-mix(in srgb, var(--surface) 70%, transparent);
-  --chrome-field: rgb(40 52 66 / 7%);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --overlay: color-mix(in srgb, var(--surface) 72%, transparent);
-    --on-chrome-card: rgb(255 255 255 / 5%);
-    --chrome-field: rgb(255 255 255 / 7%);
-  }
-}
-:root[data-theme="dark"] {
-  --overlay: color-mix(in srgb, var(--surface) 72%, transparent);
-  --on-chrome-card: rgb(255 255 255 / 5%);
-  --chrome-field: rgb(255 255 255 / 7%);
-}
 
 /* no fake colour field: content sits on the plain window background */
 .app {
@@ -2736,7 +2451,7 @@ input[type="radio"] {
 }
 .inspector {
   background: var(--surface);
-  box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -18px rgb(20 28 40 / 30%);
+  box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -18px rgb(var(--ink) / 30%);
 }
 
 /* chrome: solid in the web preview, real vibrancy in the app */
@@ -2780,7 +2495,7 @@ input[type="radio"] {
   background: var(--on-chrome-card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 1px 2px rgb(20 28 40 / 6%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 1px 2px rgb(var(--ink) / 6%);
 }
 /* fields on the chrome: tinted wells, as macOS toolbar search fields */
 .topbar .side-search,
@@ -2795,7 +2510,7 @@ input[type="radio"] {
 }
 .topbar .theme-switch label:has(input:checked) {
   background: var(--surface);
-  box-shadow: 0 1px 2px rgb(20 28 40 / 18%), 0 0 0 0.5px rgb(20 28 40 / 10%);
+  box-shadow: 0 1px 2px rgb(var(--ink) / 18%), 0 0 0 0.5px rgb(var(--ink) / 10%);
 }
 
 /* content cards: solid, lifted */
@@ -2847,10 +2562,6 @@ h2,
   font-family: var(--font-display);
   letter-spacing: -0.02em;
 }
-:root {
-  letter-spacing: -0.003em;
-  font-feature-settings: "cv11", "ss03";
-}
 /* counts, sizes, times: figures line up */
 .nav-count,
 .statusbar,
@@ -2865,10 +2576,6 @@ kbd,
   font-feature-settings: "calt" 0;
 }
 
-/* overlays sit one step above the content */
-:root {
-  --overlay: color-mix(in srgb, var(--surface-elevated) 82%, transparent);
-}
 
 /* CTA: the Primary gradient, glow on hover and keyboard focus only */
 .btn-primary {
@@ -2923,4 +2630,66 @@ kbd,
   box-shadow:
     0 10px 24px -10px rgb(0 0 0 / 45%),
     0 0 0 1px color-mix(in srgb, var(--amber) 22%, transparent);
+}
+
+/* ===================================================================
+   Native window states (macOS)
+   - background window: selection turns grey, the accent steps back,
+     as in Finder and Xcode (html[data-window=inactive], set in main.tsx);
+   - Increase Contrast: a thicker focus ring (tokens.css strengthens
+     edges and inks);
+   - one focus colour for every control (--focus).
+   =================================================================== */
+:focus-visible {
+  outline-color: var(--focus);
+}
+@media (prefers-contrast: more) {
+  :focus-visible {
+    outline-width: 3px;
+  }
+  .nav-item[aria-current="page"],
+  .row.is-selected {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+}
+:root[data-window="inactive"] .view-nav-indicator {
+  background: var(--sel-inactive);
+  box-shadow: none;
+}
+:root[data-window="inactive"] .view-nav-indicator::before {
+  background: var(--rail);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rail) 16%, var(--panel));
+}
+:root[data-window="inactive"] .nav-item[aria-current="page"],
+:root[data-window="inactive"] .nav-item[aria-current="page"] .nav-icon {
+  color: var(--text);
+}
+:root[data-window="inactive"]
+  :is(.row.is-selected, .live-row.is-selected, .http-item.is-selected, .db-grid tr.is-selected td) {
+  background: var(--sel-inactive);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+:root[data-window="inactive"] .btn-primary:not(:disabled) {
+  background: var(--sel-inactive);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+/* a link-style button inside running text flows like a link */
+p .btn-link {
+  display: inline;
+  padding: 0;
+  text-align: inherit;
+}
+
+/* narrow window: the row details drawer covers the timeline. It holds code
+   and diffs, so it is a solid elevated sheet, not frosted glass. */
+@media (max-width: 1079px) {
+  .inspector {
+    background: var(--surface-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

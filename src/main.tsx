@@ -2,8 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { runSmokeIfRequested } from "./smoke";
-// Be Vietnam Pro, bundled with the app (OFL; never from a CDN, see the CSP)
+import { applyTheme, readTheme } from "./features/settings/theme";
 import "./styles.css";
+// Inter, Space Grotesk, JetBrains Mono: bundled with the app (OFL; never from a CDN, see the CSP)
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -30,6 +31,17 @@ if (inApp && /Mac/.test(navigator.platform)) {
   mark();
   window.addEventListener("resize", mark);
 }
+
+// key window or not: background windows show grey selection, as macOS apps do
+const markWindow = () => {
+  document.documentElement.dataset.window = document.hasFocus() ? "active" : "inactive";
+};
+window.addEventListener("focus", markWindow);
+window.addEventListener("blur", markWindow);
+markWindow();
+
+// appearance before the first paint, so the window never flashes the other theme
+applyTheme(readTheme());
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

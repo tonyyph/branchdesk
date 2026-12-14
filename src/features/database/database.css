@@ -19,7 +19,7 @@
   margin: var(--space-1) var(--space-4);
 }
 .db-page .http-main > section {
-  padding: 14px 20px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--line);
 }
 .db-readonly {

@@ -1,0 +1,271 @@
+/* Branchdesk design tokens — the one place values are defined.
+
+   Palette: ION — Midnight Graphite (dark) / Arctic Silver (light), Electric
+   Indigo for commands and selection, Cyber Cyan for secondary data, Digital
+   Violet for "changed", Industrial Amber for one brand detail per screen.
+   Reference: .claude/skills/macos-design-system/assets/ion.json.
+
+   Appearance is resolved once, at the window boundary: theme.ts sets
+   html[data-appearance=light|dark] from the person's choice (System follows
+   macOS live) and tells the native window the same theme. Nothing else in
+   the CSS asks prefers-color-scheme.
+
+   Rules: components use the semantic roles below, never raw colours.
+   Inks marked * are darkened/lightened from the ION sheet so every text ink
+   is >= 4.5:1 on bg, panel, surface and sel (checked with the skill's
+   audit.py against these exact values). */
+
+:root {
+  /* ---- spacing: ION grid 0 2 4 6 8 12 16 20 24 32 40 48 ---- */
+  --space-0: 0;
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-1h: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ---- radius: control 6, panel 10, popover 12, palette 16 ---- */
+  --radius-xs: 4px; /* tags, kbd, tiny chips */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-popover: 12px;
+  --radius-palette: 16px;
+  /* older names, mapped onto the scale */
+  --radius-s: var(--radius-xs);
+  --radius-m: var(--radius-control);
+  --radius-seg: 7px; /* segmented track: control + its 1 px inset */
+  --radius-l: var(--radius-panel);
+  --radius-dialog: var(--radius-popover);
+
+  /* ---- layout ---- */
+  --row-h: 28px;
+  --topbar-h: 48px;
+  --sidebar-width: 232px;
+  --inspector-width: 320px;
+
+  /* ---- type: caption 11, body 13, code 12, title 22 ---- */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-display: "Space Grotesk", "Inter", -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 19px;
+  --text-title: 22px;
+  --text-code: 12px;
+
+  /* ---- motion: press 80, hover 100, popover 180, pane 220 ---- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-press: 80ms;
+  --dur-hover: 100ms;
+  --dur-popover: 180ms;
+  --dur-pane: 220ms;
+  /* older names */
+  --dur-1: var(--dur-hover);
+  --dur-2: var(--dur-popover);
+  --dur-3: var(--dur-pane);
+
+  /* ---- materials ---- */
+  --overlay-blur: blur(28px) saturate(180%);
+
+  /* fixed swatches of each theme (Settings › Appearance shows both at once) */
+  --swatch-light-nav: #edf1f7;
+  --swatch-light-surface: #ffffff;
+  --swatch-dark-nav: #0e1118;
+  --swatch-dark-surface: #141821;
+}
+
+/* ===================== Arctic Silver (light) ===================== */
+:root {
+  color-scheme: light;
+  --bg: #f5f7fb; /* background: window */
+  --panel: #edf1f7; /* backgroundSecondary: navigation */
+  --surface: #ffffff; /* surface: working area */
+  --surface-elevated: #ffffff; /* transient panels */
+  --sunken: #edf1f7;
+  --surface-hover: #e9eef6;
+  --line: #e0e5ef;
+  --line-soft: #e9eef6;
+  --line2: #c5cedf;
+  --rail: #a0abbd;
+  --text: #111827;
+  --muted: #49566d;
+  --faint: #5e6b82; /* * ION #66738a */
+  --disabled: #a0abbd;
+  --accent: #4856e8;
+  --accent-hover: #3946d5;
+  --accent-pressed: #303ab5;
+  --on-accent: #ffffff;
+  --accent-soft: #e8ebff;
+  --sel: #e8ebff;
+  --sel-inactive: #e3e7ee; /* selection while the window is in the background */
+  --focus: #4856e8;
+  --chg: #7946d9;
+  --chg-soft: #f3edff;
+  --add: #087653;
+  --add-soft: #e3f8ef;
+  --miss: #bc2a44; /* * ION #cb304b */
+  --miss-soft: #ffe8ed;
+  --warn: #925600;
+  --warn-soft: #fff3d8;
+  --info: #1764c0;
+  --info-soft: #e5f0ff;
+  --src2: #08677d; /* * ION cyan 800; #007e99 is 4.0:1 on sel */
+  --amber: #ffac48;
+
+  --gradient-primary: linear-gradient(135deg, #4856e8, #7946d9);
+  --gradient-tech: linear-gradient(135deg, #4856e8, #007e99);
+  --gradient-ai: linear-gradient(135deg, #007e99, #4856e8, #7946d9);
+  --glow-primary: 0 0 24px #4856e81a;
+
+  /* one ink for every shadow and tint, so they share ION's cool hue */
+  --ink: 23 37 84;
+  --hover: rgb(var(--ink) / 4%);
+  --press: rgb(var(--ink) / 7%);
+  --backdrop: rgb(17 24 39 / 18%);
+  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(var(--ink) / 5%) 5px 6px);
+  --shadow-xs: 0 1px 2px rgb(var(--ink) / 4%);
+  --shadow-sm: 0 2px 8px rgb(var(--ink) / 4%), 0 1px 2px rgb(var(--ink) / 5%);
+  --shadow: 0 0 0 1px rgb(var(--ink) / 6%), 0 20px 60px rgb(var(--ink) / 12%);
+  --shadow-pill: 0 6px 20px rgb(var(--ink) / 20%);
+
+  /* raised content (cards) and recessed fields */
+  --edge-hi: inset 0 1px 0 rgb(255 255 255 / 85%);
+  --edge-lo: inset 0 -1px 0 rgb(var(--ink) / 4%);
+  --rim: rgb(var(--ink) / 8%);
+  --raised: var(--edge-hi), var(--edge-lo), 0 0 0 1px var(--rim), 0 1px 2px rgb(var(--ink) / 4%),
+    0 8px 24px -10px rgb(var(--ink) / 12%);
+  --raised-hover: var(--edge-hi), var(--edge-lo), 0 0 0 1px rgb(var(--ink) / 12%), 0 2px 4px rgb(var(--ink) / 5%),
+    0 14px 32px -12px rgb(var(--ink) / 18%);
+  --recessed: inset 0 1px 2px rgb(var(--ink) / 7%), inset 0 0 0 1px rgb(var(--ink) / 7%);
+  --field-bg: var(--surface);
+  --field-rim: rgb(var(--ink) / 18%);
+
+  /* chrome (top bar, sidebar): native vibrancy in the app, solid elsewhere */
+  --chrome: var(--panel);
+  --chrome-line: rgb(17 24 39 / 9%);
+  --chrome-field: rgb(var(--ink) / 6%);
+  --on-chrome-card: rgb(255 255 255 / 62%);
+  --overlay: rgb(255 255 255 / 82%);
+
+  /* older names still used by some views */
+  --glass: var(--surface);
+  --glass-strong: var(--surface);
+  --glass-rim: var(--rim);
+  --glass-hi: var(--edge-hi);
+  --glass-lo: var(--edge-lo);
+  --glass-blur: none;
+  --canvas: var(--surface);
+  --surface-sunken: var(--sunken);
+  --border: var(--line);
+  --border-strong: var(--line2);
+  --text-muted: var(--muted);
+  --accent-text: var(--on-accent);
+  --warning: var(--warn);
+  --warning-bg: var(--warn-soft);
+  --changed: var(--chg);
+  --changed-bg: var(--chg-soft);
+  --added: var(--add);
+  --missing: var(--miss);
+}
+
+/* ===================== Midnight Graphite (dark) ===================== */
+:root[data-appearance="dark"] {
+  color-scheme: dark;
+  --bg: #090b10;
+  --panel: #0e1118;
+  --surface: #141821;
+  --surface-elevated: #1b202c;
+  --sunken: #0e1118;
+  --surface-hover: #232a38;
+  --line: #282f3e;
+  --line-soft: #1f2531;
+  --line2: #3a4356;
+  --rail: #505c73;
+  --text: #f1f5fc;
+  --muted: #a2aec3;
+  --faint: #8794ac; /* * ION #7d8aa3 */
+  --disabled: #505c73;
+  --accent: #818cff;
+  --accent-hover: #9ba4ff;
+  --accent-pressed: #6472ef;
+  --on-accent: #050715;
+  --accent-soft: #202546;
+  --sel: #202546;
+  --sel-inactive: #1f2430;
+  --focus: #818cff;
+  --chg: #b49aff;
+  --chg-soft: #241a3d;
+  --add: #38d9a2;
+  --add-soft: #102d26;
+  --miss: #ff7185;
+  --miss-soft: #351b26;
+  --warn: #f5ba53;
+  --warn-soft: #302619;
+  --info: #64adff;
+  --info-soft: #142942;
+  --src2: #36d5ef;
+  --amber: #ffac48;
+
+  --gradient-primary: linear-gradient(135deg, #818cff, #b49aff);
+  --gradient-tech: linear-gradient(135deg, #818cff, #36d5ef);
+  --gradient-ai: linear-gradient(135deg, #36d5ef, #818cff, #b49aff);
+  --glow-primary: 0 0 24px #818cff26;
+
+  --ink: 0 0 0;
+  --hover: rgb(255 255 255 / 4.5%);
+  --press: rgb(255 255 255 / 8%);
+  --backdrop: rgb(4 6 10 / 50%);
+  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-sm: 0 4px 16px rgb(0 0 0 / 15%), 0 1px 2px rgb(0 0 0 / 25%);
+  --shadow: 0 0 0 1px rgb(255 255 255 / 6%), 0 20px 60px rgb(0 0 0 / 40%);
+  --shadow-pill: 0 6px 20px rgb(0 0 0 / 40%);
+
+  --edge-hi: inset 0 1px 0 rgb(255 255 255 / 5%);
+  --edge-lo: inset 0 -1px 0 rgb(0 0 0 / 20%);
+  --rim: rgb(255 255 255 / 7%);
+  --raised: var(--edge-hi), var(--edge-lo), 0 0 0 1px var(--rim), 0 1px 2px rgb(0 0 0 / 22%),
+    0 10px 28px -12px rgb(0 0 0 / 45%);
+  --raised-hover: var(--edge-hi), var(--edge-lo), 0 0 0 1px rgb(255 255 255 / 11%), 0 2px 4px rgb(0 0 0 / 25%),
+    0 16px 36px -14px rgb(0 0 0 / 55%);
+  --recessed: inset 0 1px 2px rgb(0 0 0 / 30%), inset 0 0 0 1px rgb(255 255 255 / 6%);
+  --field-bg: rgb(0 0 0 / 24%);
+  --field-rim: rgb(255 255 255 / 15%);
+
+  --chrome-line: rgb(255 255 255 / 8%);
+  --chrome-field: rgb(255 255 255 / 7%);
+  --on-chrome-card: rgb(255 255 255 / 5%);
+  --overlay: rgb(27 32 44 / 80%);
+}
+
+/* ===================== system preferences ===================== */
+/* Increase Contrast: stronger edges and secondary inks, no faint tints */
+@media (prefers-contrast: more) {
+  :root {
+    --line: #a9b4c7;
+    --line2: #7d899e;
+    --rim: rgb(var(--ink) / 30%);
+    --field-rim: rgb(var(--ink) / 45%);
+    --chrome-line: rgb(17 24 39 / 30%);
+    --muted: #34405a;
+    --faint: #404c63;
+  }
+  :root[data-appearance="dark"] {
+    --line: #4c566b;
+    --line2: #6b7790;
+    --rim: rgb(255 255 255 / 22%);
+    --field-rim: rgb(255 255 255 / 38%);
+    --chrome-line: rgb(255 255 255 / 25%);
+    --muted: #c3ccdb;
+    --faint: #aab4c6;
+  }
+}

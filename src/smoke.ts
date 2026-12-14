@@ -2059,11 +2059,24 @@ async function compareRenderScenario(checks: SmokeCheck[]) {
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now();
         buttonNamed("Compare these runs")?.click();
-        const list = await waitFor(() => document.querySelector("[role=listbox]"), 30_000, "compare rows");
-        await waitFor(() => (list.querySelectorAll("[role=option]").length > 0 && textOf("[aria-label=Result]").length > 0 ? true : null), 30_000, "rows");
+        // query again on every poll (the sample's list may be found first). In
+        // Differences mode the top of a 20k comparison can be folded groups
+        // only (headings and "N unchanged steps", not options): any drawn
+        // timeline item counts.
+        const drawn = () => {
+          const l = document.querySelector("[role=listbox]");
+          return l && l.querySelectorAll(".row, .tl-head, .tl-fold").length > 0 && textOf("[aria-label=Result]").length > 0 ? l : null;
+        };
+        const list = await waitFor(drawn, 30_000, "rows").catch((e: unknown) => {
+          const l = document.querySelector("[role=listbox]");
+          const view = document.querySelector("[aria-current=page]")?.textContent?.trim() ?? "none";
+          throw new Error(
+            `${String(e)}; view ${view}; listbox ${l ? "yes" : "no"} with ${l?.querySelectorAll("[role=option]").length ?? 0} options; result “${textOf("[aria-label=Result]").slice(0, 60)}”; alerts “${[...document.querySelectorAll("[role=alert]")].map((x) => x.textContent?.trim()).join(" / ").slice(0, 160)}”`,
+          );
+        });
         await nextFrame();
         ui.add(performance.now() - t0);
-        rows = list.querySelectorAll("[role=option]").length;
+        rows = list.querySelectorAll(".row, .tl-head, .tl-fold").length;
         buttonNamed("Back to the sample comparison")?.click();
         await waitFor(() => (!(document.body.textContent ?? "").includes("Recorded live runs.") ? true : null), 10_000, "back to sample");
         goTo("Runs");

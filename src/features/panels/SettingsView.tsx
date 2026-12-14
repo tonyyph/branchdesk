@@ -5,8 +5,8 @@ import { Icon } from "../../ui/icons";
 
 const THEMES: { value: ThemeSetting; label: string; hint: string }[] = [
   { value: "system", label: "System", hint: "Follows macOS" },
-  { value: "light", label: "Light", hint: "Soft mist" },
-  { value: "dark", label: "Dark", hint: "Low glare" },
+  { value: "light", label: "Light", hint: "Arctic Silver" },
+  { value: "dark", label: "Dark", hint: "Midnight Graphite" },
 ];
 
 export interface SettingsProps {
