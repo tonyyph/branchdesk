@@ -26,3 +26,7 @@ dist-ssr
 # Tauri / Rust build output
 src-tauri/target
 *.tsbuildinfo
+
+#agent
+.agents
+.claude

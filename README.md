@@ -14,16 +14,16 @@ Compare behavior across mobile, backend, and data in a local macOS workspace.
 
 </div>
 
-![Branchdesk's updated light interface showing grouped investigation views and the cache.merge difference](docs/screenshots/premium-ui/v4/light-01-Compare.png)
+![Branchdesk in light appearance comparing a good and a bad run, the cache.merge difference open](docs/screenshots/ion/ion-compare-1024x700-light.png)
 
-<p align="center"><sub>Current desktop interface · light appearance · synthetic sample data in a web preview with mocked IPC.</sub></p>
+<p align="center"><sub>Native window, 1024 × 700, ION light palette · synthetic sample data.</sub></p>
 
 <details>
 <summary>View dark appearance</summary>
 
-![Branchdesk comparison in dark appearance](docs/screenshots/premium-ui/v4/dark-01-Compare.png)
+![Branchdesk in dark appearance with a Vietnamese note at 150 % zoom](docs/screenshots/ion/ion-notes-vi-dark.png)
 
-*Web preview with mocked IPC; native verification is tracked separately.*
+*Native window, ION dark palette, 150 % zoom · synthetic data.*
 
 </details>
 
@@ -143,9 +143,7 @@ See [onboarding](docs/onboarding.md) for capture setup, database behavior, recov
 <details>
 <summary><strong>See the Markdown handoff</strong></summary>
 
-![Branchdesk's updated Export view with evidence options and a Markdown preview](docs/screenshots/premium-ui/v4/light-09-Export.png)
-
-*Current Export layout in a web preview with mocked IPC. This example has no pinned evidence; populated native handoff examples remain in the [stage 14 screenshots](docs/screenshots/14/export.png).*
+Run `pnpm smoke:shots` to capture the Export view with pinned evidence in a native window.
 
 </details>
 
