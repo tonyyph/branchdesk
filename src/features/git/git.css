@@ -84,7 +84,7 @@
 }
 .git-run.is-current {
   background: var(--sel);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--sel-mark);
 }
 .git-run .btn-link {
   justify-self: start;

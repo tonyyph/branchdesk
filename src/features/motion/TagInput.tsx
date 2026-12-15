@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { SpringLoop, clamp, spring, type Spring } from "./spring";
+import { Icon } from "../../ui/icons";
 import "./motion.css";
 
 // Tag input (after designbookmark.com/motion/tag-input): type a word, press
@@ -192,9 +193,7 @@ export function TagInput({ label, placeholder, help, tags, onChange, check, max 
                   input.current?.focus();
                 }}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M7 7l10 10M17 7 7 17" />
-                </svg>
+                <Icon name="close" />
               </button>
             </span>
           </span>

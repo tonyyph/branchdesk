@@ -2,12 +2,26 @@
 // in styles.css, "Empty-state art"), decorative only: the heading and text
 // next to each one say what the page is for. Motion is gentle and stops
 // entirely with Reduce Motion.
-import type { JSX } from "react";
+import { useId, type JSX } from "react";
 
 export type ArtName = "runs" | "notes" | "git" | "live" | "http" | "db" | "retest" | "inbox" | "chat";
 
+// A soft glow drawn as a radial gradient: CSS `filter: blur()` on an element
+// inside an SVG works in Chromium but WebKit ignores it (a hard-edged oval).
 function Halo() {
-  return <ellipse className="art-halo" cx="100" cy="70" rx="86" ry="58" />;
+  const id = `halo-${useId().replace(/:/g, "")}`;
+  return (
+    <>
+      <defs>
+        <radialGradient id={id}>
+          <stop offset="0%" className="art-halo-stop" stopOpacity="0.14" />
+          <stop offset="55%" className="art-halo-stop" stopOpacity="0.07" />
+          <stop offset="100%" className="art-halo-stop" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse className="art-halo" cx="100" cy="70" rx="96" ry="66" fill={`url(#${id})`} />
+    </>
+  );
 }
 
 const ART: Record<ArtName, () => JSX.Element> = {

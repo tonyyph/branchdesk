@@ -43,7 +43,7 @@
 }
 .http-page .http-item.is-selected {
   background: var(--sel);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--sel-mark);
 }
 .http-page .http-method {
   display: inline-block;
@@ -140,6 +140,7 @@
 }
 .http-item.is-selected {
   background: var(--accent-soft);
+  box-shadow: var(--sel-mark);
 }
 .http-method {
   font-size: var(--text-xs);

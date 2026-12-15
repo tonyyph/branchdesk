@@ -96,6 +96,9 @@
 .db-grid tr.is-selected td {
   background: var(--sel);
 }
+.db-grid tr.is-selected td:first-child {
+  box-shadow: var(--sel-mark);
+}
 .db-type {
   display: block;
   font-size: var(--text-xs);

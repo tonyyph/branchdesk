@@ -54,7 +54,7 @@
 
   /* ---- type: caption 11, body 13, code 12, title 22 ---- */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  --font-display: "Space Grotesk", "Inter", -apple-system, sans-serif;
+  --font-display: "Inter Variable", "Inter", -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --text-xs: 11px;
   --text-sm: 12px;
@@ -110,6 +110,10 @@
   --accent-soft: #f4ecda;
   --sel: #f1e6cf;
   --sel-inactive: #e8e3d9; /* selection while the window is in the background */
+  /* the selected row's gold bar on its leading edge (≥ 3:1 on --sel in both
+     appearances); grey while the window is in the background */
+  --sel-mark: inset 3px 0 0 var(--accent);
+  --sel-mark-inactive: inset 3px 0 0 var(--faint);
   --focus: #a17c36;
   --chg: #7946d9;
   --chg-soft: #f3edff;
@@ -185,18 +189,19 @@
    Scene: linen ground, sage in the hollows, soft daylight from the top left.
    Glass: thick and clear; dense where data sits, lighter on navigation. */
 :root {
-  --scene-deep: #ded6c4;
-  --scene-mid: #f5f1e8;
-  --scene-tint: #d5ddcc;
-  --scene-light: #f6dca4;
-  --glass-nav: rgb(253 251 246 / 58%);
-  --glass-content: rgb(253 252 249 / 80%);
+  --scene-deep: #d6ccb6;
+  --scene-mid: #f3eee3;
+  --scene-tint: #c9d6c2;
+  --scene-light: #f4cf86;
+  --glass-nav: rgb(253 251 246 / 46%);
+  --glass-side: rgb(253 251 246 / 62%); /* sidebar: small labels, so denser than the welcome card */
+  --glass-content: rgb(253 252 249 / 95%); /* the work card: near solid, so data sits on a calm, even ground */
   --glass-float: rgb(255 254 251 / 74%);
-  --glass-pill: rgb(255 255 255 / 52%);
+  --glass-pill: rgb(255 255 255 / 72%);
   --glass-filter: blur(22px) saturate(160%);
   --glass-filter-soft: blur(12px) saturate(150%);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(var(--ink) / 6%),
-    inset 0 0 0 1px rgb(255 255 255 / 45%);
+    inset 0 0 0 1px rgb(255 255 255 / 45%), inset 0 0 28px rgb(255 255 255 / 30%), inset 0 -14px 30px -24px rgb(var(--ink) / 14%);
   --glass-rim-light: rgb(255 255 255 / 95%);
   --glass-rim-shade: rgb(var(--ink) / 14%);
   --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 255 255 / 55%), transparent 55%);
@@ -278,20 +283,34 @@
 
 /* liquid glass, dark: deep moss-charcoal water, warm light breaking through */
 :root[data-appearance="dark"] {
-  --scene-deep: #050605;
-  --scene-mid: #141914;
-  --scene-tint: #1a2723;
-  --scene-light: #e8c98e;
-  --glass-nav: rgb(22 24 20 / 52%);
-  --glass-content: rgb(20 22 18 / 76%);
+  --scene-deep: #060807;
+  --scene-mid: #1d261f;
+  --scene-tint: #27403a;
+  --scene-light: #f0cf92;
+  --glass-nav: rgb(20 22 18 / 40%);
+  --glass-side: rgb(16 18 14 / 80%);
+  --glass-content: rgb(20 22 18 / 94%);
   --glass-float: rgb(30 32 27 / 72%);
-  --glass-pill: rgb(255 255 255 / 7%);
-  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 -1px 0 rgb(0 0 0 / 35%),
-    inset 0 0 0 1px rgb(255 255 255 / 6%);
-  --glass-rim-light: rgb(255 246 225 / 34%);
+  --glass-pill: rgb(24 26 21 / 66%); /* dark pills over the light shafts keep their labels readable */
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(0 0 0 / 35%),
+    inset 0 0 0 1px rgb(255 255 255 / 6%), inset 0 0 28px rgb(255 236 200 / 5%), inset 0 18px 36px -28px rgb(255 240 210 / 18%);
+  --glass-rim-light: rgb(255 240 210 / 46%);
   --glass-rim-shade: rgb(255 255 255 / 4%);
-  --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 240 210 / 9%), transparent 55%);
+  --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 236 200 / 11%), transparent 55%);
   --glass-drop: 0 1px 2px rgb(0 0 0 / 35%), 0 24px 60px -20px rgb(0 0 0 / 65%);
+}
+
+/* on glass, hairlines and hover need a little more weight to read against
+   the translucent ground (Increase Contrast keeps its own, stronger values) */
+@media (prefers-contrast: no-preference) {
+  :root[data-glass="on"] {
+    --line: #d5cdbc;
+    --hover: rgb(var(--ink) / 7%);
+  }
+  :root[data-glass="on"][data-appearance="dark"] {
+    --line: #383b33;
+    --hover: rgb(255 255 255 / 7%);
+  }
 }
 
 /* ===================== system preferences ===================== */

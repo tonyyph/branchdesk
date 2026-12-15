@@ -1,58 +1,36 @@
-// Line icons from Lucide (lucide.dev, ISC licence), bundled with the app —
-// never loaded from a CDN. Decorative: the label next to each one names the
-// action, so they are hidden from VoiceOver.
-import {
-  Activity,
-  Bell,
-  Bot,
-  Settings,
-  Database,
-  FileInput,
-  FileDown,
-  Folder,
-  FolderOpen,
-  GitBranch,
-  GitCompareArrows,
-  Globe,
-  ListChecks,
-  Monitor,
-  Moon,
-  NotebookPen,
-  Pencil,
-  Plus,
-  Rows3,
-  Search,
-  Sun,
-  type LucideIcon,
-  PanelLeftOpen,
-  PanelLeftClose
-} from "lucide-react";
+// Line icons from Neat Icons Free (rounded stroke, see `neat-icons.ts` for the
+// licence), bundled with the app — never loaded from a CDN. Decorative: the
+// label next to each one names the action, so they are hidden from VoiceOver.
+import { createElement } from "react";
+import { NEAT, type NeatName } from "./neat-icons";
 
 const ICONS = {
-  compare: GitCompareArrows,
-  runs: Rows3,
-  notes: NotebookPen,
-  git: GitBranch,
-  live: Activity,
-  http: Globe,
-  db: Database,
-  retest: ListChecks,
-  export: FileDown,
-  search: Search,
-  folder: Folder,
-  "folder-open": FolderOpen,
-  plus: Plus,
-  pen: Pencil,
-  import: FileInput,
-  system: Monitor,
-  light: Sun,
-  dark: Moon,
-  "panel-left-open": PanelLeftOpen,
-  "panel-left-close": PanelLeftClose,
-  settings: Settings,
-  notifications: Bell,
-  agent: Bot
-} satisfies Record<string, LucideIcon>;
+  compare: "files",
+  runs: "list",
+  notes: "sticky-note",
+  git: "git-branch",
+  live: "activity",
+  http: "globe",
+  db: "database",
+  retest: "clipboard",
+  export: "upload",
+  search: "search",
+  folder: "folder",
+  "folder-open": "folder-open",
+  plus: "plus",
+  pen: "edit",
+  import: "download",
+  system: "monitor",
+  light: "sun",
+  dark: "moon",
+  "panel-left-open": "layout-sidebar",
+  "panel-left-close": "layout-sidebar",
+  settings: "settings",
+  notifications: "notification",
+  agent: "bot",
+  close: "close",
+  send: "arrow-up"
+} satisfies Record<string, NeatName>;
 
 export type IconName = keyof typeof ICONS;
 
@@ -65,15 +43,18 @@ export function Icon({
   className?: string;
   size?: number;
 }) {
-  const Glyph = ICONS[name];
   return (
-    <Glyph
-      className={className}
-      size={size}
-      strokeWidth={1.75}
+    <svg
+      className={className ? `icon ${className}` : "icon"}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
       aria-hidden="true"
       focusable="false"
-    />
+    >
+      {NEAT[ICONS[name]].map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs }))}
+    </svg>
   );
 }
 

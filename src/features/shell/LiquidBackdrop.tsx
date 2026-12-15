@@ -12,7 +12,16 @@ import { useEffect, useRef } from "react";
  */
 
 const MAX_RIPPLES = 10;
-const LIFE = 2.4; // s a ring lives
+const LIFE = 1.8; // s a ring lives
+// Rings only where the scene itself is under the pointer (the gaps between the
+// cards, the top bar, the welcome window). Over the work cards and floating
+// layers a ring would be barely visible through the dense glass, yet every
+// frame re-blurs all glass above the canvas: hover and scrolling there felt
+// slower. A press on a control makes no ring either, so the UI's own response
+// to the click is the only thing drawing at that moment.
+const NO_RINGS = ".main, .sidebar, .palette, .cmd-pop, .dmenu, .diag-dialog, [role=dialog]";
+const CONTROL = "button, a, input, textarea, select, [role=button], [role=separator], [role=menuitem]";
+const over = (e: PointerEvent, sel: string) => e.target instanceof Element && e.target.closest(sel) !== null;
 const SCALE = 0.5; // canvas pixels per CSS pixel
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -46,12 +55,12 @@ vec3 scene(vec2 uv){
   float ang = atan(d.y, d.x);
   float shafts = pow(0.5 + 0.5 * sin(ang * 18.0 + fbm(vec2(ang * 3.0, 0.5)) * 6.0), 3.0);
   float glow = exp(-r * (dark > 0.5 ? 1.9 : 1.5));
-  col += light * glow * (dark > 0.5 ? 0.22 : 0.16);
-  col += light * shafts * glow * smoothstep(1.4, 0.1, r) * (dark > 0.5 ? 0.10 : 0.07);
+  col += light * glow * (dark > 0.5 ? 0.28 : 0.20);
+  col += light * shafts * glow * smoothstep(1.4, 0.1, r) * (dark > 0.5 ? 0.12 : 0.09);
   // caustics: the bright net light makes under shallow water
   vec2 c = q * 5.0 + g * 1.5;
   float net = abs(sin(c.x + sin(c.y * 1.3))) * abs(sin(c.y * 0.9 + sin(c.x * 1.1)));
-  col += light * pow(1.0 - net, 8.0) * glow * (dark > 0.5 ? 0.12 : 0.08);
+  col += light * pow(1.0 - net, 8.0) * (0.35 + glow) * (dark > 0.5 ? 0.16 : 0.10);
   return col;
 }
 
@@ -67,14 +76,14 @@ void main(){
     vec2 d = (uv - w.xy) * vec2(aspect, 1.0);
     float dist = length(d);
     float front = w.z * 0.42;                       // ring radius grows with age
-    float env = exp(-pow((dist - front) * 9.0, 2.0)) * exp(-w.z * 1.6) * w.w;
-    float wave = sin((dist - front) * 60.0);
+    float env = exp(-pow((dist - front) * 7.0, 2.0)) * exp(-w.z * 1.4) * w.w;
+    float wave = sin((dist - front) * 42.0);
     vec2 dir = dist > 1e-4 ? d / dist : vec2(0.0);
-    shift += dir * wave * env * 0.012;              // water displacement
-    shine += max(0.0, cos((dist - front) * 60.0)) * env; // the slope catching the light
+    shift += dir * wave * env * 0.028;              // water displacement
+    shine += max(0.0, cos((dist - front) * 42.0)) * env; // the slope catching the light
   }
   vec3 col = scene(uv + shift / vec2(aspect, 1.0));
-  col += light * shine * (dark > 0.5 ? 0.16 : 0.10);
+  col += light * shine * (dark > 0.5 ? 0.45 : 0.30);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -178,13 +187,17 @@ export function LiquidBackdrop() {
     };
     // a trail of small rings while the pointer moves (one per 70 ms or 40 px), a strong one on press
     const onMove = (e: PointerEvent) => {
+      if (over(e, NO_RINGS)) return;
       const t = performance.now();
       if (last && t - last.t < 70 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40) return;
       const speed = last ? Math.min(1, Math.hypot(e.clientX - last.x, e.clientY - last.y) / Math.max(16, t - last.t) / 1.5) : 0.4;
       last = { x: e.clientX, y: e.clientY, t };
       add(e.clientX, e.clientY, 0.35 + 0.45 * speed);
     };
-    const onDown = (e: PointerEvent) => add(e.clientX, e.clientY, 1.4);
+    const onDown = (e: PointerEvent) => {
+      if (over(e, NO_RINGS) || over(e, CONTROL)) return;
+      add(e.clientX, e.clientY, 1.4);
+    };
     const onResize = () => {
       size();
       redraw();
@@ -205,7 +218,7 @@ export function LiquidBackdrop() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("resize", onResize);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // the context stays with the canvas (a remount reuses it); it goes when the canvas does
     };
   }, []);
 

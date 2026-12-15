@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SpringLoop, clamp, spring, type Spring } from "./spring";
+import { Icon } from "../../ui/icons";
 import "./motion.css";
 
 // Prompt box (after designbookmark.com/motion/prompt-box): the field grows
@@ -127,9 +128,7 @@ export function PromptBox({ label, placeholder, busy, status, onSend, onStop }: 
         />
         <button type="submit" className={`pb-send${ready ? " is-ready" : ""}`} aria-label={busy ? "Stop" : "Send"} disabled={!ready}>
           <i ref={arrow} aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 19V5M6 11l6-6 6 6" />
-            </svg>
+            <Icon name="send" />
           </i>
           <i ref={stop} className="pb-stop" aria-hidden="true" />
         </button>

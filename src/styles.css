@@ -1668,8 +1668,10 @@ input[type="radio"] {
   margin-bottom: 2px;
 }
 .art-halo {
-  fill: color-mix(in srgb, var(--accent) 7%, transparent);
   animation: fade var(--dur-3) var(--ease-out) both;
+}
+.art-halo-stop {
+  stop-color: var(--accent);
 }
 .art-card > * {
   fill: var(--surface);
@@ -1893,10 +1895,6 @@ input[type="radio"] {
   align-self: center;
   margin: 10vh auto 0;
   padding: 0 24px;
-}
-.art-halo {
-  fill: color-mix(in srgb, var(--accent) 9%, transparent);
-  filter: blur(10px);
 }
 .empty-inline h2,
 .http-main .empty-inline h2,
@@ -2265,6 +2263,11 @@ input[type="radio"] {
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   transition: grid-template-columns var(--dur-3) var(--ease-out);
+}
+/* the slide is for hiding/showing the sidebar only: while its edge is dragged,
+   hovered or moved with the keys, the sidebar follows at once, with the line */
+.app:has(> .sidebar-edge:is([data-dragging], :hover, :focus-visible)) {
+  transition: none;
 }
 .app[data-sidebar="hidden"] {
   grid-template-columns: 0px minmax(0, 1fr);
@@ -2667,9 +2670,13 @@ kbd,
   color: var(--text);
 }
 :root[data-window="inactive"]
-  :is(.row.is-selected, .live-row.is-selected, .http-item.is-selected, .db-grid tr.is-selected td) {
+  :is(.row.is-selected, .live-row.is-selected, .http-item.is-selected, .db-grid tr.is-selected td, .git-run.is-current) {
   background: var(--sel-inactive);
   box-shadow: inset 0 0 0 1px var(--line2);
+}
+:root[data-window="inactive"]
+  :is(.row.is-selected, .live-row.is-selected, .http-item.is-selected, .db-grid tr.is-selected td:first-child, .git-run.is-current) {
+  box-shadow: var(--sel-mark-inactive), inset 0 0 0 1px var(--line2);
 }
 :root[data-window="inactive"] .btn-primary:not(:disabled) {
   background: var(--sel-inactive);

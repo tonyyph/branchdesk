@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from "react";
-import "@fontsource-variable/space-grotesk/wght.css";
 import { clamp, spring, step } from "./spring";
 import "./motion.css";
 
@@ -9,14 +8,14 @@ import "./motion.css";
 // the swell sweeps back and forth by itself (every 4.6 s, as in wave.js).
 // Springs as in wave.js: letters 260/22, swell position 150/22.
 //
-// Desktop changes: the font is Space Grotesk Variable (weights 300–700, the
-// project's display face); the sweep pauses while the window is in the
+// Desktop changes: the font is the display face, Inter Variable (the whole
+// weight axis, so 300→820 as in the original); the sweep pauses while the window is in the
 // background or hidden, so an idle welcome window costs nothing; the
 // lightest letters keep 62 % opacity (not 42 %) so the title stays readable.
 // Reduce Motion: the word stands still at its normal bold weight.
 
 const LIGHT = 300;
-const BOLD = 700;
+const BOLD = 820;
 const SPREAD = 0.13; // width of the swell, as a share of the word
 const PERIOD = 4.6;
 const FLOOR = 0.62;

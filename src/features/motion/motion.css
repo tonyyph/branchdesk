@@ -278,7 +278,7 @@
   white-space: pre;
 }
 .wave.is-live {
-  font-family: "Space Grotesk Variable", var(--font-display);
+  font-family: var(--font-display);
 }
 .wave.is-live .wave-ch {
   font-weight: 300;
@@ -409,6 +409,9 @@
   width: 16px;
   height: 16px;
 }
+.pb-send svg * {
+  stroke-width: 2.25;
+}
 .pb-stop::after {
   content: "";
   width: 10px;
@@ -530,7 +533,7 @@
 }
 .dmenu-list button[aria-current="page"] {
   background: var(--sel);
-  color: var(--accent-text);
+  color: var(--accent);
 }
 .dmenu-list svg {
   flex: none;
@@ -634,10 +637,10 @@
 .tag-x svg {
   width: 12px;
   height: 12px;
-  fill: none;
-  stroke: currentColor;
+}
+/* small sizes: a heavier stroke than the icon's own 1.5 on the 24 grid */
+.tag-x svg * {
   stroke-width: 2.2;
-  stroke-linecap: round;
 }
 /* the field draws the box: undo the page's own input look */
 .page .tags-field input.tags-input,

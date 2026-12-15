@@ -179,6 +179,7 @@
 }
 .live-row.is-selected {
   background: var(--sel);
+  box-shadow: var(--sel-mark);
 }
 .live-seq {
   min-width: 5ch;

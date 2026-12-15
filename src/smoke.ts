@@ -3173,9 +3173,12 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
       const insp =
         document.querySelector("aside.inspector")?.getBoundingClientRect()
           .height ?? 0;
+      // ↓↓ moves 2 steps, or stops at the minimum when the window leaves less room than that
+      const atMin =
+        iedge.getAttribute("aria-valuenow") === iedge.getAttribute("aria-valuemin");
       expect(
-        insp < h0 - 20,
-        `row details ${Math.round(h0)} → ${Math.round(insp)} px high after ↓↓`
+        insp < h0 - 20 || (atMin && insp < h0 - 4),
+        `row details ${Math.round(h0)} → ${Math.round(insp)} px high after ↓↓ (min ${iedge.getAttribute("aria-valuemin")}, now ${iedge.getAttribute("aria-valuenow")})`
       );
       const problems = layoutProblems();
       expect(problems.length === 0, problems.join("; "));

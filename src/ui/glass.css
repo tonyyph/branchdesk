@@ -48,8 +48,10 @@
 }
 
 /* ---- one material, three densities ---- */
+:root[data-glass="on"] :is(.sidebar, .main, .launcher, .palette, .diag-dialog) {
+  position: relative; /* for the rim below; the menus are already positioned */
+}
 :root[data-glass="on"] :is(.sidebar, .main, .launcher, .palette, .diag-dialog, .cmd-pop, .dmenu.is-open) {
-  position: relative;
   isolation: isolate;
   border: 0;
   border-radius: var(--radius-card);
@@ -80,13 +82,23 @@
   pointer-events: none;
 }
 :root[data-glass="on"] .sidebar {
-  background: var(--glass-sheen), var(--glass-nav);
+  /* no sheen here: the light already falls on this corner, and small labels sit in it */
+  background: var(--glass-side);
   -webkit-backdrop-filter: var(--glass-filter-soft);
   backdrop-filter: var(--glass-filter-soft);
 }
 :root[data-glass="on"] .main {
   overflow: hidden;
   background: var(--glass-sheen), var(--glass-content);
+  /* near-solid already: no blur pass under the biggest card, so scrolling
+     long tables and hovering rows cost what they did before the glass */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* rows answer the pointer with a lift, not the darker panel tone (which on
+   glass was almost the same as the card) */
+:root[data-glass="on"] .main .row:hover:not(.is-selected) {
+  background: var(--hover);
 }
 :root[data-glass="on"] :is(.palette, .diag-dialog, .cmd-pop, .dmenu.is-open) {
   background: var(--glass-sheen), var(--glass-float);
@@ -104,7 +116,21 @@
   column-gap: 0;
 }
 :root[data-glass="on"] .sidebar-edge {
-  left: calc(var(--sidebar-width) + var(--card-gap) / 2);
+  /* the hit area fills the gap; the line sits on the sidebar card's edge, and
+     only along its straight part (not past the rounded corners or the card) */
+  left: calc(var(--sidebar-width) + var(--card-gap) * 1.5);
+  bottom: var(--card-gap);
+}
+:root[data-glass="on"] .sidebar-edge::after,
+:root[data-glass="on"] .sidebar-edge:is(:hover, :focus-visible, [data-dragging])::after {
+  top: var(--radius-card);
+  bottom: var(--radius-card);
+  left: 0;
+  border-radius: 1px;
+}
+:root[data-glass="on"] .sidebar-edge[data-dragging]::after {
+  width: 2px;
+  background: var(--accent);
 }
 /* the top bar is the window's own row over the scene: no panel of its own */
 :root[data-glass="on"] .topbar {
@@ -113,11 +139,22 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-glass="on"] :is(.cmd-button, .theme-switch, .dmenu:not(.is-open)) {
+/* the page buttons get the same pill as the switch on the right, so their
+   icons never sit bare on the light shafts */
+:root[data-glass="on"] .topbar-actions {
+  padding: 2px;
+  border-radius: 9px;
+}
+:root[data-glass="on"] :is(.cmd-button, .theme-switch, .dmenu:not(.is-open), .topbar-actions) {
   background: var(--glass-pill);
   -webkit-backdrop-filter: var(--glass-filter-soft);
   backdrop-filter: var(--glass-filter-soft);
   box-shadow: var(--glass-edge);
+}
+/* small labels on glass use the stronger secondary ink: the scene behind
+   glass changes, so the faintest ink could drop under 4.5:1 where the light falls */
+:root[data-glass="on"] .sidebar :is(.nav-title, .view-group-label, .nav-badge, .nav-empty) {
+  color: var(--muted);
 }
 /* inside the cards: chrome rows go clear, the glass shows through */
 :root[data-glass="on"] .main :is(.toolbar, .statusbar) {
@@ -153,10 +190,13 @@
   overflow: hidden;
   border-radius: 18px;
   background: var(--glass-sheen), var(--glass-nav);
+  /* few, large words here: a clearer glass that lets the water show */
+  -webkit-backdrop-filter: var(--glass-filter-soft);
+  backdrop-filter: var(--glass-filter-soft);
 }
 :root[data-glass="on"] .launcher-recent {
   border-left: 0;
-  background: var(--glass-content);
+  background: color-mix(in srgb, var(--glass-content) 55%, transparent);
   box-shadow: inset 1px 0 0 var(--glass-rim-shade);
 }
 

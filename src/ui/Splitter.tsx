@@ -38,6 +38,8 @@ export function Splitter({ label, value, min, max, initial, pane, onChange, clas
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     e.currentTarget.focus();
+    // lets the layout drop its own width animation while the pane follows the pointer
+    e.currentTarget.dataset.dragging = "";
     drag.current = { x: at(e), start: value };
   }
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -47,6 +49,7 @@ export function Splitter({ label, value, min, max, initial, pane, onChange, clas
   }
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
     drag.current = null;
+    delete e.currentTarget.dataset.dragging;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
   }
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
