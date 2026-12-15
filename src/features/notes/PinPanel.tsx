@@ -4,6 +4,7 @@ import { isCommandError, noteCreate, pinCompareRow } from "../../ipc/contract";
 import type { CompareResult, CompareRow, InvestigationDto, Note, PinDto } from "../../ipc/contract";
 import { anchorOf, sameAnchor } from "../compare/anchor";
 import { NoteEditor } from "./NoteEditor";
+import { suggestNote } from "./suggest";
 import { formatWhen } from "./time";
 
 interface Props {
@@ -45,6 +46,7 @@ export function PinPanel({ investigation, unavailable, result, row, onPinned, on
   const anchor = anchorOf(result, row);
   const evidence = inv.evidence.find((e) => sameAnchor(e.provenance.anchor, anchor));
   const notes = evidence ? inv.notes.filter((n) => n.evidence_id === evidence.id) : [];
+  const suggestion = suggestNote(result, row);
 
   async function pin() {
     setBusy(true);
@@ -100,7 +102,7 @@ export function PinPanel({ investigation, unavailable, result, row, onPinned, on
       </header>
       <div className="pin-notes">
         {notes.map((n) => (
-          <NoteEditor key={n.id} note={n} onSaved={onNoteSaved} autoFocus={n.id === focusId} />
+          <NoteEditor key={n.id} note={n} onSaved={onNoteSaved} autoFocus={n.id === focusId} suggestion={suggestion} />
         ))}
         <button type="button" className="btn-add-note" disabled={busy} onClick={() => void addNote(evidence.id)}>
           Add note

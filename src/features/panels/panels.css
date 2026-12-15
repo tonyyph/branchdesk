@@ -272,3 +272,31 @@
   align-items: center;
   gap: 6px;
 }
+
+/* the example exchange: labelled, so it never reads as a real answer */
+.agent-example {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 560px);
+  margin: auto;
+}
+.agent-example-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.agent-example-tag {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
+  color: color-mix(in srgb, var(--amber) 45%, var(--text));
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.agent-example-close {
+  justify-self: start;
+}

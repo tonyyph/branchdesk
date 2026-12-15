@@ -47,6 +47,7 @@ import { parseSession } from "./features/session/session";
 import type { SessionState, View } from "./features/session/session";
 import { useTheme } from "./features/settings/theme";
 import { ActionPalette } from "./features/shell/ActionPalette";
+import { CommandButton } from "./features/shell/CommandButton";
 import { clickAction, focusFind, useCommands } from "./features/shell/commands";
 import type { Action } from "./features/shell/commands";
 import { useZoom } from "./features/shell/zoom";
@@ -221,6 +222,8 @@ export default function App() {
       return !h;
     });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
   const [diagOpen, setDiagOpen] = useState(false);
   /** Short message read by VoiceOver and shown in the status bar (shortcut feedback). */
   const [notice, setNoticeState] = useState<string | null>(null);
@@ -833,7 +836,7 @@ export default function App() {
     );
   } else if (panel === "agent") {
     keysFor = null;
-    main = <AgentView investigationTitle={inv?.investigation.title ?? null} />;
+    main = <AgentView investigation={inv} />;
   } else if (view === "db" && store.status === "ready") {
     main = (
       <DatabaseView
@@ -1173,15 +1176,12 @@ export default function App() {
             ))}
           </div>
         </div>
-        <button
-          type="button"
-          className="side-search"
-          onClick={() => setPaletteOpen(true)}
-        >
-          <Icon name="search" className="side-search-icon" />
-          <span className="side-search-label">Search actions</span>
-          <kbd aria-hidden="true">⌘K</kbd>
-        </button>
+        <CommandButton
+          open={paletteOpen}
+          actions={actions}
+          onOpen={openPalette}
+          onClose={closePalette}
+        />
         <fieldset className="theme-pick">
           <legend className="visually-hidden">Appearance</legend>
           <div className="theme-switch">
@@ -1314,12 +1314,6 @@ export default function App() {
 
       <main className="main">
         {main}
-        {paletteOpen && (
-          <ActionPalette
-            actions={actions}
-            onClose={() => setPaletteOpen(false)}
-          />
-        )}
         {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
 
         <footer className="statusbar">

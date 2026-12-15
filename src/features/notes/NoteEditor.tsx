@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { Note } from "../../ipc/contract";
 import { useNoteAutosave } from "./autosave";
+import { GhostTextarea } from "./GhostTextarea";
 import type { SaveStatus } from "./autosave";
 import "./notes.css";
 
@@ -17,9 +18,11 @@ interface Props {
   onSaved(n: Note): void;
   label?: string;
   autoFocus?: boolean;
+  /** A first sentence offered as a ghost suggestion (Tab to use it). */
+  suggestion?: string | null;
 }
 
-export function NoteEditor({ note, onSaved, label = "Note", autoFocus = false }: Props) {
+export function NoteEditor({ note, onSaved, label = "Note", autoFocus = false, suggestion = null }: Props) {
   const s = useNoteAutosave(note, onSaved);
   const id = useId();
   return (
@@ -34,14 +37,15 @@ export function NoteEditor({ note, onSaved, label = "Note", autoFocus = false }:
       {s.recovered && (
         <p className="note-msg">Recovered text that had not been saved before Branchdesk closed.</p>
       )}
-      <textarea
+      <GhostTextarea
         id={id}
         className="note-text"
         value={s.body}
         rows={4}
         autoFocus={autoFocus}
         placeholder="What does this row show? It saves as you type."
-        onChange={(e) => s.edit(e.target.value)}
+        onValue={s.edit}
+        suggestion={suggestion}
         aria-describedby={`${id}-status`}
       />
       {s.status === "failed" && (

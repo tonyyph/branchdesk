@@ -18,6 +18,7 @@ import {
 import "../http/http.css";
 import "./handoff.css";
 import { goToView } from "../shell/navigate";
+import { Checklist } from "../motion/Checklist";
 import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
@@ -407,15 +408,16 @@ export function RetestView({ investigation }: Props) {
 
         <aside className="http-vars" aria-label="Retest a run">
           <h2 className="small">Retest a run</h2>
+          <Checklist
+            title="Steps"
+            items={[
+              { label: "Make a playbook from this investigation's pins", done: !!editing },
+              { label: "Save it", done: !!editing?.id },
+              { label: "Pick a run recorded after the fix and press Retest", done: !!editing?.id && retests.some((r) => r.playbook_id === editing.id) },
+            ]}
+          />
           {!editing?.id ? (
-            <div className="retest-steps-wrap">
-              <p className="muted small">Save the playbook first. Then a recorded run can be checked against it:</p>
-              <ol className="retest-steps">
-                <li className={editing ? "done" : undefined}>Make a playbook from this investigation's pins</li>
-                <li>Save it</li>
-                <li>Pick a run recorded after the fix and press Retest</li>
-              </ol>
-            </div>
+            <p className="muted small">Save the playbook first. Then a recorded run can be checked against it.</p>
           ) : runs.length === 0 ? (
             <p className="muted small">
               No recorded run yet.{" "}

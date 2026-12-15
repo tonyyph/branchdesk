@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 import { ACTION_GROUPS, shortcutText, type Action } from "./commands";
 import "./shell.css";
 
@@ -18,8 +18,8 @@ export function filterActions(actions: Action[], query: string): Action[] {
   });
 }
 
-/** ⌘K: type to find an action, ↑/↓ to choose, Return to run, Esc to close. */
-export function ActionPalette({ actions, onClose }: Props) {
+/** The palette's state and keys, shared by the ⌘K dialog and the top bar's command field. */
+export function usePalette(actions: Action[], onClose: () => void) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -38,8 +38,14 @@ export function ActionPalette({ actions, onClose }: Props) {
   // in the same commit as the box appears: nothing can type into the old focus meanwhile
   useLayoutEffect(() => {
     before.current = document.activeElement;
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
+    // opened from the menu bar, WebKit can hand focus back to the page as the
+    // menu closes: take it again on the next frame if it went elsewhere
+    const again = requestAnimationFrame(() => {
+      if (input.current && document.activeElement !== input.current) input.current.focus({ preventScroll: true });
+    });
     return () => {
+      cancelAnimationFrame(again);
       // back to where the person was
       if (before.current instanceof HTMLElement && document.contains(before.current)) before.current.focus();
     };
@@ -77,60 +83,71 @@ export function ActionPalette({ actions, onClose }: Props) {
     }
   }
 
+  const inputProps = {
+    ref: input,
+    role: "combobox",
+    "aria-expanded": true,
+    "aria-controls": "palette-list",
+    "aria-autocomplete": "list" as const,
+    "aria-activedescendant": current ? `palette-${current.id}` : undefined,
+    "aria-label": "Find an action",
+    value: query,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      setQuery(e.target.value);
+      setActive(0);
+    },
+    onKeyDown,
+  };
+  return { query, shown, index, setActive, run, inputProps };
+}
+
+/** The list of matching actions (both palette forms). */
+export function PaletteList({ model, className = "" }: { model: ReturnType<typeof usePalette>; className?: string }) {
+  const { query, shown, index, setActive, run } = model;
+  return (
+    <ul id="palette-list" className={`palette-list ${className}`} role="listbox" aria-label="Actions">
+      {shown.length === 0 && (
+        <li className="palette-empty muted" role="presentation">
+          No action matches “{query}”.
+        </li>
+      )}
+      {shown.map((a, i) => {
+        const head = a.group !== shown[i - 1]?.group ? a.group : null;
+        return (
+          <li key={a.id} role="presentation">
+            {head && (
+              <div className="palette-group" aria-hidden="true">
+                {head}
+              </div>
+            )}
+            <div
+              id={`palette-${a.id}`}
+              role="option"
+              aria-selected={i === index}
+              aria-disabled={!a.enabled}
+              className={`palette-item${i === index ? " is-active" : ""}${a.enabled ? "" : " is-disabled"}`}
+              onMouseMove={() => setActive(i)}
+              onClick={() => run(a)}
+            >
+              <span className="palette-label">{a.label}</span>
+              {!a.enabled && a.disabledReason && <span className="palette-reason">{a.disabledReason}</span>}
+              {a.key && <kbd className="palette-key">{shortcutText(a)}</kbd>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** ⌘K: type to find an action, ↑/↓ to choose, Return to run, Esc to close. The welcome window's form; the workspace opens it in the top bar's command field. */
+export function ActionPalette({ actions, onClose }: Props) {
+  const model = usePalette(actions, onClose);
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
       <div className="palette" role="dialog" aria-modal="true" aria-label="Actions" onMouseDown={(e) => e.stopPropagation()}>
-        <input
-          ref={input}
-          className="palette-input"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-autocomplete="list"
-          aria-activedescendant={current ? `palette-${current.id}` : undefined}
-          aria-label="Find an action"
-          placeholder="Type an action"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={onKeyDown}
-        />
-        <ul id="palette-list" className="palette-list" role="listbox" aria-label="Actions">
-          {shown.length === 0 && (
-            <li className="palette-empty muted" role="presentation">
-              No action matches “{query}”.
-            </li>
-          )}
-          {shown.map((a, i) => {
-            const head = a.group !== shown[i - 1]?.group ? a.group : null;
-            return (
-              <li key={a.id} role="presentation">
-                {head && (
-                  <div className="palette-group" aria-hidden="true">
-                    {head}
-                  </div>
-                )}
-                <div
-                  id={`palette-${a.id}`}
-                  role="option"
-                  aria-selected={i === index}
-                  aria-disabled={!a.enabled}
-                  className={`palette-item${i === index ? " is-active" : ""}${a.enabled ? "" : " is-disabled"}`}
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => run(a)}
-                >
-                  <span className="palette-label">
-                    {a.label}
-                  </span>
-                  {!a.enabled && a.disabledReason && <span className="palette-reason">{a.disabledReason}</span>}
-                  {a.key && <kbd className="palette-key">{shortcutText(a)}</kbd>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <input className="palette-input" placeholder="Type an action" {...model.inputProps} />
+        <PaletteList model={model} />
       </div>
     </div>
   );

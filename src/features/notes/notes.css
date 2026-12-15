@@ -295,3 +295,58 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ghost suggestion (GhostTextarea.tsx): a layer over the textarea copies its
+   box and font; what is typed is transparent there (the textarea draws it),
+   the rest of the suggestion is dim, the Tab key sits after it */
+.ghost-field {
+  position: relative;
+}
+.ghost-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: var(--space-2) 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+.ghost-typed {
+  color: transparent;
+}
+.ghost-field.is-accepting .note-text {
+  color: transparent;
+  caret-color: var(--text);
+}
+.ghost-field.is-accepting .ghost-typed {
+  color: var(--text);
+}
+.ghost-ch {
+  display: inline-block;
+  white-space: pre;
+  color: var(--faint);
+  will-change: transform, opacity;
+  transition: color 180ms var(--ease-out);
+}
+.ghost-ch.is-ok {
+  color: var(--text);
+}
+.ghost-tab {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1h);
+  border-radius: var(--radius-control);
+  background: rgb(var(--ink) / 8%);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: 0.08em;
+  will-change: transform, opacity;
+}
+:root[data-appearance="dark"] .ghost-tab {
+  background: rgb(255 255 255 / 9%);
+}

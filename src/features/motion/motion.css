@@ -43,3 +43,225 @@
   white-space: pre;
   will-change: transform, opacity;
 }
+
+/* Streaming reply: the bubble's width and height are springs, so it opens
+   from the small "Thinking" pill and grows a line at a time. */
+.stream {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  font-size: var(--text-md);
+  line-height: 22px;
+  text-align: left;
+}
+.stream-msg {
+  border-radius: var(--radius-popover);
+  will-change: transform, opacity;
+}
+.stream-me {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 9px 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+.stream-ai {
+  position: relative;
+  align-self: flex-start;
+  overflow: hidden;
+  background: var(--sunken);
+  color: var(--text);
+}
+.stream-think {
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  white-space: nowrap;
+  font-weight: 500;
+  background: linear-gradient(90deg, var(--faint) 20%, var(--text) 50%, var(--faint) 80%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: stream-shine 1.4s linear infinite;
+}
+@keyframes stream-shine {
+  to {
+    background-position: -200% 0;
+  }
+}
+.stream-text {
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  margin: 0;
+}
+.stream-word {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stream-think {
+    animation: none;
+    color: var(--muted);
+    background: none;
+  }
+}
+
+/* Checkbox list: progress rows. Empty box tint comes from the ink; the fill
+   is the "added" green; the check is drawn in the surface colour. */
+.check {
+  --check-empty: rgb(var(--ink) / 9%);
+  display: grid;
+  gap: var(--space-1);
+}
+:root[data-appearance="dark"] .check {
+  --check-empty: rgb(255 255 255 / 10%);
+}
+.check-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.check-head b {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.check-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.check-count-col {
+  display: inline-block;
+  height: 16px;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 700;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.check-count-col span {
+  display: block;
+  height: 16px;
+  will-change: transform;
+}
+.check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+}
+.check-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-control);
+  background: var(--check-empty);
+  will-change: transform;
+}
+.check-box svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.check-text {
+  position: relative;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 18px;
+  transition: color 300ms var(--ease-out);
+}
+.check-list li.is-done .check-text {
+  color: var(--muted);
+}
+.check-strike {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 0;
+  height: 1.5px;
+  margin-top: -0.75px;
+  border-radius: 1px;
+  background: var(--muted);
+}
+
+/* Star rating (not placed on a page yet): Industrial Amber stars on an ink
+   tint; the word column rolls 20 px per star. */
+.stars {
+  --star-empty: rgb(var(--ink) / 18%);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+:root[data-appearance="dark"] .stars {
+  --star-empty: rgb(255 255 255 / 12%);
+}
+.stars-q {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+.stars-row {
+  display: flex;
+  gap: var(--space-1h);
+}
+.star {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+}
+.star:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+.star svg {
+  width: 30px;
+  height: 30px;
+  will-change: transform;
+}
+.star path {
+  fill: var(--star-empty);
+  stroke: none;
+}
+.stars-word {
+  height: 20px;
+  overflow: hidden;
+}
+.star-words {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+.star-words b {
+  display: block;
+  height: 20px;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 20px;
+}

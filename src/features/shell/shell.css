@@ -177,3 +177,138 @@
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+
+/* ---- command button: the top bar's search pill that opens into the action
+   field (CommandButton.tsx). The pill sits on the chrome as a tinted well,
+   like a macOS toolbar search field; no strokes, no shadow until it opens. */
+.cmd {
+  position: relative;
+  justify-self: center;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+.cmd-pill {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  overflow: hidden;
+  background: var(--chrome-field);
+  color: var(--muted);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.cmd:not([data-open]) .cmd-pill:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cmd[data-open] .cmd-pill {
+  width: min(100%, 560px);
+  background: var(--surface-elevated);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-sm);
+}
+.cmd-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-1h) 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cmd-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.cmd-label {
+  margin-right: var(--space-5);
+}
+.cmd-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+}
+.cmd-keys {
+  display: flex;
+  gap: var(--space-1);
+}
+.cmd-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--space-1h);
+  border-radius: var(--radius-control);
+  background: rgb(var(--ink) / 6%);
+  color: var(--faint);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+:root[data-appearance="dark"] .cmd-key {
+  background: rgb(255 255 255 / 7%);
+}
+.cmd-key[data-on] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+  transition-duration: 75ms;
+}
+.cmd-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-1h) 0 var(--space-3);
+}
+.cmd-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.cmd-input::placeholder {
+  color: var(--faint);
+}
+.cmd-input:focus-visible {
+  outline: none;
+}
+/* the matching actions drop from under the field, the width of the field */
+.cmd-pop {
+  position: absolute;
+  top: calc(100% + var(--space-1h));
+  left: 50%;
+  z-index: 60;
+  width: min(100%, 560px);
+  max-height: min(480px, calc(100vh - 120px));
+  display: grid;
+  translate: -50% 0;
+  overflow: hidden;
+  background: var(--surface-elevated);
+  border-radius: var(--radius-popover);
+  box-shadow: var(--shadow);
+}
+.cmd-list {
+  max-height: inherit;
+}
+@container (max-width: 820px) {
+  .cmd-keys,
+  .cmd-label {
+    display: none;
+  }
+}
