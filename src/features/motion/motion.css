@@ -1,0 +1,45 @@
+/* Word roll: the lead and the slot share one line height, so centring them is
+   the same as sitting them on one baseline. The slot clips top and bottom only.
+   Type, colours and radius come from src/ui/tokens.css. */
+.word-roll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26em;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.word-roll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.word-roll-lead {
+  color: var(--muted);
+}
+.word-roll-slot {
+  position: relative;
+  display: block;
+  height: 1.25em;
+  color: var(--accent);
+  clip-path: inset(0 -0.5em);
+}
+.word-roll-word {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+}
+.word-roll-ch {
+  display: inline-block;
+  white-space: pre;
+  will-change: transform, opacity;
+}

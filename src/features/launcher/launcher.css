@@ -1,4 +1,6 @@
-/* The welcome window (760 × 480, fixed): the start column sits on the
+/* The welcome window (900 × 590, fixed). Type stays at macOS sizes (body 13,
+   secondary 12, the name at display size); the larger window gets more room,
+   a larger icon and taller rows, not larger text. The start column sits on the
    window's own material, the recent list on a solid sheet. */
 .launcher-shell {
   height: 100%;
@@ -9,67 +11,75 @@
 }
 .launcher {
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr);
+  grid-template-columns: 340px minmax(0, 1fr);
   height: 100%;
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* start column */
+/* start column: brand and the three ways in, one block centred in the
+   column below the traffic lights; every row shares one left edge */
 .launcher-start {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 52px 24px 24px;
+  justify-content: center;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-6) var(--space-8);
+  animation: launcher-in var(--dur-pane) var(--ease-out) both;
+}
+.launcher-hero {
+  display: grid;
+  justify-items: center;
   text-align: center;
-  animation: launcher-in var(--dur-4, 420ms) var(--ease-out) both;
 }
 .launcher-icon {
-  border-radius: 18px;
+  border-radius: 20px;
   box-shadow: 0 10px 24px -10px rgb(var(--ink) / 45%);
 }
 .launcher-start h1 {
-  margin-top: 12px;
-  font-size: 24px;
+  margin-top: var(--space-4);
+  font-size: 28px;
   font-weight: 700;
+  line-height: 1.15;
   letter-spacing: -0.025em;
 }
 .launcher-version {
-  margin-top: 2px;
-  font-size: 12.5px;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 .launcher-actions {
   display: grid;
-  gap: 2px;
-  width: 100%;
-  margin: 24px 0 0;
+  gap: var(--space-half);
+  margin: 0;
   padding: 0;
   list-style: none;
-  text-align: left;
-}
-.launcher-actions li {
-  position: relative;
 }
 .launcher-action {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--space-3);
   align-items: center;
-  gap: 12px;
   width: 100%;
-  padding: 6px 8px 26px;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition:
-    background-color var(--dur-2) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
+    background-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .launcher-action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  background: rgb(var(--ink) / 7%);
+}
+:root[data-appearance="dark"] .launcher-action:hover:not(:disabled) {
+  background: rgb(255 255 255 / 7%);
 }
 .launcher-action:active:not(:disabled) {
   transform: scale(0.985);
@@ -83,65 +93,70 @@
   cursor: default;
 }
 .launcher-action-icon {
+  grid-row: 1 / 3;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
 }
 .launcher-action-label {
+  align-self: end;
+  font-size: var(--text-md);
   font-weight: 600;
-  font-size: 13.5px;
+  line-height: 18px;
 }
-/* the hint sits under the label, inside the row, but is not the button's name */
 .launcher-action-hint {
-  position: absolute;
-  left: 56px;
-  right: 10px;
-  top: 29px;
+  align-self: start;
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
+  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
 }
 
-/* recent list: a sheet over the material */
+/* recent list: a sheet over the material; header text, row icons and
+   row text line up with the start column's rows (8 px inset) */
 .launcher-recent {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 16px 12px 12px;
+  padding: var(--space-6) var(--space-4) var(--space-4);
   background: var(--surface);
-  border-left: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  border-left: 1px solid var(--line);
 }
 .launcher-recent h2 {
-  padding: 0 8px 8px;
-  font-size: 12px;
+  padding: 0 var(--space-3) var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
   font-weight: 600;
+  letter-spacing: 0;
   color: var(--muted);
 }
 .launcher-problem {
-  margin: 0 8px 8px;
-  padding: 8px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--miss) 12%, transparent);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--miss-soft, color-mix(in srgb, var(--miss) 12%, transparent));
   color: var(--miss);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 .launcher-list {
   display: grid;
-  gap: 2px;
+  align-content: start;
+  gap: var(--space-half);
+  flex: 1;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
 }
 .launcher-list li {
-  animation: item-in var(--dur-3) var(--ease-out) both;
+  animation: item-in var(--dur-popover) var(--ease-out) both;
 }
 .launcher-list li:nth-child(2) {
   animation-delay: 30ms;
@@ -154,25 +169,26 @@
 }
 .launcher-item {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  column-gap: var(--space-3);
   width: 100%;
-  padding: 8px 8px;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 .launcher-item:hover:not(:disabled) {
-  background: var(--sunken);
+  background: var(--surface-hover);
 }
 .launcher-item[data-last] {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  background: var(--sel);
 }
 .launcher-item:focus-visible {
   outline: 2px solid var(--focus);
@@ -181,15 +197,11 @@
 .launcher-item-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   background: var(--sunken);
   color: var(--muted);
-}
-.launcher-item[data-last] .launcher-item-icon {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
 }
 .launcher-item-text {
   display: grid;
@@ -197,13 +209,21 @@
 }
 .launcher-item-title {
   overflow: hidden;
-  font-weight: 500;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .launcher-item-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
+  line-height: 16px;
+}
+/* the rolling line fits the 460 px sheet at its longest word */
+.launcher-roll {
+  margin-top: var(--space-2);
+  font-size: var(--text-xl);
 }
 .launcher-empty {
   display: grid;
@@ -213,6 +233,11 @@
   padding: 0 24px;
   text-align: center;
   font-size: 13px;
+}
+/* a readable measure: two even lines, no single word left on the last one */
+.launcher-empty > p {
+  max-width: 400px;
+  text-wrap: balance;
 }
 @keyframes launcher-in {
   from {
@@ -225,4 +250,18 @@
   .launcher-list li {
     animation: none;
   }
+}
+
+/* Lucide icons and the empty-state art follow the same scale */
+.launcher-action-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.launcher-empty .empty-art {
+  width: 200px;
+  height: 140px;
+}
+.launcher-icon {
+  width: 88px;
+  height: 88px;
 }

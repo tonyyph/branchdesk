@@ -221,7 +221,7 @@ pub fn window_set_zoom<R: Runtime>(
 }
 
 /// Size of the welcome window shown at launch (logical px).
-pub const LAUNCHER_SIZE: (f64, f64) = (760.0, 480.0);
+pub const LAUNCHER_SIZE: (f64, f64) = (900.0, 590.0);
 /// Smallest workspace window; also the smoke's start size.
 pub const WORKSPACE_MIN: (f64, f64) = (1024.0, 700.0);
 
