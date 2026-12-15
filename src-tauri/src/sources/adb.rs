@@ -70,7 +70,7 @@ pub fn candidates(configured: Option<&Path>) -> Vec<(PathBuf, &'static str)> {
         out.push((PathBuf::from(p), "BRANCHDESK_ADB"));
     }
     if let Some(p) = configured {
-        out.push((p.to_owned(), "chosen in Branchdesk"));
+        out.push((p.to_owned(), "chosen in Branch Desk"));
     }
     for (var, why) in [
         ("ANDROID_HOME", "$ANDROID_HOME"),
@@ -230,7 +230,7 @@ pub fn check_tag(t: &str) -> Result<(), AdbError> {
         Ok(())
     } else {
         Err(AdbError::Invalid(format!(
-            "{t:?} is not a log tag Branchdesk can filter on"
+            "{t:?} is not a log tag Branch Desk can filter on"
         )))
     }
 }

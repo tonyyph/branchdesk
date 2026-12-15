@@ -200,7 +200,7 @@ fn check_value(v: &Value, path: &str) -> Result<(), EventError> {
     }
 }
 
-/// Shape check only (`YYYY-MM-DDTHH:MM:SS[.frac](Z|±HH:MM)`). Branchdesk never
+/// Shape check only (`YYYY-MM-DDTHH:MM:SS[.frac](Z|±HH:MM)`). Branch Desk never
 /// aligns runs by absolute time, so a full calendar check is not needed here.
 pub fn looks_like_rfc3339(s: &str) -> bool {
     let b = s.as_bytes();

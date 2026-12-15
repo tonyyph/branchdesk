@@ -25,6 +25,7 @@ import type {
 import { CorrelationPanel } from "../capture/CorrelationPanel";
 import "../capture/live.css";
 import "./http.css";
+import { TagInput } from "../motion/TagInput";
 import { EmptyArt } from "../../ui/illustrations";
 
 interface Props {
@@ -102,6 +103,13 @@ interface VarRow {
   set: boolean;
 }
 
+/** The same rule the store applies when saving (commands/backend.rs). */
+function fieldNameProblem(w: string): string | null {
+  if (w.length > 64) return `“${w.slice(0, 20)}…” is longer than 64 characters.`;
+  if (!/^[A-Za-z0-9_.-]+$/.test(w)) return `“${w}” is not a field name: use letters, digits, _ - .`;
+  return null;
+}
+
 export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: Props) {
   const [ws, setWs] = useState<HttpWorkspace | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,7 +119,7 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
   const [env, setEnv] = useState<Env>("local");
   const [vars, setVars] = useState<VarRow[] | null>(null);
   const [varsMsg, setVarsMsg] = useState<string | null>(null);
-  const [fields, setFields] = useState("");
+  const [fields, setFields] = useState<string[]>([]);
   const [sendId, setSendId] = useState<string | null>(null);
   const [result, setResult] = useState<HttpExchange | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +133,7 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
       (w) => {
         if (!live) return;
         setWs(w);
-        setFields(w.redact_fields.join(", "));
+        setFields(w.redact_fields);
         const first = w.requests[0];
         if (first) {
           setSelected(first.id);
@@ -254,8 +262,8 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
 
   async function saveFields() {
     try {
-      const f = await redactFieldsSet(fields.split(/[\s,]+/).filter(Boolean));
-      setFields(f.join(", "));
+      const f = await redactFieldsSet(fields);
+      setFields(f);
       setVarsMsg(`Hidden fields saved (${f.length}).`);
     } catch (e) {
       setVarsMsg(message(e));
@@ -362,11 +370,18 @@ export function HttpView({ workspaceId, investigation, onPinned, onNoteSaved }: 
                 Save variables
               </button>
             </div>
-            <p className="muted small">Secret values are kept in the macOS Keychain, never in Branchdesk’s files, and are hidden wherever they show up.</p>
-            <label className="pick http-fields">
-              <span>Also hide these fields</span>
-              <input type="text" value={fields} placeholder="e.g. ssn, card_number" spellCheck={false} onChange={(e) => setFields(e.target.value)} />
-            </label>
+            <p className="muted small">Secret values are kept in the macOS Keychain, never in Branch Desk’s files, and are hidden wherever they show up.</p>
+            <div className="pick http-fields">
+              <span aria-hidden="true">Also hide these fields</span>
+              <TagInput
+                label="Also hide these fields"
+                placeholder="e.g. ssn, card_number"
+                help="Press Enter to add a field name. Its value is shown as [REDACTED]."
+                tags={fields}
+                onChange={setFields}
+                check={fieldNameProblem}
+              />
+            </div>
             <button type="button" className="btn-secondary small" onClick={() => void saveFields()}>
               Save hidden fields
             </button>

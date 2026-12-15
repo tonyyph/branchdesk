@@ -395,7 +395,7 @@ pub fn build(
     let mut build = Vec::new();
     if opts.build {
         build.push((
-            "Branchdesk".into(),
+            "Branch Desk".into(),
             format!(
                 "{} ({})",
                 env!("CARGO_PKG_VERSION"),

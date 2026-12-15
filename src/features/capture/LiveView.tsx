@@ -102,7 +102,7 @@ function stateText(info: CaptureInfo): string {
 
 function recordingText(info: CaptureInfo): string {
   const r = info.recording;
-  if (!r) return "Not recording: this run is discarded when Branchdesk restarts.";
+  if (!r) return "Not recording: this run is discarded when Branch Desk restarts.";
   const size = `${bytes(r.bytes)} of ${bytes(r.limit_bytes)}`;
   const behind = r.dropped > 0 ? ` ${nf.format(r.dropped)} lines not recorded.` : "";
   switch (r.status) {

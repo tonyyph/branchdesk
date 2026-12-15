@@ -2,7 +2,7 @@
  * Makes the two demo runs without a phone: the app's code runs in Node,
  * talks to the loopback backend with real HTTP, and the mobile + backend
  * events of each run are written to out/<run>.jsonl (event contract v1),
- * ready for Branchdesk's "Import a run file…". The backend database of the
+ * ready for Branch Desk's "Import a run file…". The backend database of the
  * bad run stays in out/ledger.sqlite.
  *
  *   node --experimental-strip-types --experimental-sqlite --no-warnings scripts/make-runs.ts [out-dir]

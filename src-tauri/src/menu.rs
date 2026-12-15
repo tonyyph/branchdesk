@@ -1,5 +1,5 @@
 //! The macOS menu bar. Standard items (Edit, Window, Quit) are native; every
-//! Branchdesk item is sent to the WebView as `branchdesk://menu` with its id,
+//! Branch Desk item is sent to the WebView as `branchdesk://menu` with its id,
 //! where one action list runs it (the same list the action palette shows).
 //! The WebView decides whether an action is possible right now.
 
@@ -8,7 +8,7 @@ use tauri::{Emitter, Runtime};
 
 pub const MENU_EVENT: &str = "branchdesk://menu";
 
-/// (id, title, accelerator) of every Branchdesk menu item, in menu order.
+/// (id, title, accelerator) of every Branch Desk menu item, in menu order.
 pub const VIEW_ITEMS: &[(&str, &str, &str)] = &[
     ("view:compare", "Compare", "CmdOrCtrl+1"),
     ("view:runs", "Runs", "CmdOrCtrl+2"),
@@ -51,7 +51,7 @@ pub fn build<R: Runtime, M: tauri::Manager<R>>(app: &M) -> tauri::Result<Menu<R>
             None => b.build(app),
         }
     };
-    let app_menu = SubmenuBuilder::new(app, "Branchdesk")
+    let app_menu = SubmenuBuilder::new(app, "Branch Desk")
         .about(None)
         .separator()
         .item(&item(

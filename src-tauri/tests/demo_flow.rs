@@ -1,7 +1,7 @@
 //! Stage 12: the ledger demo (examples/ledger-demo) end to end without a
 //! device. `make-runs.ts` drives the shared app flow with the rn-trace
 //! helper against the real demo backend and writes good.jsonl / bad.jsonl
-//! (mobile + backend events) and the backend's SQLite database. Branchdesk
+//! (mobile + backend events) and the backend's SQLite database. Branch Desk
 //! then imports both files the way a team without the helper would, compares
 //! them, offers the imported request ids for a database query, and reads the
 //! database row behind the duplicate.
@@ -83,7 +83,7 @@ fn demo_runs_import_compare_and_query() {
     };
     eprintln!("{summary}");
 
-    // the files parse cleanly with Branchdesk's own parser: contract v1, both sources
+    // the files parse cleanly with Branch Desk's own parser: contract v1, both sources
     for mode in ["good", "bad"] {
         let f = out.join(format!("{mode}.jsonl"));
         let p = parse_jsonl(
@@ -137,7 +137,7 @@ fn demo_runs_import_compare_and_query() {
             .collect::<Vec<_>>(),
         [("backend.api", 6), ("mobile.app", 10)]
     );
-    // Branchdesk keeps its own copy: the original can go away
+    // Branch Desk keeps its own copy: the original can go away
     std::fs::rename(out.join("bad.jsonl"), out.join("bad.moved")).unwrap();
 
     let dto = compare_recorded(&mut store, &data, &good.run.id, &bad.run.id).unwrap();

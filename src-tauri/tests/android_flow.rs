@@ -120,7 +120,7 @@ fn android_capture_with_a_fake_adb() {
     let info_adb = st.adb.unwrap();
     assert_eq!(
         (info_adb.version.as_str(), info_adb.found_by.as_str()),
-        ("1.0.41 (99.0.0-fake)", "chosen in Branchdesk")
+        ("1.0.41 (99.0.0-fake)", "chosen in Branch Desk")
     );
     let names: Vec<_> = st
         .devices

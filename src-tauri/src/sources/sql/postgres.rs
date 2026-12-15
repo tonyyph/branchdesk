@@ -210,7 +210,7 @@ impl Session {
         let mut warnings = Vec::new();
         if writable > 0 {
             warnings.push(format!(
-                "This role may change {writable} table(s). Branchdesk only runs read-only transactions, but a role that can only read is safer."
+                "This role may change {writable} table(s). Branch Desk only runs read-only transactions, but a role that can only read is safer."
             ));
         }
         let version: String = r.get(0);

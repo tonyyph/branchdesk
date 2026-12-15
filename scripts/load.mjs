@@ -27,8 +27,8 @@ const opt = (n, d) => {
 const profile = flag("--debug") ? "debug" : "release";
 const secs = Number(opt("--secs", "600"));
 const outDir = resolve(ROOT, opt("--out", "docs/perf/15"));
-const app = join(ROOT, "src-tauri/target", profile, "bundle/macos/Branchdesk.app");
-const bin = join(app, "Contents/MacOS/branchdesk");
+const app = join(ROOT, "src-tauri/target", profile, "bundle/macos/Branch Desk.app");
+const bin = join(app, "Contents/MacOS/Branch Desk");
 
 if (process.platform !== "darwin") {
   console.error("load runs need macOS");
@@ -230,10 +230,10 @@ async function loadRun() {
   if (hideSecs > 0) {
     // hide the app (as when the person switches away or the display sleeps), then show it again
     setTimeout(() => {
-      console.log(`  hiding Branchdesk for ${hideSecs} s`);
+      console.log(`  hiding Branch Desk for ${hideSecs} s`);
       spawnSync("osascript", ["-e", `tell application "System Events" to set visible of (first application process whose unix id is ${child.pid}) to false`]);
       setTimeout(() => {
-        console.log("  showing Branchdesk again");
+        console.log("  showing Branch Desk again");
         spawnSync("osascript", ["-e", `tell application "System Events" to set frontmost of (first application process whose unix id is ${child.pid}) to true`]);
       }, hideSecs * 1000);
     }, 60_000);

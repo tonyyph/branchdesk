@@ -1,5 +1,5 @@
 //! Process groups started by captures, written to `<data>/run/children.txt`
-//! while they run. A Branchdesk that ends normally stops them itself; one
+//! while they run. A Branch Desk that ends normally stops them itself; one
 //! that is killed (crash, SIGKILL, power off) cannot, and a service's
 //! grandchildren would keep running. On the next launch `init` ends the
 //! groups still listed, but only when they are provably ours: the group

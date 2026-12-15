@@ -9,7 +9,7 @@
  *   header and in the body.
  * - POST /v1/payments is idempotent by client_ref; GET /v1/transactions
  *   settles pending payments and lists them.
- * - Writes Branchdesk event contract v1 lines (source backend.api) to --log.
+ * - Writes Branch Desk event contract v1 lines (source backend.api) to --log.
  */
 
 import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";

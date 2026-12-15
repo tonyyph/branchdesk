@@ -966,7 +966,7 @@ export class FakeStore {
 
   /** A stand-in for the Rust renderer: enough text to see choices change it. */
   private renderExport(inv: string, o: ExportOptions, at: number) {
-    const lines = [`# ${o.title}`, "", `Exported from Branchdesk on ${new Date(at).toISOString().slice(0, 16)} UTC.`];
+    const lines = [`# ${o.title}`, "", `Exported from Branch Desk on ${new Date(at).toISOString().slice(0, 16)} UTC.`];
     if (o.summary) lines.push("", "## Summary", "", o.summary);
     const pb = this.playbooks.find((p) => p.id === o.playbook_id);
     if (pb) lines.push("", "## Steps to reproduce", "", ...pb.body.steps.map((s, i) => `${i + 1}. ${s}`));

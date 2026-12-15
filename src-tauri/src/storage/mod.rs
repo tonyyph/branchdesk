@@ -39,7 +39,7 @@ const SEARCH_LIMIT: usize = 50;
 pub enum StoreError {
     /// Another connection holds the write lock longer than the busy timeout.
     Busy,
-    /// The file was written by a newer Branchdesk; refuse to touch it.
+    /// The file was written by a newer Branch Desk; refuse to touch it.
     SchemaTooNew {
         found: i64,
         supported: i64,
@@ -58,7 +58,7 @@ pub enum StoreError {
     DiskFull,
     /// The file or its folder can no longer be written (permissions changed).
     ReadOnly,
-    /// The database file was deleted, moved or replaced while Branchdesk ran.
+    /// The database file was deleted, moved or replaced while Branch Desk ran.
     /// Writing on would go to a file nobody can open again, so every store
     /// command stops until restart.
     Lost(String),
@@ -72,7 +72,7 @@ impl fmt::Display for StoreError {
             Self::Busy => write!(f, "the database is busy (locked by another process)"),
             Self::SchemaTooNew { found, supported } => write!(
                 f,
-                "the database was created by a newer Branchdesk (schema v{found}, this build supports v{supported}); it was not opened"
+                "the database was created by a newer Branch Desk (schema v{found}, this build supports v{supported}); it was not opened"
             ),
             Self::Conflict { current } => write!(
                 f,
@@ -89,11 +89,11 @@ impl fmt::Display for StoreError {
             ),
             Self::ReadOnly => write!(
                 f,
-                "Branchdesk can no longer write its database (permissions changed); nothing was saved"
+                "Branch Desk can no longer write its database (permissions changed); nothing was saved"
             ),
             Self::Lost(m) => write!(
                 f,
-                "the database file {m} while Branchdesk was running; to keep your work safe nothing more is written. Quit and reopen Branchdesk"
+                "the database file {m} while Branch Desk was running; to keep your work safe nothing more is written. Quit and reopen Branch Desk"
             ),
             Self::Corrupt(m) => write!(f, "the database file is damaged: {m}"),
         }
@@ -140,7 +140,7 @@ impl From<rusqlite::Error> for StoreError {
             {
                 Self::Corrupt(
                     msg.clone()
-                        .unwrap_or_else(|| "not a Branchdesk database".into()),
+                        .unwrap_or_else(|| "not a Branch Desk database".into()),
                 )
             }
             rusqlite::Error::SqliteFailure(f, msg) if f.code == ErrorCode::ConstraintViolation => {
@@ -349,7 +349,7 @@ fn vacuum_into(conn: &Connection, dest: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Replaces the database at `db` with `backup` (Branchdesk must not have it
+/// Replaces the database at `db` with `backup` (Branch Desk must not have it
 /// open). The current file and its WAL are kept next to it as
 /// `*.replaced-<ms>` so a restore can itself be undone.
 pub fn restore_backup(backup: &Path, db: &Path) -> Result<(), StoreError> {

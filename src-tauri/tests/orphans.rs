@@ -1,4 +1,4 @@
-//! Stage 15: what a killed Branchdesk leaves running is ended on the next
+//! Stage 15: what a killed Branch Desk leaves running is ended on the next
 //! launch, and only that (a group id reused by another program is left alone).
 
 use std::os::unix::process::CommandExt;

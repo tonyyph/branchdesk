@@ -45,7 +45,7 @@ pub struct HttpRequestDraft {
     pub headers: Vec<Header>,
     pub body: String,
     pub timeout_ms: i64,
-    /// Header that carries the correlation id Branchdesk adds to each send.
+    /// Header that carries the correlation id Branch Desk adds to each send.
     pub request_id_header: String,
 }
 
@@ -74,7 +74,7 @@ pub struct HttpExchange {
     pub investigation_id: Option<String>,
     pub request_id: Option<String>,
     pub env: String,
-    /// The id Branchdesk sent in the request id header.
+    /// The id Branch Desk sent in the request id header.
     pub correlation_id: String,
     pub method: String,
     /// Sanitized.

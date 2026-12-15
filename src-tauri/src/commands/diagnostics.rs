@@ -120,7 +120,7 @@ fn mb(b: u64) -> String {
 
 pub fn render(store: &StoreState, caps: &CaptureHost, notes: &[String], now_ms: i64) -> String {
     let mut o = String::new();
-    let _ = writeln!(o, "Branchdesk diagnostics");
+    let _ = writeln!(o, "Branch Desk diagnostics");
     let _ = writeln!(o, "Generated: {now_ms} ms since 1970 (UTC)");
     let _ = writeln!(
         o,

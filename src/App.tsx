@@ -29,7 +29,8 @@ import type {
   Workspace
 } from "./ipc/contract";
 import { SampleView } from "./features/investigations/SampleView";
-import { InvestigationNav } from "./features/investigations/InvestigationNav";
+import { InvestigationNav, VIEWS } from "./features/investigations/InvestigationNav";
+import { DynamicMenu } from "./features/motion/DynamicMenu";
 import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
@@ -1150,6 +1151,25 @@ export default function App() {
               name={sidebarHidden ? "panel-left-open" : "panel-left-close"}
             />
           </button>
+          {sidebarHidden && (inv || ready) && (
+            <DynamicMenu
+              label="Go to"
+              title={
+                panel
+                  ? (PANEL_BUTTONS.find(([p]) => p === panel)?.[1] ?? "Pages")
+                  : (VIEWS.find((v) => v.value === view)?.label ?? "Pages")
+              }
+              items={VIEWS.map((v) => ({
+                id: v.value,
+                label: v.label,
+                icon: <Icon name={v.value} />,
+                badge: navBadges[v.value]?.text,
+                description: navBadges[v.value]?.label,
+                current: !panel && view === v.value
+              }))}
+              onPick={(id) => setView(id as View)}
+            />
+          )}
           <span className="topbar-sep" aria-hidden="true" />
           <div className="topbar-actions" role="group" aria-label="Pages">
             {PANEL_BUTTONS.map(([p, label, icon]) => (
@@ -1222,7 +1242,7 @@ export default function App() {
       >
         <div className="wordmark">
           <img src={appIcon} alt="" width={24} height={24} />
-          <span>Branchdesk</span>
+          <span>Branch Desk</span>
         </div>
         <nav className="nav" aria-label="Investigation">
           <section

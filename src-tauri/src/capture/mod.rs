@@ -437,7 +437,7 @@ struct Shared {
     format: LineFormat,
     /// Field names the workspace asked to hide, on top of the built-in ones.
     extra_redact: Arc<Vec<String>>,
-    /// Secret values Branchdesk knows (Keychain variables), shared by all
+    /// Secret values Branch Desk knows (Keychain variables), shared by all
     /// captures and updated while they run.
     secret_values: Arc<Mutex<Vec<String>>>,
     state: CaptureState,
@@ -1094,7 +1094,7 @@ async fn run_capture(
             s.push(LiveItem::marker(
                 ItemKind::Gap,
                 current,
-                format!("{n} line(s) dropped: Branchdesk could not keep up with the source"),
+                format!("{n} line(s) dropped: Branch Desk could not keep up with the source"),
             ));
         }
         s.counters.received = received.load(Ordering::Relaxed);
@@ -1275,7 +1275,7 @@ async fn run_capture(
                         ItemKind::Gap,
                         generation,
                         format!(
-                            "The service exited{how}. Branchdesk does not run it again on its own; press Start to run it again."
+                            "The service exited{how}. Branch Desk does not run it again on its own; press Start to run it again."
                         ),
                     );
                     break 'gens CaptureState::Stopped {

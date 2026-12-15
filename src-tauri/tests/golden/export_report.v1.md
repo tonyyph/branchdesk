@@ -1,6 +1,6 @@
 # Duplicate after foreground \# not a heading
 
-Exported from Branchdesk 0.1.0 on 2026-12-10 09:00 UTC.
+Exported from Branch Desk 0.1.0 on 2026-12-10 09:00 UTC.
 
 ## Summary
 
@@ -11,7 +11,7 @@ The bad merge keeps local\_7f3a.
 
 ## Build and commit
 
-- App: Branchdesk 0.1.0 (debug)
+- App: Branch Desk 0.1.0 (debug)
 - Commit: 4c3df27 on fix/dedupe-merge, 1 changed file
 - Run: Imported: bad (bad.jsonl), 16 events
 

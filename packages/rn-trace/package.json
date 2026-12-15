@@ -1,7 +1,7 @@
 {
   "name": "@branchdesk/rn-trace",
   "version": "0.1.0",
-  "description": "Opt-in event tracing for React Native apps, in Branchdesk's event contract v1. No native module, no global patching.",
+  "description": "Opt-in event tracing for React Native apps, in Branch Desk's event contract v1. No native module, no global patching.",
   "license": "MIT",
   "type": "module",
   "main": "src/index.ts",

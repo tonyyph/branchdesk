@@ -1,4 +1,4 @@
-# Branchdesk · release notes (draft)
+# Branch Desk · release notes (draft)
 
 Not released yet. This file collects what each version supports, so the
 release (stage 16) states only what was tested.
@@ -10,7 +10,7 @@ release (stage 16) states only what was tested.
 - The store is backed up before a format upgrade. It reports a full disk, a read-only or
   damaged file, and a database removed while running, and it never writes to a lost file.
   Recordings end on a whole line when the disk fills.
-- Programs started for captures stop on quit, including quit by signal. If Branchdesk is
+- Programs started for captures stop on quit, including quit by signal. If Branch Desk is
   force-quit, they are ended at the next launch.
 - New: **Help › Export Diagnostics…** shows the text first, then saves it. It holds counts and
   states only.
@@ -32,7 +32,7 @@ release (stage 16) states only what was tested.
   on Android emulators (API 32, 34); a physical phone has not been tested yet.
 - **iOS: Simulator only.** Logs of booted simulators through `xcrun simctl`
   (Xcode required; verified with Xcode 26.4, iOS 26.4 simulator). **Physical
-  iOS devices are not supported.** Branchdesk does not boot, shut down,
+  iOS devices are not supported.** Branch Desk does not boot, shut down,
   install or launch apps on simulators.
 - **Backend**: a JSON-lines log file (follows truncation and rotation) or a
   program you choose, run only while you capture; HTTP requests with

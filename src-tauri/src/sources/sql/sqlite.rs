@@ -1,4 +1,4 @@
-//! External SQLite files, read only. Never Branchdesk's own store.
+//! External SQLite files, read only. Never Branch Desk's own store.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,14 +12,14 @@ use super::{
     Bound, Cell, Column, Param, ParamType, QueryResult, SchemaTable, ServerInfo, SqlError,
 };
 
-/// Refuses Branchdesk's own data directory (its store, WAL, recordings).
+/// Refuses Branch Desk's own data directory (its store, WAL, recordings).
 pub fn check_not_internal(path: &Path, data_dir: &Path) -> Result<(), SqlError> {
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
     let (p, d) = (canon(path), canon(data_dir));
     if p.starts_with(&d) {
         return Err(SqlError::new(
             "internal_db",
-            "this file belongs to Branchdesk itself; choose one of your own databases",
+            "this file belongs to Branch Desk itself; choose one of your own databases",
         ));
     }
     Ok(())

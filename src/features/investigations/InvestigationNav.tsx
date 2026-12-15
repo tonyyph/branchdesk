@@ -28,7 +28,7 @@ export interface NavBadge {
   label: string;
 }
 
-const VIEWS: { value: View; label: string }[] = [
+export const VIEWS: { value: View; label: string }[] = [
   { value: "compare", label: "Compare" },
   { value: "runs", label: "Runs" },
   { value: "notes", label: "Notes" },

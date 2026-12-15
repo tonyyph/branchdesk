@@ -31,7 +31,7 @@ Everything before it (including both backend `http.response` events) is equal on
 | `expected/parse.json` | Event counts per run/source and parse errors with line and byte offset. |
 | `expected/compare/*.json` | What a correct compare must report for each pair. |
 
-`expected/` is written **by hand from the story above**, never by running Branchdesk code, so it can catch a wrong algorithm.
+`expected/` is written **by hand from the story above**, never by running Branch Desk code, so it can catch a wrong algorithm.
 `scripts/gen-fixtures.mjs` regenerates `runs/*.jsonl` deterministically; `node scripts/gen-fixtures.mjs --check` fails on drift.
 
 ## Event contract v1 (one JSON object per line, UTF-8, `\n`)

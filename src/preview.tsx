@@ -6,7 +6,7 @@ import compare from "../src-tauri/tests/golden/compare_good_bad.v1.json";
 
 const params = new URLSearchParams(location.search);
 const answers: Record<string, unknown> = {
-  app_version: { dto_version: 1, name: "Branchdesk", version: "0.1.0", tauri_version: "web preview", event_schema_version: 1 },
+  app_version: { dto_version: 1, name: "Branch Desk", version: "0.1.0", tauri_version: "web preview", event_schema_version: 1 },
   open_sample: sample,
   compare_sample_runs: compare,
   smoke_mode: false,

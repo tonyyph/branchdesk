@@ -1,6 +1,6 @@
-# Branchdesk · getting started (draft, updated per stage)
+# Branch Desk · getting started (draft, updated per stage)
 
-Branchdesk records a good run and a bad run of the same flow, finds where
+Branch Desk records a good run and a bad run of the same flow, finds where
 they first differ, and keeps the evidence. Everything runs on this Mac; no
 account, no server.
 
@@ -14,15 +14,15 @@ account, no server.
 | Backend log | a file your backend writes (JSON lines) | Live → Backend → **Add log file…** |
 | Backend service | the program that runs your backend | Live → Backend → **Add service…**; it runs only while you capture |
 | HTTP requests | the URL of your backend | HTTP view; secrets go to the macOS Keychain |
-| Your database | PostgreSQL (a role that can only read) or an SQLite file | Databases view; the password goes to the Keychain; Branchdesk only reads |
+| Your database | PostgreSQL (a role that can only read) or an SQLite file | Databases view; the password goes to the Keychain; Branch Desk only reads |
 
 ## iOS: what is supported
 
-- **iOS Simulator only.** Branchdesk reads a simulator's unified log with
+- **iOS Simulator only.** Branch Desk reads a simulator's unified log with
   `xcrun simctl spawn <UDID> log stream --style ndjson` (checked against
   `log help stream` on Xcode 26.4). Physical iPhones and iPads are **not**
   supported.
-- Only **booted** simulators can be captured. Branchdesk never boots, shuts
+- Only **booted** simulators can be captured. Branch Desk never boots, shuts
   down, installs or launches anything on a simulator: boot one in
   Simulator.app or with `xcrun simctl boot <UDID>`.
 - Simulators are told apart by name, runtime and UDID (`iPad mini (A17 Pro) ·
@@ -31,7 +31,7 @@ account, no server.
   process by name, optionally a subsystem. Lines are what your app logs with
   `os_log` / `Logger`; `%{private}` values stay `<private>`.
 - Log a JSON message with `operation`, `step` and `correlation.request_id` to
-  get events Branchdesk can correlate and compare (see
+  get events Branch Desk can correlate and compare (see
   `fixtures/foreground-duplicate-tx/v1/README.md` for the event contract).
 - When the simulator shuts down the capture marks a gap and waits; when it
   boots again the capture continues. Events logged while it was down are not
@@ -46,7 +46,7 @@ account, no server.
    these runs**. The two mobile sources are paired; the same Compare screen as
    the sample shows the first difference.
 
-## Databases: what Branchdesk does and does not do
+## Databases: what Branch Desk does and does not do
 
 - Reads only. PostgreSQL: use a role without write rights (a superuser is
   refused): `CREATE ROLE branchdesk_reader LOGIN PASSWORD '…'; GRANT
@@ -70,7 +70,7 @@ cd examples/ledger-demo
 node --experimental-strip-types --experimental-sqlite --no-warnings scripts/make-runs.ts
 ```
 
-Then in Branchdesk: **Runs → Import a run file…** → `out/good.jsonl`, again →
+Then in Branch Desk: **Runs → Import a run file…** → `out/good.jsonl`, again →
 `out/bad.jsonl` → **Compare these runs** (first difference: `cache.merge`);
 **Databases → Add SQLite file…** → `out/ledger.sqlite`, query by the bad
 run's request id → one row. The README also covers the app on an iOS
@@ -116,14 +116,14 @@ Return or a double-click resets the width. Widths and zoom are kept.
 
 ## If something goes wrong
 
-- **Before Branchdesk upgrades its store** to a newer format, it copies the old one to
+- **Before Branch Desk upgrades its store** to a newer format, it copies the old one to
   `backups/` in its data folder. It keeps the five newest copies.
 - **If the disk fills up**, nothing half-written is kept:
   - A note that could not be saved says so. Free some space, then save again.
   - A recording stops at the last whole line. The live view keeps running.
-- **If the database file is deleted or replaced** while Branchdesk runs, it stops writing.
-  Quit and reopen Branchdesk.
-- **If Branchdesk was force-quit**, the next launch stops any program it started for a capture
+- **If the database file is deleted or replaced** while Branch Desk runs, it stops writing.
+  Quit and reopen Branch Desk.
+- **If Branch Desk was force-quit**, the next launch stops any program it started for a capture
   that is still running.
 - **To report a problem**, use **Help › Export Diagnostics…**.
   - It shows the whole file before saving. Save it with the save panel.

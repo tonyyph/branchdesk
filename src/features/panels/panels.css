@@ -245,32 +245,8 @@
   font-size: 13px;
 }
 .agent-composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  margin: 0 24px 20px;
-  padding: 8px;
-  border-radius: 14px;
-  background: var(--glass);
-  box-shadow: var(--raised);
-}
-.agent-composer textarea {
-  flex: 1;
-  min-height: 40px;
-  resize: none;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-.agent-composer textarea:disabled {
-  cursor: not-allowed;
-}
-.agent-send {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  width: min(100% - 48px, 720px);
+  margin: 0 auto 20px;
 }
 
 /* the example exchange: labelled, so it never reads as a real answer */

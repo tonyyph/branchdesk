@@ -12,7 +12,7 @@ import type { Action } from "./commands";
 // in the original: the press 520/34 mass 0.6, the open 300 with damping
 // 34 − bounce/100 × 20 (bounce 30 → 28), the swap 180 ms.
 //
-// Branchdesk keeps one action list for menu, keys and palette (App.tsx), so
+// Branch Desk keeps one action list for menu, keys and palette (App.tsx), so
 // this component never runs a shortcut itself: the app opens it. It only
 // listens to keys to light ⌘ and K while they are held.
 

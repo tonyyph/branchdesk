@@ -35,7 +35,7 @@ export function NoteEditor({ note, onSaved, label = "Note", autoFocus = false, s
         </span>
       </div>
       {s.recovered && (
-        <p className="note-msg">Recovered text that had not been saved before Branchdesk closed.</p>
+        <p className="note-msg">Recovered text that had not been saved before Branch Desk closed.</p>
       )}
       <GhostTextarea
         id={id}
@@ -52,7 +52,7 @@ export function NoteEditor({ note, onSaved, label = "Note", autoFocus = false, s
         <div className="note-msg note-msg-error" role="alert">
           <p>
             <strong>Not saved.</strong> {s.error} Your text is kept on this Mac and will be offered again if you close
-            Branchdesk.
+            Branch Desk.
           </p>
           <button type="button" className="btn-secondary small" onClick={s.retry}>
             Retry

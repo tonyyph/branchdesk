@@ -25,7 +25,7 @@ fn input() -> ReportInput {
         exported_at: "2026-12-10 09:00 UTC".into(),
         summary: Some("The bad merge keeps local_7f3a.\n\n1. not a list\n- not a list either; token=sk_live_MARKED_SECRET_1".into()),
         build: vec![
-            ("App".into(), "Branchdesk 0.1.0 (debug)".into()),
+            ("App".into(), "Branch Desk 0.1.0 (debug)".into()),
             ("Commit".into(), "4c3df27 on fix/dedupe-merge, 1 changed file".into()),
             ("Run".into(), "Imported: bad (bad.jsonl), 16 events".into()),
         ],
@@ -117,7 +117,7 @@ fn structure_survives_hostile_text() {
         md.contains("| tx\\_1001 | \\[REDACTED\\] | a\\|b |"),
         "{md}"
     );
-    assert!(md.contains("Exported from Branchdesk 0.1.0 on"));
+    assert!(md.contains("Exported from Branch Desk 0.1.0 on"));
     for section in [
         "## Summary",
         "## Build and commit",

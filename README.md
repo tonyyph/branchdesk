@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="src/assets/branchdesk-icon.png" alt="Branchdesk app icon" width="88" height="88" />
+<img src="src/assets/branchdesk-icon.png" alt="Branch Desk app icon" width="88" height="88" />
 
-# Branchdesk
+# Branch Desk
 
 ### From a failing run to evidence you can hand off.
 
@@ -14,26 +14,26 @@ Compare behavior across mobile, backend, and data in a local macOS workspace.
 
 </div>
 
-![Branchdesk in light appearance comparing a good and a bad run, the cache.merge difference open](docs/screenshots/ion/ion-compare-1024x700-light.png)
+![Branch Desk in light appearance comparing a good and a bad run, the cache.merge difference open](docs/screenshots/ion/ion-compare-1024x700-light.png)
 
 <p align="center"><sub>Native window, 1024 × 700, ION light palette · synthetic sample data.</sub></p>
 
 <details>
 <summary>View dark appearance</summary>
 
-![Branchdesk in dark appearance with a Vietnamese note at 150 % zoom](docs/screenshots/ion/ion-notes-vi-dark.png)
+![Branch Desk in dark appearance with a Vietnamese note at 150 % zoom](docs/screenshots/ion/ion-notes-vi-dark.png)
 
 *Native window, ION dark palette, 150 % zoom · synthetic data.*
 
 </details>
 
-> **Development preview · 0.1.0** — Branchdesk has not been released. Signed distribution and Apple Silicon release validation are pending. See [project status](docs/status.md) for verification records and open release gates.
+> **Development preview · 0.1.0** — Branch Desk has not been released. Signed distribution and Apple Silicon release validation are pending. See [project status](docs/status.md) for verification records and open release gates.
 
-## Why Branchdesk
+## Why Branch Desk
 
 A duplicate row on a phone can involve an optimistic cache update, a backend request, and a database write. Understanding the failure means following the same operation through each layer and preserving what you find.
 
-Branchdesk brings those steps into one investigation. Record or import a working run and a failing run, inspect where their behavior diverges, check the surrounding code and data, then prepare a reproducible handoff. Investigations stay on your Mac; no Branchdesk account or hosted service is required.
+Branch Desk brings those steps into one investigation. Record or import a working run and a failing run, inspect where their behavior diverges, check the surrounding code and data, then prepare a reproducible handoff. Investigations stay on your Mac; no Branch Desk account or hosted service is required.
 
 ## Investigation workflow
 
@@ -44,7 +44,7 @@ flowchart LR
     C --> D["Retest and export<br/>a QA handoff"]
 ```
 
-| Step | What Branchdesk provides |
+| Step | What Branch Desk provides |
 | --- | --- |
 | **Capture the behavior** | Android, iOS Simulator, and backend log capture; optional recording; JSON-lines run import. |
 | **Find the divergence** | Aligned timelines, changed payload fields, missing steps, capture gaps, and a jump to the first observed difference. |
@@ -97,7 +97,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-This starts Vite on port `1420`, compiles the Rust backend, and opens the native Branchdesk window.
+This starts Vite on port `1420`, compiles the Rust backend, and opens the native Branch Desk window.
 
 ### Explore the built-in sample
 
@@ -117,7 +117,7 @@ node --experimental-strip-types --experimental-sqlite --no-warnings \
   examples/ledger-demo/scripts/make-runs.ts examples/ledger-demo/out
 ```
 
-In Branchdesk:
+In Branch Desk:
 
 1. Open **Runs → Import a run file…** and import `examples/ledger-demo/out/good.jsonl` and `examples/ledger-demo/out/bad.jsonl`.
 2. Select them as baseline and candidate, then choose **Compare these runs**.
@@ -130,7 +130,7 @@ The [ledger demo walkthrough](examples/ledger-demo/README.md) includes the query
 | Source | Requirements and scope |
 | --- | --- |
 | Android | Android SDK Platform-Tools (`adb`), a device or emulator, and USB debugging. Use **Choose adb…** if a Finder-launched app cannot locate the binary. Emulator capture is verified; physical-device testing is pending. |
-| iOS Simulator | Full Xcode and a booted simulator. Branchdesk reads unified logs; physical iPhones and iPads are not supported. |
+| iOS Simulator | Full Xcode and a booted simulator. Branch Desk reads unified logs; physical iPhones and iPads are not supported. |
 | Backend | A JSON-lines log file or a service command you configure. Services start only when you start their capture. |
 | HTTP | An endpoint you choose. Secret values are stored in the macOS Keychain. |
 | PostgreSQL | A non-superuser role with read-only privileges. TLS is required for connections off this Mac. |
@@ -174,7 +174,7 @@ Run commands from the repository root:
 | `pnpm bundle` | Build an unsigned release `.app`. |
 | `node scripts/gen-fixtures.mjs --check` | Check generated sample files for drift. |
 
-The release bundle is written to `src-tauri/target/release/bundle/macos/Branchdesk.app`. Signing, notarization, and installer distribution remain release work.
+The release bundle is written to `src-tauri/target/release/bundle/macos/Branch Desk.app`. Signing, notarization, and installer distribution remain release work.
 
 Native smoke checks require macOS and a local PostgreSQL installation with `initdb` and `pg_ctl` for a temporary test cluster. Screenshot checks also require Screen Recording and Accessibility permissions. Device and fault-injection gates are documented separately in [project status](docs/status.md); browser previews and unit tests do not verify native integrations.
 

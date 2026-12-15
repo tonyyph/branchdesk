@@ -47,7 +47,7 @@ impl StoreState {
     ) -> Result<T, CommandError> {
         let mut guard = self.0.lock().map_err(|_| CommandError {
             code: "store_unavailable",
-            message: "the store is unavailable after an internal error; restart Branchdesk".into(),
+            message: "the store is unavailable after an internal error; restart Branch Desk".into(),
         })?;
         match guard.as_mut() {
             Ok(store) => {

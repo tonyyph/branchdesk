@@ -1,5 +1,5 @@
 //! The user's own databases (PostgreSQL, SQLite files), read only.
-//! Completely separate from Branchdesk's internal store: other code, other
+//! Completely separate from Branch Desk's internal store: other code, other
 //! connections, and an SQLite profile may not point at the store's file.
 //!
 //! - Queries run only when the user presses Run, one statement at a time.

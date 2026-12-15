@@ -180,7 +180,7 @@ pub fn prepare(
     })
 }
 
-/// Hides secrets in everything Branchdesk keeps or shows.
+/// Hides secrets in everything Branch Desk keeps or shows.
 #[derive(Debug, Clone, Default)]
 pub struct Redactor {
     /// Field / header names configured for the workspace (lowercase).

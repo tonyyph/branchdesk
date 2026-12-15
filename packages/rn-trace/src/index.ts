@@ -1,6 +1,6 @@
 /**
  * @branchdesk/rn-trace — opt-in events from a React Native app, in
- * Branchdesk's event contract v1 (one JSON object per line).
+ * Branch Desk's event contract v1 (one JSON object per line).
  *
  * - Off unless enabled: the default is `__DEV__`, so a production build
  *   emits nothing and never evaluates payload functions.
@@ -10,7 +10,7 @@
  *   become "[REDACTED]") and, for snapshots, limited to an allowlist of
  *   fields per step.
  * - Lines go to `console.log` by default: Android shows them in logcat
- *   (tag ReactNativeJS), the iOS Simulator in its unified log; Branchdesk
+ *   (tag ReactNativeJS), the iOS Simulator in its unified log; Branch Desk
  *   captures both. Pass `sink` to send them elsewhere.
  */
 

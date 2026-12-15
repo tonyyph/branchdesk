@@ -1,6 +1,7 @@
 import type { Investigation } from "../../ipc/contract";
 import { EmptyArt } from "../../ui/illustrations";
 import { WordRoll } from "../motion/WordRoll";
+import { WeightWave } from "../motion/WeightWave";
 import { Icon, type IconName } from "../../ui/icons";
 import appIcon from "../../assets/branchdesk-icon.png";
 
@@ -8,7 +9,7 @@ export interface LauncherProps {
   version: string | null;
   repoPath: string | null;
   investigations: Investigation[];
-  /** The investigation open when Branchdesk last closed: reopened where it was left. */
+  /** The investigation open when Branch Desk last closed: reopened where it was left. */
   lastId: string | null;
   /** Store unavailable, or opening failed: shown, never hidden. */
   problem: string | null;
@@ -103,7 +104,9 @@ export function Launcher(p: LauncherProps) {
             width={64}
             height={64}
           />
-          <h1 id="launcher-title">Branchdesk</h1>
+          <h1 id="launcher-title">
+            <WeightWave text="Branch Desk" />
+          </h1>
 
           <p className="launcher-version muted">
             {p.version ? `Version ${p.version}` : " "}

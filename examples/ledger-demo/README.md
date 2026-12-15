@@ -1,6 +1,6 @@
 # Ledger demo: one bug, two runs, from the phone to the database
 
-A tiny payments app with a real bug, made to try Branchdesk end to end. All
+A tiny payments app with a real bug, made to try Branch Desk end to end. All
 data is fake (Demo Bakery, Demo Coffee, `cr_55`); nothing here talks to a
 real service.
 
@@ -27,7 +27,7 @@ request id in its JSON answer.
 
 ## What you need
 
-- macOS with Branchdesk running (`pnpm dev` in the repo root, or the `.app`
+- macOS with Branch Desk running (`pnpm dev` in the repo root, or the `.app`
   from `pnpm bundle`).
 - Node **22.6 or newer** (tested with 22.14). The demo runs TypeScript
   directly with `--experimental-strip-types` and uses `node:sqlite`
@@ -52,11 +52,11 @@ backend database of the bad run: …/out/ledger.sqlite
 ```
 
 Each file has the app's 10 events (`mobile.app`) and the backend's 6
-(`backend.api`). Then, in Branchdesk:
+(`backend.api`). Then, in Branch Desk:
 
 1. Create an investigation (or use the sample's), open **Runs**.
 2. **Import a run file…** → pick `out/good.jsonl`. Again → `out/bad.jsonl`.
-   Branchdesk checks every line against the event contract and keeps its own
+   Branch Desk checks every line against the event contract and keeps its own
    copy; bad lines are reported by number, never by content.
 3. Baseline `Imported: good`, candidate `Imported: bad` → **Compare these
    runs**. The first difference is `cache.merge` on `mobile.app` in
@@ -115,9 +115,9 @@ Press `i` (iOS Simulator) or `a` (Android emulator). The first time, Expo
 installs Expo Go on the device. Port 8081 is Metro's default; use another
 (`--port 8082`) if something else already uses it.
 
-### 3. Capture with Branchdesk, then run
+### 3. Capture with Branch Desk, then run
 
-In Branchdesk → **Live** → **New capture**, with **Record to disk** on:
+In Branch Desk → **Live** → **New capture**, with **Record to disk** on:
 
 - iOS: source **iOS Simulator**, pick the booted simulator and the process
   **Expo Go**. React Native's `console.log` lines are unwrapped, so each
@@ -150,7 +150,7 @@ BRANCHDESK_DEMO_GATE=1 BRANCHDESK_GATE_UDID=<udid> BRANCHDESK_DEMO_METRO=exp://1
 
 ## Path C — your team does not use the helper (yet)
 
-Branchdesk only needs a text file with one JSON event per line. Write it
+Branch Desk only needs a text file with one JSON event per line. Write it
 from anything (your own logger, a log export, a script over existing
 logs) and use **Import a run file…**. One line:
 
@@ -180,5 +180,5 @@ Rules that matter:
 
 From the repository root: `pnpm test` runs the helper and demo unit tests
 (vitest) and `src-tauri/tests/demo_flow.rs`, which runs path A's command and
-checks import → compare → request ids → database with Branchdesk's own code.
+checks import → compare → request ids → database with Branch Desk's own code.
 `pnpm smoke` does path A in the real app window.

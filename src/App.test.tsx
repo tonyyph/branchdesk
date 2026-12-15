@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
     return Promise.resolve(() => set.delete(h));
   },
 }));
-/** A click on a Branchdesk item of the menu bar. */
+/** A click on a Branch Desk item of the menu bar. */
 function menu(id: string) {
   act(() => {
     for (const h of menuHandlers) h({ payload: id });
@@ -27,7 +27,7 @@ function menu(id: string) {
 
 const { default: App } = await import("./App");
 
-const VERSION = { dto_version: 1, name: "Branchdesk", version: "0.1.0", tauri_version: "2.x", event_schema_version: 1 };
+const VERSION = { dto_version: 1, name: "Branch Desk", version: "0.1.0", tauri_version: "2.x", event_schema_version: 1 };
 const COMPARE = compareGolden as unknown as CompareResult;
 
 type Handler = (args: Record<string, unknown>) => unknown;
@@ -106,7 +106,7 @@ describe("App shell", () => {
     render(<App />);
     await enterWorkspace();
     expect((await screen.findByTestId("app-version")).textContent).toBe(
-      "Branchdesk 0.1.0 · Tauri 2.x · event schema v1",
+      "Branch Desk 0.1.0 · Tauri 2.x · event schema v1",
     );
   });
 
@@ -488,11 +488,11 @@ describe("Investigations, pins and notes", () => {
       workspace_open: () =>
         Promise.reject({
           code: "store_unavailable",
-          message: "notes and investigations are unavailable: the database was created by a newer Branchdesk",
+          message: "notes and investigations are unavailable: the database was created by a newer Branch Desk",
         }),
     });
     render(<App />);
-    expect((await screen.findByRole("alert")).textContent).toContain("newer Branchdesk");
+    expect((await screen.findByRole("alert")).textContent).toContain("newer Branch Desk");
     await openSample();
     await screen.findByRole("listbox");
     click("Jump to first difference");
@@ -946,6 +946,17 @@ describe("Backend and HTTP", () => {
     click("Save hidden fields");
     expect(await screen.findByText("Hidden fields saved (2).")).toBeTruthy();
     expect(store.redactFields).toEqual(["ssn", "card_number"]);
+    // chips: one per field; ✕ removes one, Enter adds one, a bad name is refused and kept in the field
+    click("Remove ssn");
+    const tagField = screen.getByRole("textbox", { name: "Also hide these fields" });
+    fireEvent.change(tagField, { target: { value: "iban" } });
+    fireEvent.keyDown(tagField, { key: "Enter" });
+    fireEvent.change(tagField, { target: { value: "bad/name" } });
+    fireEvent.keyDown(tagField, { key: "Enter" });
+    expect(await screen.findByText(/“bad\/name” is not a field name/)).toBeTruthy();
+    expect((tagField as HTMLInputElement).value).toBe("bad/name");
+    click("Save hidden fields");
+    await waitFor(() => expect(store.redactFields).toEqual(["card_number", "iban"]));
   });
 });
 
@@ -1432,11 +1443,21 @@ describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
     expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
     click("Clear all");
     expect(screen.getByRole("heading", { name: "Nothing new" })).toBeTruthy();
-    // the agent page is layout only: nothing can be sent
+    // no agent is connected: a question shows "Thinking", then the labelled example; Stop cancels
     click("Agent chat");
     expect(await screen.findByText("Not connected")).toBeTruthy();
-    expect((screen.getByRole("textbox", { name: "Message to the agent" }) as HTMLTextAreaElement).disabled).toBe(true);
+    const ask = screen.getByRole("textbox", { name: "Message to the agent" }) as HTMLTextAreaElement;
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(ask, { target: { value: "What changed?" } });
+    fireEvent.keyDown(ask, { key: "Enter" });
+    expect(await screen.findByText("Thinking")).toBeTruthy();
+    click("Stop");
+    expect(await screen.findByText("Stopped")).toBeTruthy();
+    expect(screen.queryByText("No agent answered.", { exact: false })).toBeNull();
+    fireEvent.change(ask, { target: { value: "What changed?" } });
+    fireEvent.keyDown(ask, { key: "Enter" });
+    expect(await screen.findByText("Example ready · no agent answered", {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText("No agent answered.", { exact: false })).toBeTruthy();
     // picking a view leaves the page
     menu("view:compare");
     await waitFor(() => expect(screen.queryByText("Not connected")).toBeNull());

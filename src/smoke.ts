@@ -3057,7 +3057,7 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
         5000,
         "palette closed"
       );
-      return "System Events typed ⌘K into Branchdesk (frontmost): the palette opened once; Esc closed it";
+      return "System Events typed ⌘K into Branch Desk (frontmost): the palette opened once; Esc closed it";
     })
   );
   checks.push(

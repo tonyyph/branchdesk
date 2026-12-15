@@ -1,4 +1,4 @@
-//! The ledger demo end to end on a real iOS Simulator, through Branchdesk's
+//! The ledger demo end to end on a real iOS Simulator, through Branch Desk's
 //! own capture, comparison, correlation and database code. Not part of
 //! `pnpm test`: it needs Xcode, a booted simulator with Expo Go, and the
 //! demo app served by Metro (see examples/ledger-demo/README.md). Run:

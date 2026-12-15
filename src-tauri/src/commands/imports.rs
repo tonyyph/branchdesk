@@ -1,7 +1,7 @@
 //! Importing a run file: for teams that do not use the helper yet. A file of
 //! event-contract v1 lines (any sources, e.g. a phone's and a backend's
 //! events of one run) becomes a recorded run of the investigation, compared
-//! like any other. The file comes from the native picker; Branchdesk keeps a
+//! like any other. The file comes from the native picker; Branch Desk keeps a
 //! copy, so the original can move or change.
 
 use std::collections::BTreeMap;
@@ -37,7 +37,7 @@ fn invalid(m: impl Into<String>) -> CommandError {
     }
 }
 
-/// Parses a run file (with Branchdesk's own parser and limits).
+/// Parses a run file (with Branch Desk's own parser and limits).
 pub fn parse_file(path: &Path) -> Result<(Vec<Event>, Vec<String>, usize), CommandError> {
     let meta = std::fs::metadata(path)
         .map_err(|e| invalid(format!("{} cannot be read: {e}", path.display())))?;
@@ -137,7 +137,7 @@ pub fn import_file(
     if let Err(e) = copy {
         let _ = store.delete_run(&run.id);
         return Err(invalid(format!(
-            "the file could not be copied into Branchdesk's data folder: {e}"
+            "the file could not be copied into Branch Desk's data folder: {e}"
         )));
     }
     Ok(ImportedDto {
@@ -150,7 +150,7 @@ pub fn import_file(
     })
 }
 
-/// Events of an imported run (from Branchdesk's copy).
+/// Events of an imported run (from Branch Desk's copy).
 pub fn imported_events(data_dir: &Path, run_id: &str) -> Result<Vec<Event>, CommandError> {
     Ok(parse_file(&data_dir.join("imports").join(format!("{run_id}.jsonl")))?.0)
 }

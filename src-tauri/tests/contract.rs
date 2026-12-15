@@ -37,7 +37,7 @@ fn open_sample_v1_matches_golden() {
 
 #[test]
 fn app_version_v1_shape() {
-    let v = serde_json::to_value(app_version_dto("Branchdesk", "0.1.0")).unwrap();
+    let v = serde_json::to_value(app_version_dto("Branch Desk", "0.1.0")).unwrap();
     let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
     keys.sort();
     assert_eq!(

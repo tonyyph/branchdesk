@@ -1,9 +1,12 @@
-/* Branchdesk design tokens — the one place values are defined.
+/* Branch Desk design tokens — the one place values are defined.
 
-   Palette: ION — Midnight Graphite (dark) / Arctic Silver (light), Electric
-   Indigo for commands and selection, Cyber Cyan for secondary data, Digital
-   Violet for "changed", Industrial Amber for one brand detail per screen.
-   Reference: .claude/skills/macos-design-system/assets/ion.json.
+   Palette: Champagne Gold on warm organic neutrals — Moss Graphite (dark) /
+   Linen (light). Champagne Gold for commands and selection; the data hues
+   (cyan secondary, violet "changed", green added, red missing) are kept from
+   ION because they carry meaning in a comparison. Spacing, radius, type and
+   motion scales are still ION's (.claude/skills/macos-design-system/assets/ion.json).
+   Material: liquid glass over a natural-light scene (see the glass block
+   and src/ui/glass.css); opaque surfaces with Reduce Transparency.
 
    Appearance is resolved once, at the window boundary: theme.ts sets
    html[data-appearance=light|dark] from the person's choice (System follows
@@ -83,31 +86,31 @@
   --swatch-dark-surface: #141821;
 }
 
-/* ===================== Arctic Silver (light) ===================== */
+/* ===================== Linen (light) ===================== */
 :root {
   color-scheme: light;
-  --bg: #f5f7fb; /* background: window */
-  --panel: #edf1f7; /* backgroundSecondary: navigation */
-  --surface: #ffffff; /* surface: working area */
+  --bg: #f2efe8; /* background: window */
+  --panel: #ebe7de; /* backgroundSecondary: navigation */
+  --surface: #fdfcf9; /* surface: working area */
   --surface-elevated: #ffffff; /* transient panels */
-  --sunken: #edf1f7;
-  --surface-hover: #e9eef6;
-  --line: #e0e5ef;
-  --line-soft: #e9eef6;
-  --line2: #c5cedf;
-  --rail: #a0abbd;
-  --text: #111827;
-  --muted: #49566d;
-  --faint: #5e6b82; /* * ION #66738a */
-  --disabled: #a0abbd;
-  --accent: #4856e8;
-  --accent-hover: #3946d5;
-  --accent-pressed: #303ab5;
+  --sunken: #eeeae2;
+  --surface-hover: #ece8de;
+  --line: #e1dbcf;
+  --line-soft: #ebe6dc;
+  --line2: #c9c1b0;
+  --rail: #a39b88;
+  --text: #1c1a15;
+  --muted: #5a5346;
+  --faint: #6a6355; /* * ION #66738a */
+  --disabled: #a8a090;
+  --accent: #7a5c23;
+  --accent-hover: #684e1c;
+  --accent-pressed: #564015;
   --on-accent: #ffffff;
-  --accent-soft: #e8ebff;
-  --sel: #e8ebff;
-  --sel-inactive: #e3e7ee; /* selection while the window is in the background */
-  --focus: #4856e8;
+  --accent-soft: #f4ecda;
+  --sel: #f1e6cf;
+  --sel-inactive: #e8e3d9; /* selection while the window is in the background */
+  --focus: #a17c36;
   --chg: #7946d9;
   --chg-soft: #f3edff;
   --add: #087653;
@@ -119,18 +122,18 @@
   --info: #1764c0;
   --info-soft: #e5f0ff;
   --src2: #08677d; /* * ION cyan 800; #007e99 is 4.0:1 on sel */
-  --amber: #ffac48;
+  --amber: #c99a4a;
 
-  --gradient-primary: linear-gradient(135deg, #4856e8, #7946d9);
-  --gradient-tech: linear-gradient(135deg, #4856e8, #007e99);
-  --gradient-ai: linear-gradient(135deg, #007e99, #4856e8, #7946d9);
-  --glow-primary: 0 0 24px #4856e81a;
+  --gradient-primary: linear-gradient(135deg, #f3e3bd, #d8b878 55%, #b8914a);
+  --gradient-tech: linear-gradient(135deg, #7a5c23, #08677d);
+  --gradient-ai: linear-gradient(135deg, #08677d, #7a5c23, #7946d9);
+  --glow-primary: 0 0 24px #c9a55c33;
 
   /* one ink for every shadow and tint, so they share ION's cool hue */
-  --ink: 23 37 84;
+  --ink: 46 38 22;
   --hover: rgb(var(--ink) / 4%);
   --press: rgb(var(--ink) / 7%);
-  --backdrop: rgb(17 24 39 / 18%);
+  --backdrop: rgb(28 24 16 / 22%);
   --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(var(--ink) / 5%) 5px 6px);
   --shadow-xs: 0 1px 2px rgb(var(--ink) / 4%);
   --shadow-sm: 0 2px 8px rgb(var(--ink) / 4%), 0 1px 2px rgb(var(--ink) / 5%);
@@ -151,7 +154,7 @@
 
   /* chrome (top bar, sidebar): native vibrancy in the app, solid elsewhere */
   --chrome: var(--panel);
-  --chrome-line: rgb(17 24 39 / 9%);
+  --chrome-line: rgb(46 38 22 / 10%);
   --chrome-field: rgb(var(--ink) / 6%);
   --on-chrome-card: rgb(255 255 255 / 62%);
   --overlay: rgb(255 255 255 / 82%);
@@ -177,31 +180,57 @@
   --missing: var(--miss);
 }
 
-/* ===================== Midnight Graphite (dark) ===================== */
+
+/* ---- liquid glass (html[data-glass=on]; Reduce Transparency → off) ----
+   Scene: linen ground, sage in the hollows, soft daylight from the top left.
+   Glass: thick and clear; dense where data sits, lighter on navigation. */
+:root {
+  --scene-deep: #ded6c4;
+  --scene-mid: #f5f1e8;
+  --scene-tint: #d5ddcc;
+  --scene-light: #f6dca4;
+  --glass-nav: rgb(253 251 246 / 58%);
+  --glass-content: rgb(253 252 249 / 80%);
+  --glass-float: rgb(255 254 251 / 74%);
+  --glass-pill: rgb(255 255 255 / 52%);
+  --glass-filter: blur(22px) saturate(160%);
+  --glass-filter-soft: blur(12px) saturate(150%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(var(--ink) / 6%),
+    inset 0 0 0 1px rgb(255 255 255 / 45%);
+  --glass-rim-light: rgb(255 255 255 / 95%);
+  --glass-rim-shade: rgb(var(--ink) / 14%);
+  --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 255 255 / 55%), transparent 55%);
+  --glass-drop: 0 1px 2px rgb(var(--ink) / 6%), 0 18px 48px -18px rgb(var(--ink) / 28%);
+  --radius-card: 16px;
+  --on-gold: #1b1507; /* ink on the champagne gold gradient, both themes */
+  --card-gap: 8px;
+}
+
+/* ===================== Moss Graphite (dark) ===================== */
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --bg: #090b10;
-  --panel: #0e1118;
-  --surface: #141821;
-  --surface-elevated: #1b202c;
-  --sunken: #0e1118;
-  --surface-hover: #232a38;
-  --line: #282f3e;
-  --line-soft: #1f2531;
-  --line2: #3a4356;
-  --rail: #505c73;
-  --text: #f1f5fc;
-  --muted: #a2aec3;
-  --faint: #8794ac; /* * ION #7d8aa3 */
-  --disabled: #505c73;
-  --accent: #818cff;
-  --accent-hover: #9ba4ff;
-  --accent-pressed: #6472ef;
-  --on-accent: #050715;
-  --accent-soft: #202546;
-  --sel: #202546;
-  --sel-inactive: #1f2430;
-  --focus: #818cff;
+  --bg: #0c0d0b;
+  --panel: #121311;
+  --surface: #171915;
+  --surface-elevated: #1f211c;
+  --sunken: #10110f;
+  --surface-hover: #272922;
+  --line: #2c2e28;
+  --line-soft: #21231e;
+  --line2: #3e4138;
+  --rail: #585b50;
+  --text: #f4f0e7;
+  --muted: #b6af9f;
+  --faint: #958e7f; /* * ION #7d8aa3 */
+  --disabled: #585b50;
+  --accent: #e3c58b;
+  --accent-hover: #eed6a7;
+  --accent-pressed: #c9a86a;
+  --on-accent: #1b1507;
+  --accent-soft: #2d2819;
+  --sel: #2d2819;
+  --sel-inactive: #23251f;
+  --focus: #e3c58b;
   --chg: #b49aff;
   --chg-soft: #241a3d;
   --add: #38d9a2;
@@ -213,17 +242,17 @@
   --info: #64adff;
   --info-soft: #142942;
   --src2: #36d5ef;
-  --amber: #ffac48;
+  --amber: #e8c07a;
 
-  --gradient-primary: linear-gradient(135deg, #818cff, #b49aff);
-  --gradient-tech: linear-gradient(135deg, #818cff, #36d5ef);
-  --gradient-ai: linear-gradient(135deg, #36d5ef, #818cff, #b49aff);
-  --glow-primary: 0 0 24px #818cff26;
+  --gradient-primary: linear-gradient(135deg, #f6e7c4, #e3c58b 55%, #bf9a58);
+  --gradient-tech: linear-gradient(135deg, #e3c58b, #36d5ef);
+  --gradient-ai: linear-gradient(135deg, #36d5ef, #e3c58b, #b49aff);
+  --glow-primary: 0 0 24px #e3c58b2e;
 
   --ink: 0 0 0;
   --hover: rgb(255 255 255 / 4.5%);
   --press: rgb(255 255 255 / 8%);
-  --backdrop: rgb(4 6 10 / 50%);
+  --backdrop: rgb(6 6 4 / 55%);
   --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-sm: 0 4px 16px rgb(0 0 0 / 15%), 0 1px 2px rgb(0 0 0 / 25%);
@@ -244,28 +273,46 @@
   --chrome-line: rgb(255 255 255 / 8%);
   --chrome-field: rgb(255 255 255 / 7%);
   --on-chrome-card: rgb(255 255 255 / 5%);
-  --overlay: rgb(27 32 44 / 80%);
+  --overlay: rgb(31 33 28 / 80%);
+}
+
+/* liquid glass, dark: deep moss-charcoal water, warm light breaking through */
+:root[data-appearance="dark"] {
+  --scene-deep: #050605;
+  --scene-mid: #141914;
+  --scene-tint: #1a2723;
+  --scene-light: #e8c98e;
+  --glass-nav: rgb(22 24 20 / 52%);
+  --glass-content: rgb(20 22 18 / 76%);
+  --glass-float: rgb(30 32 27 / 72%);
+  --glass-pill: rgb(255 255 255 / 7%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 -1px 0 rgb(0 0 0 / 35%),
+    inset 0 0 0 1px rgb(255 255 255 / 6%);
+  --glass-rim-light: rgb(255 246 225 / 34%);
+  --glass-rim-shade: rgb(255 255 255 / 4%);
+  --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 240 210 / 9%), transparent 55%);
+  --glass-drop: 0 1px 2px rgb(0 0 0 / 35%), 0 24px 60px -20px rgb(0 0 0 / 65%);
 }
 
 /* ===================== system preferences ===================== */
 /* Increase Contrast: stronger edges and secondary inks, no faint tints */
 @media (prefers-contrast: more) {
   :root {
-    --line: #a9b4c7;
-    --line2: #7d899e;
+    --line: #b3aa97;
+    --line2: #887e6a;
     --rim: rgb(var(--ink) / 30%);
     --field-rim: rgb(var(--ink) / 45%);
-    --chrome-line: rgb(17 24 39 / 30%);
-    --muted: #34405a;
-    --faint: #404c63;
+    --chrome-line: rgb(46 38 22 / 30%);
+    --muted: #3d382e;
+    --faint: #48423a;
   }
   :root[data-appearance="dark"] {
-    --line: #4c566b;
-    --line2: #6b7790;
+    --line: #575a50;
+    --line2: #767a6d;
     --rim: rgb(255 255 255 / 22%);
     --field-rim: rgb(255 255 255 / 38%);
     --chrome-line: rgb(255 255 255 / 25%);
-    --muted: #c3ccdb;
-    --faint: #aab4c6;
+    --muted: #d4cdbf;
+    --faint: #bbb3a4;
   }
 }

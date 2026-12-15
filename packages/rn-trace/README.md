@@ -1,7 +1,7 @@
 # @branchdesk/rn-trace
 
 A small, opt-in TypeScript helper that makes a React Native app emit
-Branchdesk events (event contract v1, one JSON object per line). One file,
+Branch Desk events (event contract v1, one JSON object per line). One file,
 no dependencies, no native module.
 
 - **Off by default in production.** `enabled` defaults to `__DEV__`; when
@@ -16,7 +16,7 @@ no dependencies, no native module.
   exact names in your `hideKeys`, become `"[REDACTED]"`. Snapshots keep only allowlisted
   fields. Lines longer than `maxLineChars` (16 000) are replaced by a note.
 - Lines go to `console.log`, so Android shows them in logcat (tag
-  `ReactNativeJS`) and the iOS Simulator in its unified log; Branchdesk's
+  `ReactNativeJS`) and the iOS Simulator in its unified log; Branch Desk's
   Android and iOS captures read both. Pass `sink` to write them elsewhere
   (a file, a test array).
 
@@ -54,7 +54,7 @@ op.snapshot("cache.merge", () => ({ before_count, after_count, after }));  // on
 | `attempt.response(status, payload?)` / `attempt.error(message, payload?)` | `http.response` / `http.error` with the same request id |
 
 Log the two headers on your backend and emit its events with the same
-`correlation.request_id` / `operation_id`: Branchdesk then links the app's
+`correlation.request_id` / `operation_id`: Branch Desk then links the app's
 request to the backend's lines and compares both sides of a run together
 (see `examples/ledger-demo/backend/server.ts`).
 

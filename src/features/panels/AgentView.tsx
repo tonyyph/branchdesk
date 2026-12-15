@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { InvestigationDto } from "../../ipc/contract";
 import { EmptyArt } from "../../ui/illustrations";
-import { Icon } from "../../ui/icons";
+import { PromptBox, type PromptStatus } from "../motion/PromptBox";
 import { StreamingReply } from "../motion/StreamingReply";
 import { agentExample } from "./agentExample";
 
 /**
- * Chat with an agent about the open investigation. Layout only: no agent is
- * connected yet, so nothing typed here leaves the Mac (the composer is
- * disabled and there is no network call).
+ * Chat with an agent about the open investigation. No agent is connected
+ * yet: nothing typed here leaves the Mac (no IPC, no network call). Sending
+ * a question shows "Thinking", then the labelled example answer written from
+ * this investigation's own data; Stop cancels it halfway.
  */
 export function AgentView({
   investigation,
@@ -21,6 +22,35 @@ export function AgentView({
     question: string;
     answer: string;
   } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<PromptStatus | null>(null);
+  const timers = useRef<number[]>([]);
+  const clear = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  };
+  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
+  useEffect(() => clear, []);
+  // timing as in the original prompt box: thinks 2.3 s, the status closes 1.6 s after
+  const finish = (s: PromptStatus) => {
+    setBusy(false);
+    setStatus(s);
+    later(1600, () => setStatus(null));
+  };
+  const ask = (question: string) => {
+    clear();
+    setExample(null);
+    setBusy(true);
+    setStatus({ kind: "think", text: "Thinking" });
+    later(2300, () => {
+      setExample({ question, answer: agentExample(investigation).answer });
+      finish({ kind: "done", text: "Example ready · no agent answered" });
+    });
+  };
+  const stop = () => {
+    clear();
+    finish({ kind: "done", text: "Stopped" });
+  };
   return (
     <div className="page panel-page agent-page">
       <header className="toolbar">
@@ -85,23 +115,16 @@ export function AgentView({
             </div>
           )}
         </div>
-        <form className="agent-composer" onSubmit={(e) => e.preventDefault()}>
-          <textarea
-            aria-label="Message to the agent"
-            placeholder="Connect an agent to start a conversation"
-            rows={2}
-            disabled
+        <div className="agent-composer">
+          <PromptBox
+            label="Message to the agent"
+            placeholder="Ask about this investigation"
+            busy={busy}
+            status={status}
+            onSend={ask}
+            onStop={stop}
           />
-          <button
-            type="submit"
-            className="btn-primary agent-send"
-            aria-label="Send"
-            disabled
-          >
-            <Icon name="agent" />
-            Send
-          </button>
-        </form>
+        </div>
       </div>
     </div>
   );

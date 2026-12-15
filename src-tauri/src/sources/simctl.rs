@@ -57,7 +57,7 @@ impl std::fmt::Display for SimError {
 }
 
 pub const FIX_XCODE: &str = "Install Xcode from the App Store, open it once to finish installing components, then select it with \
-`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`. Android, backend and the rest of Branchdesk work without it.";
+`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`. Android, backend and the rest of Branch Desk work without it.";
 
 /// How to run `simctl`: through `xcrun`, or a stand-in (tests, smoke) that
 /// takes the simctl arguments directly.
@@ -192,7 +192,7 @@ pub fn check_predicate_word(w: &str) -> Result<(), SimError> {
         Ok(())
     } else {
         Err(SimError::Invalid(format!(
-            "{w:?} is not a process or subsystem name Branchdesk can filter on"
+            "{w:?} is not a process or subsystem name Branch Desk can filter on"
         )))
     }
 }

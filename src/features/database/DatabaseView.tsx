@@ -623,7 +623,7 @@ export function DatabaseView({ workspaceId, investigation, onPinned, onNoteSaved
               <p className="muted small">
                 {profile
                   ? "Nothing runs until you press Run. The session is read only and stops at the row limit."
-                  : "Add a PostgreSQL connection or an SQLite file. Branchdesk only reads it, never changes it."}
+                  : "Add a PostgreSQL connection or an SQLite file. Branch Desk only reads it, never changes it."}
               </p>
             </div>
           )}

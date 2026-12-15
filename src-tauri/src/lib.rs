@@ -115,6 +115,7 @@ pub fn run() {
             commands::window_set_zoom,
             commands::window_set_mode,
             commands::window_set_theme,
+            commands::system_reduce_transparency,
             commands::workspace::workspace_open,
             commands::workspace::investigation_create,
             commands::workspace::investigation_rename,
@@ -193,7 +194,7 @@ pub fn run() {
             commands::http::smoke_keychain_cleanup,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Branchdesk")
+        .expect("error while building Branch Desk")
         .run(|app, event| {
             // last chance: end every capture's child process, flush recordings
             if let tauri::RunEvent::Exit = event {
@@ -232,7 +233,7 @@ fn request_close<R: tauri::Runtime, W: tauri::Emitter<R> + tauri::Manager<R>>(
     std::thread::spawn(move || {
         std::thread::sleep(CLOSE_GRACE);
         if !CLOSE_READY.swap(true, Ordering::SeqCst) {
-            eprintln!("Branchdesk: close grace period ran out; closing");
+            eprintln!("Branch Desk: close grace period ran out; closing");
             use tauri::Manager;
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.close();

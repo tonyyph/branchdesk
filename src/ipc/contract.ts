@@ -635,7 +635,7 @@ export async function pinCaptureLines(
 
 export interface AdbInfo {
   path: string;
-  /** e.g. "$ANDROID_HOME", "PATH", "chosen in Branchdesk" */
+  /** e.g. "$ANDROID_HOME", "PATH", "chosen in Branch Desk" */
   found_by: string;
   version: string;
 }
@@ -1320,7 +1320,7 @@ export function exportGet(exportId: string): Promise<ExportRecord> {
 }
 
 // ---- desktop shell (stage 14) -------------------------------------------------------
-// Mirrors `menu.rs`: the menu bar sends Branchdesk items as `branchdesk://menu` with their id.
+// Mirrors `menu.rs`: the menu bar sends Branch Desk items as `branchdesk://menu` with their id.
 
 export async function onMenu(handler: (id: string) => void): Promise<() => void> {
   return listen<string>("branchdesk://menu", (e) => handler(e.payload));
@@ -1336,6 +1336,10 @@ export function windowSetMode(mode: "launcher" | "workspace"): Promise<void> {
 /** Native window appearance (vibrancy, traffic lights) follows the app's theme. */
 export function windowSetTheme(theme: "system" | "light" | "dark"): Promise<void> {
   return invoke("window_set_theme", { theme });
+}
+/** macOS Reduce Transparency (Accessibility › Display): glass falls back to opaque surfaces. */
+export function systemReduceTransparency(): Promise<boolean> {
+  return invoke("system_reduce_transparency");
 }
 /** Smoke only: result of an AX request answered by scripts/native-smoke.mjs. */
 export function smokeAxResult(name: string): Promise<{ ok: boolean; detail: string; data?: unknown } | null> {

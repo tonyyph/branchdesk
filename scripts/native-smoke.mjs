@@ -18,8 +18,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Set(process.argv.slice(2));
 const profile = args.has("--release") ? "release" : "debug";
-const app = join(ROOT, "src-tauri/target", profile, "bundle/macos/Branchdesk.app");
-const bin = join(app, "Contents/MacOS/branchdesk");
+const app = join(ROOT, "src-tauri/target", profile, "bundle/macos/Branch Desk.app");
+const bin = join(app, "Contents/MacOS/Branch Desk");
 
 if (process.platform !== "darwin") {
   console.error("native smoke needs macOS; record this gate as pending on other hosts");
@@ -324,7 +324,7 @@ writeFileSync(join(exportDir, "cancel-once"), "");
 // through System Events (needs Accessibility permission for this terminal).
 // The app asks with an "AX_REQUEST <name> <arg>" progress line and polls
 // smoke_ax_result(<name>). Menu items are pressed through AX (no key
-// events); a real keystroke is sent only if Branchdesk itself is frontmost.
+// events); a real keystroke is sent only if Branch Desk itself is frontmost.
 const axDir = join(childDir, "ax");
 // AX tree reader (scripts/ax-tree.swift): one pass over the tree instead of
 // three System Events round trips per element, which took over a minute on
@@ -376,11 +376,11 @@ end tell`);
     return { ok: true, detail: `pressed ${arg}` };
   }
   if (name === "key") {
-    // only when Branchdesk is in front: never type into another app. Another
-    // Branchdesk (the person's own copy) shares the bundle id: macOS can hand
+    // only when Branch Desk is in front: never type into another app. Another
+    // Branch Desk (the person's own copy) shares the bundle id: macOS can hand
     // it the keystroke, so then nothing is typed.
     const others = osa(`tell application "System Events" to count (application processes whose bundle identifier is "dev.branchdesk.desktop" and unix id is not ${pid})`);
-    if (Number(others) > 0) return { ok: false, detail: "another Branchdesk window is open (close it to run this check)" };
+    if (Number(others) > 0) return { ok: false, detail: "another Branch Desk window is open (close it to run this check)" };
     const res = osa(`tell application "System Events"
   set p to ${proc}
   set frontmost of p to true
@@ -570,7 +570,7 @@ for (const phase of PHASES) {
 // the user's databases were only read
 const pgAfter = pgState();
 const pgSessions = psql("ledger", "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'branchdesk'");
-console.log(`smoke: PostgreSQL ${pgAfter === pgBefore ? "unchanged" : "CHANGED"} (${pgAfter}); ${pgSessions} Branchdesk session(s) left open`);
+console.log(`smoke: PostgreSQL ${pgAfter === pgBefore ? "unchanged" : "CHANGED"} (${pgAfter}); ${pgSessions} Branch Desk session(s) left open`);
 if (pgAfter !== pgBefore || pgSessions !== "0") ok = false;
 const sqliteAfter = sqliteDigest();
 console.log(`smoke: SQLite fixture ${sqliteAfter === sqliteBefore ? "byte-for-byte unchanged" : "CHANGED"}`);

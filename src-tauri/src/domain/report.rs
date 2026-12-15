@@ -1,6 +1,6 @@
 //! Markdown handoff report. Pure: the caller gathers what the person chose;
 //! everything passes through `Scrubber` here, the last step before text
-//! leaves Branchdesk (file, preview, export record).
+//! leaves Branch Desk (file, preview, export record).
 //!
 //! Escaping: inline text escapes Markdown syntax and never breaks a line;
 //! code blocks use a fence longer than any backtick run inside them;
@@ -300,7 +300,7 @@ pub fn render(r: &ReportInput, sc: &Scrubber) -> String {
     };
     out.push_str(&format!("# {}\n\n", t(&title)));
     out.push_str(&format!(
-        "Exported from Branchdesk {} on {}.\n\n",
+        "Exported from Branch Desk {} on {}.\n\n",
         t(&r.app_version),
         t(&r.exported_at)
     ));

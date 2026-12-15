@@ -301,6 +301,21 @@ pub fn window_set_theme<R: Runtime>(
     })
 }
 
+/// macOS Accessibility › Display › Reduce Transparency. The WebView has no
+/// media query for it on macOS 13, so the glass surfaces ask here and fall
+/// back to opaque ones. Read only; `false` off macOS.
+#[tauri::command]
+pub fn system_reduce_transparency() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Smoke only: capture the window region to `$BRANCHDESK_SHOTS_DIR/<name>.png`
 /// with macOS `screencapture`. Returns `None` when no directory is configured.
 #[tauri::command]
@@ -353,7 +368,7 @@ pub async fn smoke_capture<R: Runtime>(
         if std::time::Instant::now() > deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("screencapture timed out after 15 s (Screen Recording permission prompt for Branchdesk?)".into());
+            return Err("screencapture timed out after 15 s (Screen Recording permission prompt for Branch Desk?)".into());
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     };
@@ -606,7 +621,7 @@ mod tests {
 
     #[test]
     fn app_version_matches_cargo() {
-        let v = app_version_dto("Branchdesk", env!("CARGO_PKG_VERSION"));
+        let v = app_version_dto("Branch Desk", env!("CARGO_PKG_VERSION"));
         assert_eq!(v.version, "0.1.0");
         assert_eq!(v.dto_version, 1);
         assert_eq!(v.event_schema_version, 1);

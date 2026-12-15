@@ -1,9 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { LiquidBackdrop } from "./features/shell/LiquidBackdrop";
 import { runSmokeIfRequested } from "./smoke";
 import { applyTheme, readTheme } from "./features/settings/theme";
+import { startMaterial } from "./features/settings/material";
 import "./styles.css";
+import "./ui/glass.css";
 // Inter, Space Grotesk, JetBrains Mono: bundled with the app (OFL; never from a CDN, see the CSP)
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
@@ -42,9 +45,12 @@ markWindow();
 
 // appearance before the first paint, so the window never flashes the other theme
 applyTheme(readTheme());
+// liquid glass, or opaque surfaces with Reduce Transparency
+startMaterial();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
+    <LiquidBackdrop />
     <App />
   </React.StrictMode>,
 );

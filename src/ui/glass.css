@@ -1,0 +1,184 @@
+/* Liquid glass — Organic, Cinematic.
+
+   Thick clear glass over a natural-light scene (LiquidBackdrop: linen or
+   moss ground, warm light from the top left, water rings where the pointer
+   moves). Everything here applies only with html[data-glass=on]; with
+   macOS Reduce Transparency it is off and the opaque surfaces of
+   styles.css stay (same geometry, focus and commands).
+
+   Layout: floating cards, two columns — navigation (sidebar) and work
+   (main) — with the scene showing in the gaps. Navigation glass is the
+   clearest; content glass is dense so tables, code and logs stay stable
+   and readable; floating layers (palette, menus, dialogs) sit in between.
+   Glass is never stacked twice on the same spot. Values come from
+   tokens.css (--glass-*, --scene-*, --radius-card, --card-gap). */
+
+/* ---- the scene ---- */
+.liquid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#root {
+  position: relative;
+  z-index: 1;
+}
+:root:not([data-glass="on"]) .liquid-backdrop {
+  display: none;
+}
+/* no WebGL: the same scene as a still gradient */
+.liquid-backdrop[data-fallback] {
+  background:
+    radial-gradient(70% 60% at 8% -10%, color-mix(in srgb, var(--scene-light) 30%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 85% 90%, color-mix(in srgb, var(--scene-tint) 70%, transparent), transparent 70%),
+    linear-gradient(170deg, var(--scene-mid), var(--scene-deep));
+}
+
+:root[data-glass="on"],
+:root[data-glass="on"] body {
+  background: var(--scene-mid);
+}
+:root[data-glass="on"] #root,
+:root[data-glass="on"] .app,
+:root[data-glass="on"] .launcher-shell {
+  background: transparent;
+}
+
+/* ---- one material, three densities ---- */
+:root[data-glass="on"] :is(.sidebar, .main, .launcher, .palette, .diag-dialog, .cmd-pop, .dmenu.is-open) {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--radius-card);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-drop);
+}
+/* the thick edge: light caught on the top-left rim, a darker bottom-right */
+:root[data-glass="on"] :is(.sidebar, .main, .launcher, .palette, .diag-dialog, .cmd-pop)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    155deg,
+    var(--glass-rim-light),
+    var(--glass-rim-shade) 32%,
+    var(--glass-rim-shade) 68%,
+    color-mix(in srgb, var(--glass-rim-light) 55%, transparent)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+:root[data-glass="on"] .sidebar {
+  background: var(--glass-sheen), var(--glass-nav);
+  -webkit-backdrop-filter: var(--glass-filter-soft);
+  backdrop-filter: var(--glass-filter-soft);
+}
+:root[data-glass="on"] .main {
+  overflow: hidden;
+  background: var(--glass-sheen), var(--glass-content);
+}
+:root[data-glass="on"] :is(.palette, .diag-dialog, .cmd-pop, .dmenu.is-open) {
+  background: var(--glass-sheen), var(--glass-float);
+}
+:root[data-glass="on"] :is(.palette, .diag-dialog) {
+  border-radius: var(--radius-palette);
+}
+
+/* ---- workspace: floating cards, two columns ---- */
+:root[data-glass="on"] .app {
+  padding: 0 var(--card-gap) var(--card-gap);
+  column-gap: var(--card-gap);
+}
+:root[data-glass="on"] .app[data-sidebar="hidden"] {
+  column-gap: 0;
+}
+:root[data-glass="on"] .sidebar-edge {
+  left: calc(var(--sidebar-width) + var(--card-gap) / 2);
+}
+/* the top bar is the window's own row over the scene: no panel of its own */
+:root[data-glass="on"] .topbar {
+  border-bottom: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-glass="on"] :is(.cmd-button, .theme-switch, .dmenu:not(.is-open)) {
+  background: var(--glass-pill);
+  -webkit-backdrop-filter: var(--glass-filter-soft);
+  backdrop-filter: var(--glass-filter-soft);
+  box-shadow: var(--glass-edge);
+}
+/* inside the cards: chrome rows go clear, the glass shows through */
+:root[data-glass="on"] .main :is(.toolbar, .statusbar) {
+  background: transparent;
+}
+:root[data-glass="on"] .main .toolbar {
+  box-shadow: 0 1px 0 var(--line);
+}
+:root[data-glass="on"] .main .statusbar {
+  border-top-color: var(--line);
+}
+/* the row details panel is part of the work: same glass, a hairline apart */
+:root[data-glass="on"] .main .inspector {
+  background: transparent;
+  box-shadow: 0 -1px 0 var(--line);
+}
+@media (max-width: 1079px) {
+  /* narrow window: the drawer floats over the table, so it gets its own glass */
+  :root[data-glass="on"] .main .inspector {
+    background: var(--glass-float);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-drop);
+  }
+}
+
+/* ---- welcome window: one floating card, two columns ---- */
+:root[data-glass="on"] .launcher-shell {
+  padding: 10px;
+}
+:root[data-glass="on"] .launcher {
+  height: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--glass-sheen), var(--glass-nav);
+}
+:root[data-glass="on"] .launcher-recent {
+  border-left: 0;
+  background: var(--glass-content);
+  box-shadow: inset 1px 0 0 var(--glass-rim-shade);
+}
+
+/* ---- the one bold thing: liquid champagne gold on the primary action ---- */
+:root[data-glass="on"] .btn-primary:not(:disabled) {
+  border-color: transparent;
+  background: var(--gradient-primary);
+  color: var(--on-gold);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 65%),
+    inset 0 -1px 0 rgb(90 60 10 / 28%),
+    0 8px 20px -8px color-mix(in srgb, var(--scene-light) 70%, transparent);
+}
+:root[data-glass="on"] .btn-primary:hover:not(:disabled) {
+  background: var(--gradient-primary);
+  filter: brightness(1.05) saturate(1.05);
+}
+:root[data-glass="on"] .btn-primary:active:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+/* inactive window: the glass steps back like native materials do */
+:root[data-glass="on"][data-window="inactive"] :is(.sidebar, .launcher) {
+  background: var(--glass-content);
+}

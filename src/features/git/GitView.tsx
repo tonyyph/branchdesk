@@ -132,7 +132,7 @@ export function GitView(props: Props) {
             <PathText path={repo.root} className="muted small" />
           </p>
         )}
-        <span className="faint small git-readonly">Read only. Branchdesk never writes to the repository.</span>
+        <span className="faint small git-readonly">Read only. Branch Desk never writes to the repository.</span>
         {(repo || !ctx) && (
           <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void chooseRepo()}>
             {repo ? "Change repository…" : "Choose repository…"}
@@ -156,7 +156,7 @@ export function GitView(props: Props) {
             <EmptyArt name="git" />
             <h2>Link this workspace to its Git repository</h2>
             <p className="muted">
-              Branchdesk records the branch, HEAD and uncommitted changes next to each run, so you can see what code a
+              Branch Desk records the branch, HEAD and uncommitted changes next to each run, so you can see what code a
               run came from. It only reads the repository: no checkout, stash, fetch or lock.
             </p>
             <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void chooseRepo()}>

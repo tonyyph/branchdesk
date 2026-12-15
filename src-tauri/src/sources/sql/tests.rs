@@ -387,7 +387,7 @@ fn sqlite_results_are_typed_and_the_file_is_read_only() {
     let e = sqlite::run(&c, &b, &[], &[], 10, Duration::from_secs(30), flag).unwrap_err();
     assert_eq!(e.code, "cancelled");
 
-    // the file is unchanged, and Branchdesk's own data dir is refused
+    // the file is unchanged, and Branch Desk's own data dir is refused
     let check = rusqlite::Connection::open(&path).unwrap();
     assert_eq!(
         check

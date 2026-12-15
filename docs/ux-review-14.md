@@ -1,6 +1,6 @@
 # Stage 14 · UX review (2026-12-10)
 
-Walked through every view with the mouse and the keyboard. The native part ran in the real `.app` (`pnpm smoke` / `pnpm smoke:shots`): menu items are pressed through System Events (AX `click menu item`) and the AX tree is read the same way VoiceOver reads it. One real keystroke (⌘K) is sent, and only after the script checks that Branchdesk is the frontmost app, so no key can reach another app. Screenshots are in `docs/screenshots/14/`. All 32 were looked at: each shows only the Branchdesk window and synthetic data.
+Walked through every view with the mouse and the keyboard. The native part ran in the real `.app` (`pnpm smoke` / `pnpm smoke:shots`): menu items are pressed through System Events (AX `click menu item`) and the AX tree is read the same way VoiceOver reads it. One real keystroke (⌘K) is sent, and only after the script checks that Branch Desk is the frontmost app, so no key can reach another app. Screenshots are in `docs/screenshots/14/`. All 32 were looked at: each shows only the Branch Desk window and synthetic data.
 
 Order of work: fix what loses information first, colours last. No colour was changed in this stage.
 
@@ -29,7 +29,7 @@ Adapter errors are shown where the source is: the Live header names the device a
 |---|---|---|
 | Menu bar | AX: bar items + each item's `AXMenuItemCmdChar`/`Modifiers` | PASS: File/Edit/View/Window/Help, 10 items with the expected shortcut |
 | Menu items run actions | AX `click menu item`: View › Compare, Action Palette…, Notes, Edit › Find… (twice), Zoom In, Actual Size | PASS |
-| Real ⌘K | System Events keystroke, Branchdesk frontmost | PASS, palette opens once (menu + WebView dedupe) |
+| Real ⌘K | System Events keystroke, Branch Desk frontmost | PASS, palette opens once (menu + WebView dedupe) |
 | VoiceOver labels | AX tree of Compare with the inspector open (302 elements) | PASS: 23 buttons, all named; splitters (`AXSplitter`), find field, timeline list exposed |
 | Panes | keyboard resize, measured width, restart | PASS: 208 → 256 px, layout kept after restart; the smoke puts the person's own layout back in launch 3 |
 | Larger text | View › Zoom In (window zoom 110 %), plus 125 % and 150 % shots; Compare at 150 % (`a11y.compare_zoom150`) | PASS: no clipped control (`layoutProblems`) |

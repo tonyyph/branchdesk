@@ -357,7 +357,7 @@ fn profile_summary(p: &DbProfile) -> Value {
 
 pub const PIN_MAX_ROWS: usize = 200;
 
-/// Pins chosen rows and columns of a result Branchdesk kept, with the query
+/// Pins chosen rows and columns of a result Branch Desk kept, with the query
 /// template, the values used, when it ran and on which environment.
 pub fn pin_rows(
     store: &mut Store,
