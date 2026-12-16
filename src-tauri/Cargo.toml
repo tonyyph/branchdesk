@@ -31,6 +31,7 @@ tokio-postgres = { version = "0.7.19", default-features = false, features = ["ru
 tokio-postgres-rustls = "0.14.0"
 rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 webpki-roots = "1.0.12"
+similar = { version = "2", default-features = false, features = ["text"] }
 futures-util = { version = "0.3.34", default-features = false }
 
 [profile.release]

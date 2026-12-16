@@ -10,6 +10,17 @@ export type NeatElement = readonly [
 ];
 
 export const NEAT = {
+  "check-circle": [
+    ["circle", {"cx": "12", "cy": "12", "r": "9.25", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+    ["path", {"d": "M7.75 11.75L9.92 13.92C10.5 14.5 11 14.5 11.58 13.92L16.25 9.25", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+  ],
+  "check": [
+    ["path", {"d": "M4.5 12.25L8.4 16.15C9.17 16.92 9.83 16.92 10.6 16.15L19.5 7.25", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+  ],
+  "flag": [
+    ["path", {"d": "M5 3.75L17 3.75C18.75 3.75 19.07 4.36 18.07 5.8L16.52 8C16.16 8.53 16.16 8.97 16.52 9.5L18.07 11.7C19.07 13.14 18.75 13.75 17 13.75L5 13.75L5 3.75Z", "transform": "translate(0.18 -0.5)", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+    ["path", {"d": "M5 3.75V21.25", "transform": "translate(0.18 -0.5)", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+  ],
   "files": [
     ["path", {"d": "M8.25 6.39C8.25 3.84 9.34 2.75 11.89 2.75L14.18 2.75C14.4 2.75 14.57 2.82 14.73 2.98L19.02 7.27C19.18 7.43 19.25 7.6 19.25 7.82L19.25 14.11C19.25 16.66 18.16 17.75 15.61 17.75L11.89 17.75C9.34 17.75 8.25 16.66 8.25 14.11L8.25 6.39Z", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
     ["path", {"d": "M13.5 2.75L13.5 6.55C13.5 7.92 14.09 8.5 15.45 8.5L19.25 8.5", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "butt", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],

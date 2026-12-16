@@ -1,6 +1,6 @@
 import type { RowAnchor } from "../../ipc/contract";
 
-export type View = "compare" | "runs" | "notes" | "git" | "live" | "http" | "db" | "retest" | "export";
+export type View = "compare" | "runs" | "notes" | "git" | "review" | "live" | "http" | "db" | "retest" | "export";
 
 /** What is restored on the next launch. Stored per workspace by `session_save`. */
 export interface SessionState {
@@ -21,7 +21,7 @@ export const EMPTY_SESSION: SessionState = {
   inspector_open: false,
 };
 
-const VIEWS: View[] = ["compare", "runs", "notes", "git", "live", "http", "db", "retest", "export"];
+const VIEWS: View[] = ["compare", "runs", "notes", "git", "review", "live", "http", "db", "retest", "export"];
 
 function isAnchor(a: unknown): a is RowAnchor {
   if (typeof a !== "object" || a === null) return false;

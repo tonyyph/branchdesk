@@ -7,6 +7,7 @@ import compareGolden from "../../src-tauri/tests/golden/compare_good_bad.v1.json
 import gitGolden from "../../src-tauri/tests/golden/git_context.v1.json";
 import captureGolden from "../../src-tauri/tests/golden/capture_poll.v1.json";
 import handoffGolden from "../../src-tauri/tests/golden/handoff.v1.json";
+import reviewGolden from "../../src-tauri/tests/golden/review.v1.json";
 import type {
   ExportOptions,
   ExportRecord,
@@ -42,7 +43,18 @@ import type {
   SearchHit,
   StoredRun,
   Workspace,
+  ReviewDiffDto,
+  ReviewOverviewDto,
+  ReviewSessionDto,
+  ReviewVerdict,
 } from "../ipc/contract";
+
+/** Change review golden: one active review with two files, a verdict and two notes. */
+export const REVIEW = reviewGolden as unknown as {
+  overview: ReviewOverviewDto;
+  session: ReviewSessionDto;
+  entry_diff: ReviewDiffDto;
+};
 
 const H = handoffGolden as unknown as { playbook_draft: PlaybookDraft; retest_run: Retest };
 const G = golden as unknown as {
@@ -77,6 +89,7 @@ const fakeDevice = (serial: string, state: AndroidDevice["state"], avd: string |
 });
 
 export class FakeStore {
+  review = structuredClone(REVIEW);
   workspace: Workspace = structuredClone(G.workspace_open.workspace);
   investigations: Investigation[] = [];
   runs: StoredRun[] = [];
@@ -905,6 +918,53 @@ export class FakeStore {
         if (!x) throw { code: "not_found", message: "export not found" };
         return v(x);
       }
+      case "review_overview":
+        return v(this.review.overview);
+      case "review_tick":
+        return v(0);
+      case "review_session":
+        if (a.sessionId !== this.review.session.summary.session.id) throw { code: "not_found", message: "review session not found" };
+        return v(this.review.session);
+      case "review_set_verdict": {
+        const f = this.review.session.files.find((x) => x.path === a.path);
+        if (!f) throw { code: "not_found", message: "review file not found" };
+        f.verdict = a.verdict as ReviewVerdict;
+        f.verdict_at = f.verdict === "undecided" ? null : this.now();
+        const live = this.review.session.files.filter((x) => x.state === "changed");
+        const p = {
+          good: live.filter((x) => x.verdict === "good").length,
+          needs_change: live.filter((x) => x.verdict === "needs_change").length,
+          undecided: live.filter((x) => x.verdict === "undecided").length,
+          percent_good: 0,
+        };
+        p.percent_good = live.length ? Math.floor((p.good * 100) / live.length) : 0;
+        this.review.session.summary.progress = p;
+        const listed = this.review.overview.repos[0]?.sessions.find((x) => x.session.id === this.review.session.summary.session.id);
+        if (listed) listed.progress = p;
+        return v(this.review.session);
+      }
+      case "review_note_add": {
+        const t = this.now();
+        const n = { id: this.id("rnote"), path: (a.path as string | null) ?? null, body: String(a.body).trim(), created_at: t, updated_at: t };
+        if (!n.body) throw { code: "invalid", message: "a note needs some text" };
+        this.review.session.notes.push(n);
+        return v(n);
+      }
+      case "review_note_delete":
+        this.review.session.notes = this.review.session.notes.filter((n) => n.id !== a.noteId);
+        return v(null);
+      case "review_entry_diff": {
+        const e = this.review.session.entries.find((x) => x.id === a.entryId);
+        if (!e) throw { code: "not_found", message: "review entry not found" };
+        const same = this.review.entry_diff.entry?.id === e.id;
+        return v({ dto_version: 1, path: e.path, entry: e, live: false, diff: same ? this.review.entry_diff.diff : null });
+      }
+      case "review_file_diff":
+        return v({ dto_version: 1, path: String(a.path), entry: null, live: true, diff: this.review.entry_diff.diff });
+      case "review_repo_add":
+        return v(null);
+      case "review_repo_remove":
+        throw { code: "invalid", message: "the workspace's own repository is always reviewed" };
       default:
         return { handled: false };
     }

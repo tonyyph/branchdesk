@@ -33,6 +33,7 @@ export const VIEWS: { value: View; label: string }[] = [
   { value: "runs", label: "Runs" },
   { value: "notes", label: "Notes" },
   { value: "git", label: "Git" },
+  { value: "review", label: "Review" },
   { value: "live", label: "Live" },
   { value: "http", label: "HTTP" },
   { value: "db", label: "Databases" },
@@ -95,7 +96,7 @@ function RenameForm({
 
 /** Views in three groups, in the order the work goes: look, capture, report. */
 const GROUPS: { label: string; views: View[] }[] = [
-  { label: "Investigate", views: ["compare", "runs", "notes", "git"] },
+  { label: "Investigate", views: ["compare", "runs", "notes", "git", "review"] },
   { label: "Capture", views: ["live", "http", "db"] },
   { label: "Report", views: ["retest", "export"] },
 ];

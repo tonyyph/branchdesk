@@ -34,6 +34,7 @@ import { DynamicMenu } from "./features/motion/DynamicMenu";
 import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
+import { ReviewView } from "./features/review/ReviewView";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
 import { HttpView } from "./features/http/HttpView";
@@ -536,6 +537,7 @@ export default function App() {
     runs: "Runs",
     notes: "Notes",
     git: "Git",
+    review: "Review",
     live: "Live",
     http: "HTTP",
     db: "Databases",
@@ -560,7 +562,7 @@ export default function App() {
         ? null
         : "open the sample or compare two recorded runs first";
     if (v === "runs") return null;
-    if (v === "http" || v === "db")
+    if (v === "http" || v === "db" || v === "review")
       return storeReady ? null : "the workspace store is unavailable";
     return inv && storeReady ? null : "open an investigation first";
   }
@@ -608,6 +610,16 @@ export default function App() {
         run: () => goTo(v)
       };
     }),
+    {
+      id: "view:review",
+      label: "Go to Review",
+      group: "Go to",
+      key: "r",
+      shift: true,
+      enabled: canShow("review") === null,
+      disabledReason: "the workspace store is unavailable",
+      run: () => goTo("review")
+    },
     {
       id: "jump_first_difference",
       label: "Jump to first difference",
@@ -838,6 +850,8 @@ export default function App() {
   } else if (panel === "agent") {
     keysFor = null;
     main = <AgentView investigation={inv} />;
+  } else if (view === "review" && store.status === "ready") {
+    main = <ReviewView key={store.workspace.id} workspace={store.workspace} />;
   } else if (view === "db" && store.status === "ready") {
     main = (
       <DatabaseView

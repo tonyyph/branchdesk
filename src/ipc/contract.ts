@@ -1363,3 +1363,149 @@ export function diagnosticsPreview(): Promise<DiagnosticsDto> {
 export function diagnosticsSave(sha256: string): Promise<string | null> {
   return invoke<string | null>("diagnostics_save", { sha256 });
 }
+
+// ---- change review (commands/review.rs) ----
+export type ReviewVerdict = "undecided" | "good" | "needs_change";
+export interface ReviewRepo {
+  id: string;
+  workspace_id: string;
+  root: string;
+  name: string;
+  /** workspace = the workspace's own repository (always watched) */
+  origin: "workspace" | "added";
+  added_at: number;
+}
+export interface ReviewProgress {
+  good: number;
+  needs_change: number;
+  undecided: number;
+  percent_good: number;
+}
+export interface ReviewSession {
+  id: string;
+  repo_id: string;
+  number: number;
+  title: string;
+  branch: string | null;
+  base_oid: string | null;
+  state: "active" | "parked" | "archived";
+  end_reason: "committed" | "switched" | "stash_dropped" | "discarded" | null;
+  stash_oid: string | null;
+  commit_oid: string | null;
+  started_at: number;
+  updated_at: number;
+  ended_at: number | null;
+}
+export interface ReviewSessionSummary {
+  session: ReviewSession;
+  files: number;
+  added: number;
+  deleted: number;
+  progress: ReviewProgress;
+}
+export interface ReviewFile {
+  path: string;
+  state: "changed" | "discarded" | "committed";
+  verdict: ReviewVerdict;
+  verdict_at: number | null;
+  added: number;
+  deleted: number;
+  modifications: number;
+  first_at: number;
+  last_at: number;
+}
+export type ReviewEntryKind =
+  | "modified"
+  | "added"
+  | "deleted"
+  | "discarded"
+  | "offline"
+  | "committed"
+  | "parked"
+  | "resumed"
+  | "switched";
+export interface ReviewEntry {
+  id: string;
+  path: string | null;
+  kind: ReviewEntryKind;
+  added: number;
+  deleted: number;
+  has_diff: boolean;
+  at: number;
+}
+export interface ReviewNote {
+  id: string;
+  path: string | null;
+  body: string;
+  created_at: number;
+  updated_at: number;
+}
+export interface ReviewRepoDto {
+  repo: ReviewRepo;
+  error: string | null;
+  sessions: ReviewSessionSummary[];
+}
+export interface ReviewOverviewDto {
+  dto_version: 1;
+  repos: ReviewRepoDto[];
+}
+export interface ReviewSessionDto {
+  dto_version: 1;
+  summary: ReviewSessionSummary;
+  files: ReviewFile[];
+  entries: ReviewEntry[];
+  entries_total: number;
+  notes: ReviewNote[];
+}
+export interface ReviewHunk {
+  header: string;
+  text: string;
+}
+export interface ReviewDiff {
+  added: number;
+  deleted: number;
+  hunks: ReviewHunk[];
+  withheld: string | null;
+  truncated: boolean;
+  redacted_lines: number;
+}
+export interface ReviewDiffDto {
+  dto_version: 1;
+  path: string | null;
+  entry: ReviewEntry | null;
+  live: boolean;
+  diff: ReviewDiff | null;
+}
+export function reviewOverview(workspaceId: string): Promise<ReviewOverviewDto> {
+  return invoke<ReviewOverviewDto>("review_overview", { workspaceId });
+}
+/** Looks at every watched repository now; returns the entries recorded. */
+export function reviewTick(): Promise<number> {
+  return invoke<number>("review_tick");
+}
+export function reviewSession(sessionId: string): Promise<ReviewSessionDto> {
+  return invoke<ReviewSessionDto>("review_session", { sessionId });
+}
+export function reviewSetVerdict(sessionId: string, path: string, verdict: ReviewVerdict): Promise<ReviewSessionDto> {
+  return invoke<ReviewSessionDto>("review_set_verdict", { sessionId, path, verdict });
+}
+export function reviewNoteAdd(sessionId: string, path: string | null, body: string): Promise<ReviewNote> {
+  return invoke<ReviewNote>("review_note_add", { sessionId, path, body });
+}
+export function reviewNoteDelete(noteId: string): Promise<void> {
+  return invoke("review_note_delete", { noteId });
+}
+export function reviewEntryDiff(entryId: string): Promise<ReviewDiffDto> {
+  return invoke<ReviewDiffDto>("review_entry_diff", { entryId });
+}
+/** The file's change since the review's base commit, read from disk now. */
+export function reviewFileDiff(sessionId: string, path: string): Promise<ReviewDiffDto> {
+  return invoke<ReviewDiffDto>("review_file_diff", { sessionId, path });
+}
+/** Native folder picker; null when closed. */
+export function reviewRepoAdd(workspaceId: string): Promise<ReviewRepo | null> {
+  return invoke<ReviewRepo | null>("review_repo_add", { workspaceId });
+}
+export function reviewRepoRemove(repoId: string): Promise<void> {
+  return invoke("review_repo_remove", { repoId });
+}

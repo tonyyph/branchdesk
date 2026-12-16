@@ -2,5 +2,6 @@
 pub mod event;
 pub mod playbook;
 pub mod report;
+pub mod review;
 pub mod run;
 pub mod sanitize;

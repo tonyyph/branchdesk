@@ -3,6 +3,7 @@ pub mod commands;
 pub mod compare;
 pub mod domain;
 pub mod menu;
+pub mod review;
 pub mod sources;
 pub mod storage;
 
@@ -77,6 +78,8 @@ pub fn run() {
                 }
                 handle.exit(0);
             });
+            app.manage(commands::review::ReviewHost::default());
+            commands::review::start_recorder(app.handle().clone());
             app.manage(commands::http::HttpHost::keychain());
             app.manage(commands::databases::DbHost::keychain(&data_dir));
             // keep the window above others so smoke screenshots show the app
@@ -133,6 +136,16 @@ pub fn run() {
             commands::git::git_context,
             commands::git::git_compare,
             commands::git::pin_git_change,
+            commands::review::review_overview,
+            commands::review::review_tick,
+            commands::review::review_session,
+            commands::review::review_set_verdict,
+            commands::review::review_note_add,
+            commands::review::review_note_delete,
+            commands::review::review_entry_diff,
+            commands::review::review_file_diff,
+            commands::review::review_repo_add,
+            commands::review::review_repo_remove,
             commands::capture::capture_start,
             commands::capture::capture_stop,
             commands::capture::capture_stop_investigation,

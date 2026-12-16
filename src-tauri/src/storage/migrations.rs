@@ -249,6 +249,77 @@ CREATE TABLE export_record (
 CREATE INDEX export_by_investigation ON export_record (investigation_id, created_at DESC);
 "#;
 
+/// v8 — change review. Repositories watched per workspace; per repository
+/// numbered review sessions between two commits; the files in a session with
+/// their verdict; a timeline of recorded changes (sanitized line diff, or
+/// counts only) and notes on a file or the whole session.
+const V8_REVIEW: &str = r#"
+CREATE TABLE review_repo (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+    root          TEXT NOT NULL CHECK (length(root) BETWEEN 1 AND 4096),
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    origin        TEXT NOT NULL CHECK (origin IN ('workspace', 'added')),
+    added_at      INTEGER NOT NULL,
+    UNIQUE (workspace_id, root)
+);
+
+CREATE TABLE review_session (
+    id           TEXT PRIMARY KEY,
+    repo_id      TEXT NOT NULL REFERENCES review_repo(id) ON DELETE CASCADE,
+    number       INTEGER NOT NULL CHECK (number >= 1),
+    title        TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+    branch       TEXT,
+    base_oid     TEXT,
+    state        TEXT NOT NULL CHECK (state IN ('active', 'parked', 'archived')),
+    end_reason   TEXT CHECK (end_reason IN ('committed', 'switched', 'stash_dropped', 'discarded')),
+    stash_oid    TEXT,
+    commit_oid   TEXT,
+    started_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL,
+    ended_at     INTEGER,
+    UNIQUE (repo_id, number)
+);
+CREATE INDEX review_session_by_repo ON review_session (repo_id, number DESC);
+
+CREATE TABLE review_file (
+    session_id     TEXT NOT NULL REFERENCES review_session(id) ON DELETE CASCADE,
+    path           TEXT NOT NULL CHECK (length(path) BETWEEN 1 AND 4096),
+    state          TEXT NOT NULL CHECK (state IN ('changed', 'discarded', 'committed')),
+    verdict        TEXT NOT NULL CHECK (verdict IN ('undecided', 'good', 'needs_change')),
+    verdict_at     INTEGER,
+    added          INTEGER NOT NULL DEFAULT 0,
+    deleted        INTEGER NOT NULL DEFAULT 0,
+    modifications  INTEGER NOT NULL DEFAULT 0,
+    first_at       INTEGER NOT NULL,
+    last_at        INTEGER NOT NULL,
+    PRIMARY KEY (session_id, path)
+);
+
+CREATE TABLE review_entry (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL REFERENCES review_session(id) ON DELETE CASCADE,
+    path        TEXT,
+    kind        TEXT NOT NULL CHECK (kind IN ('modified', 'added', 'deleted', 'discarded',
+                    'offline', 'committed', 'parked', 'resumed', 'switched')),
+    added       INTEGER NOT NULL DEFAULT 0,
+    deleted     INTEGER NOT NULL DEFAULT 0,
+    diff        TEXT CHECK (diff IS NULL OR json_valid(diff)),
+    at          INTEGER NOT NULL
+);
+CREATE INDEX review_entry_by_session ON review_entry (session_id, at DESC);
+
+CREATE TABLE review_note (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL REFERENCES review_session(id) ON DELETE CASCADE,
+    path        TEXT,
+    body        TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 20000),
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+CREATE INDEX review_note_by_session ON review_note (session_id, created_at);
+"#;
+
 pub const MIGRATIONS: &[(i64, &str)] = &[
     (1, V1_CORE),
     (2, V2_SESSION),
@@ -257,9 +328,10 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (5, V5_BACKEND),
     (6, V6_DATABASES),
     (7, V7_PLAYBOOKS),
+    (8, V8_REVIEW),
 ];
 
-pub const LATEST: i64 = 7;
+pub const LATEST: i64 = 8;
 
 pub fn user_version(conn: &Connection) -> Result<i64, StoreError> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

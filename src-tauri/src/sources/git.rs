@@ -28,6 +28,8 @@ const READ_ONLY: &[&str] = &[
     "diff",
     "log",
     "rev-list",
+    // only `cat-file blob <rev>:<path>` (see `blob_at`): reads one object
+    "cat-file",
 ];
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -155,6 +157,14 @@ impl GitRunner {
         if !READ_ONLY.contains(&sub) {
             return Err(GitError::Refused(sub.to_owned()));
         }
+        // these make cat-file run repository-configured programs
+        if sub == "cat-file"
+            && args
+                .iter()
+                .any(|a| a.starts_with("--textconv") || a.starts_with("--filters"))
+        {
+            return Err(GitError::Refused(label));
+        }
         let mut cmd = Command::new(&self.git);
         cmd.args([
             "-c",
@@ -272,6 +282,108 @@ impl GitRunner {
             .trim_start_matches("git version ")
             .to_owned())
     }
+}
+
+// ---- single objects (change review) -------------------------------------------------
+
+/// The content of `path` at `rev` (a commit id), at most `limit` bytes.
+/// `Ok(None)` when the path does not exist at that revision.
+pub fn blob_at(
+    git: &GitRunner,
+    root: &Path,
+    rev: &str,
+    path: &str,
+    limit: usize,
+) -> Result<Option<Output>, GitError> {
+    if rev.is_empty() || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(GitError::Refused(format!("cat-file {rev}")));
+    }
+    let spec = format!("{rev}:{path}");
+    match git.run(root, &["cat-file", "blob", &spec], limit) {
+        Ok(o) => Ok(Some(o)),
+        // "path ... does not exist in ..." / "Not a valid object name"
+        Err(GitError::Failed { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The current HEAD commit id, `None` before the first commit.
+pub fn head_oid(git: &GitRunner, root: &Path) -> Result<Option<String>, GitError> {
+    match git.text(root, &["rev-parse", "-q", "--verify", "HEAD^{commit}"]) {
+        Ok(t) => Ok(Some(t.trim().to_owned()).filter(|s| !s.is_empty())),
+        Err(GitError::Failed { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The newest stash entry's id, `None` when there is no stash.
+pub fn stash_oid(git: &GitRunner, root: &Path) -> Result<Option<String>, GitError> {
+    match git.text(root, &["rev-parse", "-q", "--verify", "refs/stash"]) {
+        Ok(t) => Ok(Some(t.trim().to_owned()).filter(|s| !s.is_empty())),
+        Err(GitError::Failed { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Every stash entry's id (newest first), from the stash reflog.
+pub fn stash_list(git: &GitRunner, root: &Path) -> Result<Vec<String>, GitError> {
+    match git.text(
+        root,
+        &[
+            "log",
+            "-g",
+            "--no-show-signature",
+            "--format=%H",
+            "refs/stash",
+            "--",
+        ],
+    ) {
+        Ok(t) => Ok(t
+            .lines()
+            .map(str::to_owned)
+            .filter(|l| !l.is_empty())
+            .collect()),
+        Err(GitError::Failed { .. }) => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// A commit's subject line, redacted and cut to 200 characters.
+pub fn commit_subject(git: &GitRunner, root: &Path, oid: &str) -> Result<String, GitError> {
+    let t = git.text(
+        root,
+        &["log", "-1", "--no-show-signature", "--format=%s", oid, "--"],
+    )?;
+    let (s, _) = redact_line(t.trim());
+    Ok(s.chars().take(200).collect())
+}
+
+/// `ancestor` is reachable from `rev` (both commit ids).
+pub fn is_ancestor(
+    git: &GitRunner,
+    root: &Path,
+    ancestor: &str,
+    rev: &str,
+) -> Result<bool, GitError> {
+    let range = format!("{rev}..{ancestor}");
+    let t = git.text(root, &["rev-list", "--count", &range, "--"])?;
+    Ok(t.trim() == "0")
+}
+
+/// `git status` entries only (porcelain v2), for the change recorder's tick.
+pub fn status_entries(git: &GitRunner, root: &Path) -> Result<ParsedStatus, GitError> {
+    let out = git.run(
+        root,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "-z",
+            "--untracked-files=all",
+        ],
+        SMALL_OUTPUT * 4,
+    )?;
+    Ok(parse_status(&out.stdout))
 }
 
 // ---- snapshot model ----------------------------------------------------------------

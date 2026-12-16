@@ -503,6 +503,7 @@ export async function runSmokeIfRequested(): Promise<void> {
   );
 
   await gitPhaseOne(checks);
+  await reviewPhaseOne(checks);
 
   // Layout matrix: real window sizes and WebView zoom, both themes.
   const themeBefore = readTheme();
@@ -663,6 +664,7 @@ async function phaseTwo(checks: SmokeCheck[]) {
     })
   );
   await gitPhaseTwo(checks);
+  await reviewPhaseTwo(checks);
   checks.push(
     await check("live.recorded_run_survives_restart", async () => {
       const ws = await workspaceOpen();
@@ -850,6 +852,108 @@ async function phaseThree(checks: SmokeCheck[]) {
         JSON.stringify(titles)
       );
       return `2 hits: the note on the compare row and the note on the pinned DB row`;
+    })
+  );
+}
+
+// ---- Change review --------------------------------------------------------------
+
+const REVIEW_NOTE = "Review smoke: cache merge looks right";
+
+function reviewFile(path: string): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>("li.review-file")].find(
+    (li) => li.querySelector(".review-path")?.getAttribute("title") === path
+  );
+}
+
+async function reviewRefresh() {
+  const b = await waitFor(() =>
+    document.querySelector<HTMLButtonElement>(
+      "main [data-action=review-refresh]:not(:disabled)"
+    )
+  );
+  b.click();
+}
+
+async function reviewPhaseOne(checks: SmokeCheck[]) {
+  checks.push(
+    await check("review.records_uncommitted_changes", async () => {
+      goTo("Review");
+      await reviewRefresh();
+      await waitFor(() => reviewFile("src/cache.ts"), 10000, "src/cache.ts in the review");
+      const title = textOf("h2.review-title");
+      expect(/^#1 Changes on main/.test(title), `title ${title}`);
+      expect(
+        !!reviewFile("tài liệu/ghi chú có dấu cách.md"),
+        "unicode path with spaces listed"
+      );
+      // the sensitive file is listed but its lines are never shown or stored
+      const env = [...document.querySelectorAll<HTMLButtonElement>(".review-item-pick")].find(
+        (b) => b.querySelector(".review-item-path")?.textContent === ".env"
+      );
+      if (!env) throw new Error("no timeline entry for .env");
+      env.click();
+      await waitFor(() => textOf(".review-diff").includes("Content not shown: sensitive file name"));
+      const body = document.body.textContent ?? "";
+      expect(
+        !body.includes("smoke-hunter2") && !body.includes("smoke-not-a-secret"),
+        "no secret on screen"
+      );
+      return `${title}: ${document.querySelectorAll("li.review-file").length} files, .env withheld, no secret on screen`;
+    })
+  );
+  checks.push(
+    await check("review.verdict_and_note", async () => {
+      const li = await waitFor(() => reviewFile("src/cache.ts"));
+      const good = li.querySelector<HTMLButtonElement>(".review-verdict-btn.is-good");
+      if (!good) throw new Error("no Good button");
+      good.click();
+      await waitFor(
+        () => reviewFile("src/cache.ts")?.querySelector(".is-good")?.getAttribute("aria-pressed") === "true",
+        5000,
+        "Good pressed"
+      );
+      try {
+        await waitFor(() => textOf(".review-summary .muted").startsWith("1 good,"), 5000);
+      } catch {
+        throw new Error(
+          `progress not updated: summary "${textOf(".review-summary")}", row "${reviewFile("src/cache.ts")?.textContent ?? "gone"}"`
+        );
+      }
+      const box = await waitFor(() => document.querySelector<HTMLTextAreaElement>("#review-note"));
+      typeInto(box, REVIEW_NOTE);
+      const add = await waitFor(() => {
+        const b = buttonNamed("Add note");
+        return b && !b.disabled ? b : null;
+      });
+      add.click();
+      await waitFor(() => textOf(".review-timeline").includes(REVIEW_NOTE), 5000, "note in the timeline");
+      return `src/cache.ts marked Good (${textOf(".review-summary .muted")}), note added to the timeline`;
+    })
+  );
+  // the next checks (layouts) work on Compare with the inspector open, whatever happened above
+  goTo("Compare");
+  await reopenInspector();
+}
+
+async function reviewPhaseTwo(checks: SmokeCheck[]) {
+  checks.push(
+    await check("review.history_after_restart_and_branch_switch", async () => {
+      goTo("Review");
+      await reviewRefresh();
+      const first = await waitFor(
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>(".review-session-pick")].find((b) =>
+            b.querySelector(".review-session-title")?.textContent?.startsWith("#1 ")
+          ),
+        10000,
+        "review #1 listed"
+      );
+      first.click();
+      await waitFor(() => textOf(".review-timeline").includes(REVIEW_NOTE), 5000, "note kept");
+      const sessions = document.querySelectorAll(".review-session-pick").length;
+      goTo("Compare");
+      return `${sessions} review(s) listed; #1 ${textOf(".review-head .muted").split(",")[0]} with its note`;
     })
   );
 }

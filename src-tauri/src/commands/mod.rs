@@ -13,6 +13,7 @@ pub mod imports;
 pub mod ios;
 pub mod playbooks;
 pub mod recorded;
+pub mod review;
 pub mod workspace;
 
 use std::sync::atomic::{AtomicBool, Ordering};

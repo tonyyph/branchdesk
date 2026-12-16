@@ -1,0 +1,163 @@
+{
+  "entry_diff": {
+    "diff": {
+      "added": 3,
+      "deleted": 2,
+      "hunks": [
+        {
+          "header": "@@ -1,3 +1,4 @@",
+          "text": "-export function total(items) {\n-  return sum(items);\n+export function total(items, loyalty) {\n+  const t = sum(items);\n+  return loyalty ? t * 0.95 : t;\n }\n"
+        }
+      ],
+      "redacted_lines": 0,
+      "truncated": false,
+      "withheld": null
+    },
+    "dto_version": 1,
+    "entry": {
+      "added": 3,
+      "at": 1765184405000,
+      "deleted": 2,
+      "has_diff": true,
+      "id": "rentry_0006",
+      "kind": "modified",
+      "path": "src/price.ts"
+    },
+    "live": false,
+    "path": "src/price.ts"
+  },
+  "overview": {
+    "dto_version": 1,
+    "repos": [
+      {
+        "error": null,
+        "repo": {
+          "added_at": 1765184403000,
+          "id": "rrepo_0004",
+          "name": "ledger-demo",
+          "origin": "workspace",
+          "root": "/work/ledger-demo",
+          "workspace_id": "ws_0002"
+        },
+        "sessions": [
+          {
+            "added": 7,
+            "deleted": 2,
+            "files": 2,
+            "progress": {
+              "good": 1,
+              "needs_change": 0,
+              "percent_good": 50,
+              "undecided": 1
+            },
+            "session": {
+              "base_oid": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+              "branch": "feature/loyalty",
+              "commit_oid": null,
+              "end_reason": null,
+              "ended_at": null,
+              "id": "rsess_0008",
+              "number": 1,
+              "repo_id": "rrepo_0004",
+              "started_at": 1765184405000,
+              "stash_oid": null,
+              "state": "active",
+              "title": "Changes on feature/loyalty",
+              "updated_at": 1765184405000
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "dto_version": 1,
+    "entries": [
+      {
+        "added": 4,
+        "at": 1765184405000,
+        "deleted": 0,
+        "has_diff": false,
+        "id": "rentry_0007",
+        "kind": "added",
+        "path": "src/cart/summary.tsx"
+      },
+      {
+        "added": 3,
+        "at": 1765184405000,
+        "deleted": 2,
+        "has_diff": true,
+        "id": "rentry_0006",
+        "kind": "modified",
+        "path": "src/price.ts"
+      }
+    ],
+    "entries_total": 2,
+    "files": [
+      {
+        "added": 4,
+        "deleted": 0,
+        "first_at": 1765184405000,
+        "last_at": 1765184405000,
+        "modifications": 1,
+        "path": "src/cart/summary.tsx",
+        "state": "changed",
+        "verdict": "undecided",
+        "verdict_at": null
+      },
+      {
+        "added": 3,
+        "deleted": 2,
+        "first_at": 1765184405000,
+        "last_at": 1765184405000,
+        "modifications": 1,
+        "path": "src/price.ts",
+        "state": "changed",
+        "verdict": "good",
+        "verdict_at": 1765184409000
+      }
+    ],
+    "notes": [
+      {
+        "body": "Rounding matches the spec.",
+        "created_at": 1765184411000,
+        "id": "rnote_0010",
+        "path": "src/price.ts",
+        "updated_at": 1765184411000
+      },
+      {
+        "body": "Ask whether loyalty stacks with coupons.",
+        "created_at": 1765184413000,
+        "id": "rnote_0012",
+        "path": null,
+        "updated_at": 1765184413000
+      }
+    ],
+    "summary": {
+      "added": 7,
+      "deleted": 2,
+      "files": 2,
+      "progress": {
+        "good": 1,
+        "needs_change": 0,
+        "percent_good": 50,
+        "undecided": 1
+      },
+      "session": {
+        "base_oid": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "branch": "feature/loyalty",
+        "commit_oid": null,
+        "end_reason": null,
+        "ended_at": null,
+        "id": "rsess_0008",
+        "number": 1,
+        "repo_id": "rrepo_0004",
+        "started_at": 1765184405000,
+        "stash_oid": null,
+        "state": "active",
+        "title": "Changes on feature/loyalty",
+        "updated_at": 1765184405000
+      }
+    }
+  }
+}

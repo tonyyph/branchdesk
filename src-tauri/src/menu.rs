@@ -14,6 +14,7 @@ pub const VIEW_ITEMS: &[(&str, &str, &str)] = &[
     ("view:runs", "Runs", "CmdOrCtrl+2"),
     ("view:notes", "Notes", "CmdOrCtrl+3"),
     ("view:git", "Git", "CmdOrCtrl+4"),
+    ("view:review", "Review", "CmdOrCtrl+Shift+R"),
     ("view:live", "Live", "CmdOrCtrl+5"),
     ("view:http", "HTTP", "CmdOrCtrl+6"),
     ("view:db", "Databases", "CmdOrCtrl+7"),
@@ -163,11 +164,11 @@ mod tests {
     #[test]
     fn view_items_cover_every_view_once_with_distinct_shortcuts() {
         let ids: Vec<&str> = VIEW_ITEMS.iter().map(|v| v.0).collect();
-        assert_eq!(ids.len(), 9);
+        assert_eq!(ids.len(), 10);
         let mut accels: Vec<&str> = VIEW_ITEMS.iter().map(|v| v.2).collect();
         accels.sort();
         accels.dedup();
-        assert_eq!(accels.len(), 9);
+        assert_eq!(accels.len(), 10);
         assert!(
             is_app_item("palette")
                 && is_app_item("view:db")

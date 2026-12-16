@@ -179,3 +179,109 @@ fn investigation_sample_v1_matches_golden() {
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Change review: overview, one session and one entry diff from a
+/// deterministic store (no git). The UI preview and tests use this file.
+#[test]
+fn review_v1_matches_golden() {
+    use branchdesk_lib::commands::review::{entry_diff_dto, overview_dto, session_dto};
+    use branchdesk_lib::commands::workspace::workspace_dto;
+    use branchdesk_lib::domain::review::{Content, Verdict, diff};
+    use branchdesk_lib::storage::review::{FileChange, NewEntry, Tick};
+    use branchdesk_lib::storage::{DB_FILE, OpenOptions, Store};
+
+    let dir =
+        std::env::temp_dir().join(format!("branchdesk-contract-review-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut store = Store::open_with(
+        &dir.join(DB_FILE),
+        OpenOptions {
+            deterministic: true,
+            ..OpenOptions::default()
+        },
+    )
+    .unwrap();
+    let ws = workspace_dto(&mut store).unwrap().workspace;
+    store
+        .set_workspace_root(&ws.id, Some("/work/ledger-demo"))
+        .unwrap();
+    let repo = store.review_repos(&ws.id).unwrap().remove(0);
+
+    let old = Content::Text("export function total(items) {\n  return sum(items);\n}\n".into());
+    let new = Content::Text(
+        "export function total(items, loyalty) {\n  const t = sum(items);\n  return loyalty ? t * 0.95 : t;\n}\n".into(),
+    );
+    let d = diff("src/price.ts", &old, &new);
+    let tick = Tick {
+        start: Some((
+            Some("feature/loyalty".into()),
+            Some("4b825dc642cb6eb9a060e54bf8d69288fbee4904".into()),
+        )),
+        files: vec![
+            FileChange {
+                path: "src/price.ts".into(),
+                state: "changed",
+                added: d.added as i64,
+                deleted: d.deleted as i64,
+                modified: true,
+            },
+            FileChange {
+                path: "src/cart/summary.tsx".into(),
+                state: "changed",
+                added: 4,
+                deleted: 0,
+                modified: true,
+            },
+        ],
+        entries: vec![
+            NewEntry {
+                path: Some("src/price.ts".into()),
+                kind: "modified",
+                added: d.added as i64,
+                deleted: d.deleted as i64,
+                diff: Some(d),
+            },
+            NewEntry {
+                path: Some("src/cart/summary.tsx".into()),
+                kind: "added",
+                added: 4,
+                deleted: 0,
+                diff: None,
+            },
+        ],
+        session: None,
+    };
+    let sid = store.apply_review_tick(&repo.id, &tick).unwrap().unwrap();
+    store
+        .set_review_verdict(&sid, "src/price.ts", Verdict::Good)
+        .unwrap();
+    store
+        .add_review_note(&sid, Some("src/price.ts"), "Rounding matches the spec.")
+        .unwrap();
+    store
+        .add_review_note(&sid, None, "Ask whether loyalty stacks with coupons.")
+        .unwrap();
+
+    let overview = overview_dto(&mut store, &ws.id, |_| None).unwrap();
+    let session = session_dto(&store, &sid).unwrap();
+    assert_eq!(session.view.summary.progress.percent_good, 50);
+    let entry = session
+        .view
+        .entries
+        .iter()
+        .find(|e| e.has_diff)
+        .unwrap()
+        .id
+        .clone();
+    let entry_diff = entry_diff_dto(&store, &entry).unwrap();
+    check_golden(
+        "review.v1.json",
+        serde_json::json!({
+            "overview": overview,
+            "session": session,
+            "entry_diff": entry_diff,
+        }),
+    );
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
+}

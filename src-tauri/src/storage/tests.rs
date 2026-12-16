@@ -837,7 +837,10 @@ fn upgrades_v6_to_v7_and_keeps_playbooks_retests_and_exports() {
         assert!(c.prepare("SELECT * FROM playbook").is_err());
     }
     let mut s = Store::open_with(&dir.db(), det()).unwrap();
-    assert_eq!(migrations::user_version(s.conn()).unwrap(), 7);
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
     assert_eq!(s.note("note_v6").unwrap().body, "first text");
 
     let body = PlaybookBody {
@@ -1134,4 +1137,225 @@ fn a_damaged_file_is_reported_and_not_changed() {
     std::fs::write(dir.db(), &bytes).unwrap();
     let err = Store::open_with(&dir.db(), det()).err().unwrap();
     assert_eq!(err.code(), "db_corrupt", "{err}");
+}
+
+// ---- v8: change review -----------------------------------------------------------
+
+#[test]
+fn upgrades_v7_to_v8_and_keeps_existing_data() {
+    let dir = TempDir::new("v8");
+    {
+        let mut c = Connection::open(dir.db()).unwrap();
+        assert_eq!(migrations::migrate_to(&mut c, 7).unwrap(), 7);
+        c.execute_batch(
+            "INSERT INTO workspace VALUES ('ws_v7', 'Local workspace', '/tmp/repo-v7', 1, 1);
+             INSERT INTO investigation VALUES ('inv_v7', 'ws_v7', 'Duplicate', NULL, 1, 1, 1);
+             INSERT INTO note VALUES ('note_v7', 'inv_v7', NULL, 'kept', 1, 1, 1);",
+        )
+        .unwrap();
+        assert!(c.prepare("SELECT * FROM review_session").is_err());
+    }
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    assert_eq!(
+        migrations::user_version(s.conn()).unwrap(),
+        migrations::LATEST
+    );
+    assert_eq!(s.note("note_v7").unwrap().body, "kept");
+    // the workspace's own repository is watched without any setup
+    let repos = s.review_repos("ws_v7").unwrap();
+    assert_eq!(repos.len(), 1);
+    assert_eq!(
+        (repos[0].root.as_str(), repos[0].origin.as_str()),
+        ("/tmp/repo-v7", "workspace")
+    );
+    assert!(s.remove_review_repo(&repos[0].id).is_err());
+}
+
+#[test]
+fn a_review_session_records_files_verdicts_entries_and_notes() {
+    use super::review::{FileChange, NewEntry, SessionChange, Tick};
+    use crate::domain::review::{ReviewDiff, ReviewHunk, Verdict};
+    let dir = TempDir::new("review");
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    let ws = s.open_default_workspace().unwrap();
+    let repo = s.add_review_repo(&ws.id, "/tmp/r", "r").unwrap();
+    assert!(s.open_review_session(&repo.id).unwrap().is_none());
+    // nothing to start: no session appears
+    assert_eq!(
+        s.apply_review_tick(&repo.id, &Tick::default()).unwrap(),
+        None
+    );
+
+    let diff = ReviewDiff {
+        added: 2,
+        deleted: 1,
+        hunks: vec![ReviewHunk {
+            header: "@@ -1,1 +1,2 @@".into(),
+            text: "-a\n+b\n+c\n".into(),
+        }],
+        ..ReviewDiff::default()
+    };
+    let first = Tick {
+        start: Some((Some("main".into()), Some("abc".into()))),
+        files: vec![FileChange {
+            path: "src/a.ts".into(),
+            state: "changed",
+            added: 2,
+            deleted: 1,
+            modified: true,
+        }],
+        entries: vec![NewEntry {
+            path: Some("src/a.ts".into()),
+            kind: "modified",
+            added: 2,
+            deleted: 1,
+            diff: Some(diff.clone()),
+        }],
+        session: None,
+    };
+    let sid = s.apply_review_tick(&repo.id, &first).unwrap().unwrap();
+    let view = s.review_session_view(&sid).unwrap();
+    assert_eq!(view.summary.session.number, 1);
+    assert_eq!(view.summary.session.title, "Changes on main");
+    assert_eq!(
+        (view.summary.files, view.summary.added, view.summary.deleted),
+        (1, 2, 1)
+    );
+    assert_eq!(view.entries.len(), 1);
+    assert!(view.entries[0].has_diff);
+    assert_eq!(
+        s.review_entry_diff(&view.entries[0].id).unwrap().1,
+        Some(diff)
+    );
+
+    // a verdict, then the file changes again: back to undecided
+    let f = s
+        .set_review_verdict(&sid, "src/a.ts", Verdict::Good)
+        .unwrap();
+    assert_eq!(f.verdict, Verdict::Good);
+    assert_eq!(
+        s.review_session_view(&sid)
+            .unwrap()
+            .summary
+            .progress
+            .percent_good,
+        100
+    );
+    let again = Tick {
+        files: vec![FileChange {
+            path: "src/a.ts".into(),
+            state: "changed",
+            added: 3,
+            deleted: 1,
+            modified: true,
+        }],
+        entries: vec![NewEntry {
+            path: Some("src/a.ts".into()),
+            kind: "modified",
+            added: 1,
+            deleted: 0,
+            diff: None,
+        }],
+        ..Tick::default()
+    };
+    assert_eq!(
+        s.apply_review_tick(&repo.id, &again).unwrap().as_deref(),
+        Some(sid.as_str())
+    );
+    let v = s.review_session_view(&sid).unwrap();
+    assert_eq!(v.files[0].verdict, Verdict::Undecided);
+    assert_eq!(v.files[0].modifications, 2);
+    assert_eq!(v.summary.progress.percent_good, 0);
+    assert!(
+        s.set_review_verdict(&sid, "nope.ts", Verdict::Good)
+            .is_err()
+    );
+
+    // notes on the file and on the session
+    s.add_review_note(&sid, Some("src/a.ts"), "check the rounding")
+        .unwrap();
+    let n = s
+        .add_review_note(&sid, None, "ask about the retry")
+        .unwrap();
+    assert!(s.add_review_note(&sid, None, "   ").is_err());
+    assert_eq!(s.review_session_view(&sid).unwrap().notes.len(), 2);
+    s.delete_review_note(&n.id).unwrap();
+    assert_eq!(s.review_session_view(&sid).unwrap().notes.len(), 1);
+
+    // committed: archived with the commit's subject, and the next tick starts #2
+    let close = Tick {
+        files: vec![FileChange {
+            path: "src/a.ts".into(),
+            state: "committed",
+            added: 3,
+            deleted: 1,
+            modified: false,
+        }],
+        entries: vec![NewEntry {
+            path: None,
+            kind: "committed",
+            added: 0,
+            deleted: 0,
+            diff: None,
+        }],
+        session: Some(SessionChange {
+            state: Some("archived"),
+            end_reason: Some("committed"),
+            commit_oid: Some("def".into()),
+            title: Some("Loyalty discount".into()),
+            ..SessionChange::default()
+        }),
+        ..Tick::default()
+    };
+    s.apply_review_tick(&repo.id, &close).unwrap();
+    let done = s.review_session(&sid).unwrap();
+    assert_eq!(
+        (done.state.as_str(), done.end_reason.as_deref()),
+        ("archived", Some("committed"))
+    );
+    assert_eq!(done.title, "Loyalty discount");
+    assert!(done.ended_at.is_some());
+    assert!(s.open_review_session(&repo.id).unwrap().is_none());
+    let sid2 = s.apply_review_tick(&repo.id, &first).unwrap().unwrap();
+    assert_eq!(s.review_session(&sid2).unwrap().number, 2);
+    assert_eq!(s.review_sessions(&repo.id, 10).unwrap().len(), 2);
+    // notes stay with the archived session
+    assert_eq!(s.review_session_view(&sid).unwrap().notes.len(), 1);
+}
+
+#[test]
+fn only_the_newest_review_entries_keep_their_diff() {
+    use super::review::{DIFFS_KEPT, NewEntry, Tick};
+    use crate::domain::review::ReviewDiff;
+    let dir = TempDir::new("review-cap");
+    let mut s = Store::open_with(&dir.db(), det()).unwrap();
+    let ws = s.open_default_workspace().unwrap();
+    let repo = s.add_review_repo(&ws.id, "/tmp/r", "r").unwrap();
+    let mut tick = Tick {
+        start: Some((None, None)),
+        ..Tick::default()
+    };
+    for _ in 0..(DIFFS_KEPT + 5) {
+        tick.entries = vec![NewEntry {
+            path: Some("f".into()),
+            kind: "modified",
+            added: 1,
+            deleted: 0,
+            diff: Some(ReviewDiff::default()),
+        }];
+        s.apply_review_tick(&repo.id, &tick).unwrap();
+    }
+    let sid = s.open_review_session(&repo.id).unwrap().unwrap().id;
+    let with_diff: i64 = s
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM review_entry WHERE session_id = ?1 AND diff IS NOT NULL",
+            [&sid],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(with_diff, DIFFS_KEPT);
+    let v = s.review_session_view(&sid).unwrap();
+    assert_eq!(v.entries_total, DIFFS_KEPT + 5);
+    assert!(v.entries[0].has_diff, "the newest keeps its diff");
 }

@@ -1,7 +1,7 @@
 import type { GitFileDiff, GitHunk } from "../../ipc/contract";
 
 /** One hunk as unified diff lines; `+`/`-` lines are marked for colour and for screen readers. */
-export function HunkText({ hunk, maxLines }: { hunk: GitHunk; maxLines?: number }) {
+export function HunkText({ hunk, maxLines }: { hunk: Pick<GitHunk, "header" | "text">; maxLines?: number }) {
   const lines = hunk.text.replace(/\n$/, "").split("\n").slice(1); // header is shown separately
   const shown = maxLines !== undefined ? lines.slice(0, maxLines) : lines;
   return (
