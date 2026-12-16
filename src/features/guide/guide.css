@@ -1,0 +1,188 @@
+/* ---- Guide page: Get started checklist + How to topics ---- */
+.guide-search {
+  margin-left: auto;
+  width: min(280px, 40%);
+}
+.guide-body {
+  max-width: 760px;
+  display: grid;
+  gap: var(--space-6);
+}
+.guide-body h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.guide-start-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.guide-meter {
+  flex: 1 1 120px;
+  max-width: 200px;
+  height: 6px;
+  align-self: center;
+  border-radius: 3px;
+  background: var(--sunken);
+  overflow: hidden;
+}
+.guide-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-pane) var(--ease-out);
+}
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.guide-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.guide-step.is-next {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+.guide-step-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.guide-step.is-done .guide-step-mark {
+  background: var(--add-soft);
+  color: var(--add);
+}
+.guide-step h3 {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.guide-step.is-done h3 {
+  color: var(--muted);
+}
+.guide-step-text p {
+  margin-top: 2px;
+}
+.guide-start-foot {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+.guide-topics {
+  display: grid;
+  gap: var(--space-2);
+}
+.guide-topic {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.guide-topic > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+.guide-topic > summary::-webkit-details-marker {
+  display: none;
+}
+.guide-topic > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-panel);
+}
+.guide-topic-title {
+  font-weight: 600;
+}
+.guide-topic-title::before {
+  content: "▸";
+  display: inline-block;
+  width: 14px;
+  color: var(--faint);
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+.guide-topic[open] .guide-topic-title::before {
+  transform: rotate(90deg);
+}
+.guide-topic-summary {
+  grid-column: 1 / -1;
+  padding-left: 14px;
+}
+.guide-keys {
+  font-size: var(--text-xs);
+}
+.guide-topic-steps,
+.guide-topic-notes {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 30px);
+  display: grid;
+  gap: 4px;
+}
+.guide-topic-notes {
+  padding-left: calc(var(--space-4) + 30px);
+}
+.guide-topic > .btn-secondary {
+  margin: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 14px);
+}
+.guide-more {
+  padding-bottom: var(--space-6);
+}
+
+/* sidebar: checklist shortcut, under the views */
+.get-started {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out);
+}
+.get-started:hover {
+  background: var(--hover);
+}
+.get-started-text {
+  display: grid;
+  min-width: 0;
+}
+.get-started-title {
+  font-weight: 600;
+}
+.get-started-next {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.get-started-count {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}

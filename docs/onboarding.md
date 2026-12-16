@@ -1,5 +1,8 @@
 # Branch Desk · getting started (draft, updated per stage)
 
+> The complete guide for people using the app is [`user-guide.md`](user-guide.md).
+> This page keeps setup details per source.
+
 Branch Desk records a good run and a bad run of the same flow, finds where
 they first differ, and keeps the evidence. Everything runs on this Mac; no
 account, no server.

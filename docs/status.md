@@ -633,6 +633,25 @@ Results on this Mac (2026-12-15): `pnpm check` exit 0 (0 warnings); `pnpm test` 
 
 Pending: not tried by a person on a real project; not run in `smoke:shots` (no screenshots of the page); the smoke does not check what the review looks like after the branch switch, only that #1 and its note are still there; a stash made while the app was closed is seen as a commit (the recorder has no memory of the stash list from before).
 
+## User guide and onboarding (branch `feat/user-guide`, not committed) · 2026-12-16
+
+- `docs/user-guide.md`: the guide for people using the app, by task (17 sections incl. Review, privacy, troubleshooting, glossary). Button names checked against the code. `docs/onboarding.md` links to it.
+- In the app:
+  - **Guide** page (`src/features/guide/`): open it from Help › Branch Desk Guide (⇧⌘?), the top bar's Guide button, or ⌘K. It has a **Get started** checklist and 11 **How to** topics with search (⌘F) and "Open <view>" buttons.
+  - The checklist has 5 steps: open the sample, pin the first difference, link the repository, bring in your own run, review your changes. Each ticks itself from what the app sees and stays ticked (`localStorage` `branchdesk.onboarding`). **Show me** takes you there; there is also Hide and Start over.
+  - The welcome window has **Take the tour**, and the sidebar shows a **Get started n/5** shortcut until the checklist is done or hidden.
+
+Results on this Mac (2026-12-16): `pnpm check` exit 0; `pnpm test` exit 0 — vitest 105 (8 new: checklist parsing/ticks/progress, topic search, App: tour → sample ticks step 1, Show me on step 2 → pin ticks it, search/hide/open a view), cargo 193 passed / 0 failed. **`pnpm smoke`: pending.** Two runs (one with `caffeinate -dimsu`) stopped with TIMEOUT at `ui.welcome_window`, before any new check, while the Mac's screen was locked (`CGSSessionScreenIsLocked = true`): the WebView does not draw on a locked screen. The new smoke check `guide.opens_from_help_menu_with_progress` and the menu items `View › Review ⇧⌘R`, `Help › Branch Desk Guide ⇧⌘/` (AX modifier value assumed 1 = Shift) have not run yet. Rerun with the screen unlocked: `caffeinate -dims pnpm smoke`.
+
+Pending: smoke as above; welcome window with 4 actions not looked at (estimated about 450 of 590 px); the guide has not been tried by a new user.
+
+## App icon "Zen Glass" (branch `feat/user-guide`, not committed) · 2026-12-16
+
+- Source: `Branchdesk-Zen-Glass.icns` supplied by the person (its own rounded glass tile with a rim and a drop shadow, ~23 px margin at 1024).
+- `src-tauri/icons/icon-source-1024.png`: the tile's inner surface (crop 910 px at 48,58 of the 1024 image, rim and shadow cut off) scaled into the 824 px macOS rounded square at 100,100, transparent outside — same grid as the earlier fix in `3330594`. `32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.icns`, `icon.ico` regenerated from it with `pnpm tauri icon` (in a temp dir; android/ios/Square*/64x64 outputs not copied).
+- `src/assets/branchdesk-icon.png` (welcome window, sidebar, README): the supplied 256 px image unchanged.
+- Verified: `pnpm check` passes; `pnpm tauri build --debug --bundles app` bundles the new `icon.icns` (byte-equal). Pending: the Dock and Finder look on a running app. An offline `NSWorkspace.icon` render of an unsigned temp bundle puts both the old and the new icon on the same light plate, so it does not answer whether the Dock shows a plate.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.

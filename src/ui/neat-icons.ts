@@ -10,6 +10,10 @@ export type NeatElement = readonly [
 ];
 
 export const NEAT = {
+  "book-open": [
+    ["path", {"d": "M12 7.25L9.78 6C8.53 5.3 7.39 5 5.96 5L3.8 5C3.06 5 2.75 5.32 2.75 6.05L2.75 16.2C2.75 16.93 3.06 17.25 3.8 17.25L5.96 17.25C7.39 17.25 8.53 17.55 9.78 18.25L12 19.5L12 7.25Z", "transform": "translate(0 -0.25)", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+    ["path", {"d": "M12 7.25L14.22 6C15.47 5.3 16.61 5 18.04 5L20.2 5C20.93 5 21.25 5.32 21.25 6.05L21.25 16.2C21.25 16.93 20.93 17.25 20.2 17.25L18.04 17.25C16.61 17.25 15.47 17.55 14.22 18.25L12 19.5L12 7.25Z", "transform": "translate(0 -0.25)", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
+  ],
   "check-circle": [
     ["circle", {"cx": "12", "cy": "12", "r": "9.25", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],
     ["path", {"d": "M7.75 11.75L9.92 13.92C10.5 14.5 11 14.5 11.58 13.92L16.25 9.25", "fill": "none", "stroke": "currentColor", "strokeWidth": "1.5", "strokeLinecap": "round", "strokeLinejoin": "round", "strokeMiterlimit": "10"}],

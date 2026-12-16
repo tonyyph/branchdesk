@@ -1490,3 +1490,57 @@ describe("Desktop shell: menu bar, shortcuts, palette, panes", () => {
     expect(await screen.findByRole("button", { name: "make a playbook from the pins" })).toBeTruthy();
   });
 });
+
+describe("Guide and Get started", () => {
+  it("Take the tour opens the checklist; opening the sample ticks step 1 and it stays ticked", async () => {
+    routeIpc();
+    render(<App />);
+    const tour = await screen.findByRole("button", { name: "Take the tour" });
+    await waitFor(() => expect((tour as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(tour);
+    expect(await screen.findByRole("heading", { level: 1, name: "Guide" })).toBeTruthy();
+    expect(screen.getByText("0 of 5 done")).toBeTruthy();
+    // the sidebar shortcut points at the next step
+    expect(screen.getByRole("button", { name: "Get started, 0 of 5 done" }).textContent).toContain("Next: Open the sample");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open sample" }));
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem("branchdesk.onboarding")).toContain('"sample"'));
+    menu("guide");
+    expect(await screen.findByText("1 of 5 done")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: /^Open the sample\s*\(done\)$/ })).toBeTruthy();
+  });
+
+  it("Show me on step 2 jumps to the first difference; pinning ticks it", async () => {
+    routeIpc();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Take the tour" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Jump to it" }));
+    // the sample is opened first, then the first difference is selected
+    await screen.findByRole("listbox");
+    const pin = await screen.findByRole("button", { name: "Pin and add note" });
+    fireEvent.click(pin);
+    await waitFor(() => expect(localStorage.getItem("branchdesk.onboarding")).toContain('"pin"'));
+  });
+
+  it("searches topics, opens a view from a topic, and the checklist can be hidden", async () => {
+    routeIpc();
+    render(<App />);
+    await enterWorkspace();
+    await screen.findByRole("listbox");
+    menu("guide");
+    const search = await screen.findByRole("searchbox", { name: "Search the guide" });
+    fireEvent.change(search, { target: { value: "parked" } });
+    expect(screen.getByText("1 topic")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Get started" })).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hide checklist from the sidebar" }));
+    expect(screen.queryByRole("button", { name: /^Get started,/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show the checklist in the sidebar" }));
+    expect(screen.getByRole("button", { name: /^Get started,/ })).toBeTruthy();
+    // "Open Notes" from the Pin topic leaves the guide
+    fireEvent.click(screen.getByText("Pin evidence and write notes"));
+    fireEvent.click(screen.getByRole("button", { name: "Open Notes" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: "Guide" })).toBeNull());
+  });
+});

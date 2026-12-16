@@ -35,6 +35,9 @@ import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
 import { ReviewView } from "./features/review/ReviewView";
+import { GetStartedPill, GuideView } from "./features/guide/GuideView";
+import { markDone, stepsSeen } from "./features/guide/onboarding";
+import type { StepId } from "./features/guide/onboarding";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
 import { HttpView } from "./features/http/HttpView";
@@ -146,6 +149,7 @@ function upsert(list: Investigation[], inv: Investigation): Investigation[] {
 
 /** Top bar buttons for the pages that are not part of an investigation. */
 const PANEL_BUTTONS: [Panel, string, IconName][] = [
+  ["guide", "Guide", "guide"],
   ["settings", "Settings", "settings"],
   ["notifications", "Notifications", "notifications"],
   ["agent", "Agent chat", "agent"]
@@ -576,6 +580,39 @@ export default function App() {
       if (!clickAction(action)) setNotice(fallback);
     }, 50);
   }
+  // ---- Guide and the Get started checklist -----------------------------------------
+  function openGuide() {
+    setMode("workspace");
+    setPanel("guide");
+  }
+  async function showStep(id: StepId) {
+    if (id === "sample") return onOpenSample();
+    if (id === "repo") return onOpenRepository();
+    if (id === "run") return setView("runs");
+    if (id === "review") return setView(storeReady ? "review" : "compare");
+    // pin: the first difference of the sample (opened first when nothing is compared)
+    if (canShow("compare") !== null) await onOpenSample();
+    goAndClick(
+      "compare",
+      "jump-first-difference",
+      "Open the sample first, then Jump to first difference."
+    );
+  }
+  const onboardingFacts = {
+    sampleOpen: sample.status === "ready",
+    hasPin: (inv?.evidence.length ?? 0) > 0,
+    hasRepo: store.status === "ready" && !!store.workspace.root_path,
+    hasOwnRun: !!inv?.runs.some(
+      (r) => r.persistence === "recorded" && !r.origin.sample_id
+    ),
+    reviewOpen: !panel && view === "review"
+  };
+  const seen = stepsSeen(onboardingFacts).join(",");
+  // a step seen once stays ticked (kept in localStorage)
+  useEffect(() => {
+    if (seen) markDone(seen.split(",") as StepId[]);
+  }, [seen]);
+
   const actions: Action[] = [
     {
       id: "palette",
@@ -769,6 +806,15 @@ export default function App() {
       run: () => setPaletteOpen(true)
     },
     {
+      id: "guide",
+      label: "Branch Desk guide",
+      group: "Help",
+      key: "?",
+      shift: true,
+      enabled: true,
+      run: () => openGuide()
+    },
+    {
       id: "export_diagnostics",
       label: "Export diagnostics…",
       group: "Help",
@@ -826,7 +872,16 @@ export default function App() {
   let main;
   // the welcome / runs page stands in when a view has nothing to show: its keys are the default ones
   let keysFor: View | null = view;
-  if (panel === "settings") {
+  if (panel === "guide") {
+    keysFor = null;
+    main = (
+      <GuideView
+        onStep={(id) => void showStep(id)}
+        onOpenView={setView}
+        viewLabel={VIEW_LABEL}
+      />
+    );
+  } else if (panel === "settings") {
     keysFor = null;
     main = (
       <SettingsView
@@ -1132,6 +1187,7 @@ export default function App() {
           onOpenRepository={() => void onOpenRepository()}
           onNew={() => void onCreate()}
           onOpen={(id) => void onOpenInvestigation(id)}
+          onTour={openGuide}
         />
         {paletteOpen && (
           <ActionPalette
@@ -1343,6 +1399,7 @@ export default function App() {
               {invError}
             </p>
           )}
+          <GetStartedPill onOpen={openGuide} />
         </nav>
       </aside>
 

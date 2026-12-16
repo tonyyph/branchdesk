@@ -18,6 +18,8 @@ export interface LauncherProps {
   onOpenRepository(): void;
   onNew(): void;
   onOpen(id: string): void;
+  /** The workspace with the Get started checklist. */
+  onTour(): void;
 }
 
 const when = (ms: number) => {
@@ -137,6 +139,13 @@ export function Launcher(p: LauncherProps) {
             hint="A good run against a bad one"
             disabled={p.busy}
             onClick={p.onOpenSample}
+          />
+          <Action
+            icon="guide"
+            label="Take the tour"
+            hint="Five steps, about five minutes"
+            disabled={p.busy}
+            onClick={p.onTour}
           />
         </ul>
       </section>

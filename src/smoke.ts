@@ -2965,6 +2965,30 @@ function pressEscape(el: Element | null) {
 
 async function shellPhaseOne(checks: SmokeCheck[]) {
   checks.push(
+    await check("guide.opens_from_help_menu_with_progress", async () => {
+      await pressMenu("Help/Branch Desk Guide");
+      await waitFor(
+        () => textOf("main h1.toolbar-title") === "Guide",
+        10_000,
+        "Guide page"
+      );
+      const steps = [...document.querySelectorAll<HTMLElement>("li.guide-step")];
+      expect(steps.length === 5, `${steps.length} steps`);
+      // the sample was opened and a row pinned earlier in this launch
+      const done = steps.filter((x) => x.classList.contains("is-done")).map((x) => x.querySelector("h3")?.textContent ?? "");
+      expect(
+        done.some((t) => t.startsWith("Open the sample")) && done.some((t) => t.startsWith("Pin the first difference")),
+        `done: ${done.join(" | ")}`
+      );
+      const topics = document.querySelectorAll("details.guide-topic").length;
+      const progress = textOf(".guide-start-head .muted");
+      await pressMenu("View/Compare");
+      await waitFor(() => document.querySelector("[role=listbox][aria-label^='Aligned events']"), 10_000, "back on Compare");
+      await reopenInspector();
+      return `Help › Branch Desk Guide: ${progress}, ${topics} topics; back to Compare`;
+    })
+  );
+  checks.push(
     await check("diagnostics.export_from_help_menu", async () => {
       await pressMenu("Help/Export Diagnostics…");
       const dlg = await waitFor(
@@ -3033,7 +3057,9 @@ async function shellPhaseOne(checks: SmokeCheck[]) {
         ["View", "Action Palette…", "K", "0"],
         ["View", "Notes", "3", "0"],
         ["View", "Jump to First Difference", "J", "0"],
-        ["Help", "Keyboard Shortcuts", "/", "0"]
+        ["Help", "Keyboard Shortcuts", "/", "0"],
+        ["View", "Review", "R", "1"],
+        ["Help", "Branch Desk Guide", "/", "1"]
       ];
       const bad = want.filter(([m, n, c, mod]) => {
         const x = item(m, n);

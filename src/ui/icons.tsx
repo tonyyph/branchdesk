@@ -10,6 +10,7 @@ const ICONS = {
   notes: "sticky-note",
   git: "git-branch",
   review: "check-circle",
+  guide: "book-open",
   good: "check",
   "needs-change": "flag",
   live: "activity",

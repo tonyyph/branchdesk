@@ -40,6 +40,7 @@ pub fn is_app_item(id: &str) -> bool {
                 | "zoom_out"
                 | "zoom_reset"
                 | "shortcuts"
+                | "guide"
                 | "export_diagnostics"
         )
 }
@@ -139,6 +140,11 @@ pub fn build<R: Runtime, M: tauri::Manager<R>>(app: &M) -> tauri::Result<Menu<R>
         .build()?;
     let help = SubmenuBuilder::new(app, "Help")
         .item(&item(
+            "guide",
+            "Branch Desk Guide",
+            Some("CmdOrCtrl+Shift+Slash"),
+        )?)
+        .item(&item(
             "shortcuts",
             "Keyboard Shortcuts",
             Some("CmdOrCtrl+/"),
@@ -172,6 +178,7 @@ mod tests {
         assert!(
             is_app_item("palette")
                 && is_app_item("view:db")
+                && is_app_item("guide")
                 && !is_app_item("quit")
                 && !is_app_item("view:nope")
         );
