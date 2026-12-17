@@ -3,6 +3,10 @@
 **Current stage: 15 done → next is 16.** Last updated 2026-12-10.
 Stages 01–14 are committed (… `5823f70`, `01555d8` on `master`). Stage 15 is uncommitted in the working tree.
 
+## Release hardening (2026-12-16, branch `release/beta-hardening`, uncommitted)
+
+Gates A–F of the release brief: see **`docs/release-readiness.md`** (status, commands, real results, evidence, score 6.6/10, handoff). Runbook: `docs/release-runbook.md`. Native arm64 toolchain now available through `. scripts/arm64-env.sh` (blocker 1 below is worked around without changing the system Rust). Test overrides need the `test-harness` Cargo feature (`BRANCHDESK_SMOKE=1 pnpm dev` → `pnpm tauri dev --features test-harness`).
+
 ## Machine (where everything below was run)
 
 | | |

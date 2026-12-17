@@ -5,3 +5,4 @@ pub mod report;
 pub mod review;
 pub mod run;
 pub mod sanitize;
+pub mod time;

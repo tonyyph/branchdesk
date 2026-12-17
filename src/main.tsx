@@ -2,20 +2,22 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { LiquidBackdrop } from "./features/shell/LiquidBackdrop";
-import { runSmokeIfRequested } from "./smoke";
+import { smokeMode } from "./ipc/contract";
 import { applyTheme, readTheme } from "./features/settings/theme";
 import { startMaterial } from "./features/settings/material";
 import "./styles.css";
 import "./ui/glass.css";
-// Inter (variable: every weight), JetBrains Mono: bundled with the app (OFL; never from a CDN, see the CSP)
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
-import "@fontsource-variable/inter/wght.css";
-import "@fontsource/jetbrains-mono/400.css";
-import "@fontsource/jetbrains-mono/500.css";
-import "@fontsource/jetbrains-mono/600.css";
+// Inter (variable) and JetBrains Mono, Latin / Latin Extended / Vietnamese only: see ui/fonts.css
+import "./ui/fonts.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "@fontsource/jetbrains-mono/latin-500.css";
+import "@fontsource/jetbrains-mono/latin-600.css";
+import "@fontsource/jetbrains-mono/latin-ext-400.css";
+import "@fontsource/jetbrains-mono/latin-ext-500.css";
+import "@fontsource/jetbrains-mono/latin-ext-600.css";
+import "@fontsource/jetbrains-mono/vietnamese-400.css";
+import "@fontsource/jetbrains-mono/vietnamese-500.css";
+import "@fontsource/jetbrains-mono/vietnamese-600.css";
 
 // The window's title bar is an overlay (tauri.conf.json): the top bar sits on
 // the traffic lights' row and leaves room for them, except in full screen
@@ -53,4 +55,11 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   </React.StrictMode>,
 );
 
-void runSmokeIfRequested();
+// The native smoke (test-harness builds only) is loaded only when Rust says a
+// smoke run is on: a release build never downloads or parses it.
+smokeMode().then(
+  (on) => {
+    if (on) void import("./smoke").then((m) => m.runSmokeIfRequested());
+  },
+  () => {}, // not inside Tauri (plain browser)
+);

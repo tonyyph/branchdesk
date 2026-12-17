@@ -1,0 +1,26 @@
+{
+ "app": "src-tauri/target-arm64/debug/bundle/macos/Branch Desk.app",
+ "screens": [
+  {
+   "screen": "welcome window",
+   "controls": 8,
+   "roles": {
+    "AXButton": 8
+   },
+   "unnamed": []
+  },
+  {
+   "screen": "Compare (sample open)",
+   "controls": 34,
+   "roles": {
+    "AXButton": 22,
+    "AXCheckBox": 5,
+    "AXPopUpButton": 3,
+    "AXRadioButton": 3,
+    "AXTextField": 1
+   },
+   "unnamed": []
+  }
+ ],
+ "unnamed_total": 0
+}

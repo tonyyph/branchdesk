@@ -26,8 +26,10 @@ const opt = (n, d) => {
 };
 const profile = flag("--debug") ? "debug" : "release";
 const secs = Number(opt("--secs", "600"));
+/** Memory budget: app + WebContent physical footprint, MiB (see the summary). */
+const MEMORY_BUDGET_MB = 350;
 const outDir = resolve(ROOT, opt("--out", "docs/perf/15"));
-const app = join(ROOT, "src-tauri/target", profile, "bundle/macos/Branch Desk.app");
+const app = join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "src-tauri/target"), profile, "bundle/macos/Branch Desk.app");
 const bin = join(app, "Contents/MacOS/Branch Desk");
 
 if (process.platform !== "darwin") {
@@ -35,7 +37,7 @@ if (process.platform !== "darwin") {
   process.exit(2);
 }
 if (!flag("--skip-build")) {
-  const a = ["tauri", "build", "--bundles", "app", ...(profile === "debug" ? ["--debug"] : [])];
+  const a = ["tauri", "build", "--bundles", "app", "--features", "test-harness", ...(profile === "debug" ? ["--debug"] : [])];
   console.log(`$ pnpm ${a.join(" ")}`);
   const r = spawnSync("pnpm", a, { cwd: ROOT, stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);
@@ -254,14 +256,20 @@ async function loadRun() {
     const v = steady.map((s) => s[k]).filter((x) => typeof x === "number");
     return v.length ? { first: v[0], max: Math.max(...v), last: v[v.length - 1] } : null;
   };
+  // Memory budget (decided 2026-12-17): physical footprint of the app + its
+  // WebContent process, max over the steady part of the run, <= 350 MB (MiB).
+  // RSS is reported too but counts shared WebKit pages, so it is not the budget.
+  const fpSpan = span("app_webcontent_footprint_mb");
+  const memoryBudget = { metric: "app_webcontent_footprint_mb", limit_mb: MEMORY_BUDGET_MB, max_mb: fpSpan?.max ?? null, pass: fpSpan !== null && fpSpan.max <= MEMORY_BUDGET_MB };
   const summary = {
     machine,
+    memory_budget: memoryBudget,
     secs,
     exit: code,
     result,
     burst,
-    budget_app_webcontent_rss_mb: span("app_webcontent_rss_mb"),
-    app_webcontent_footprint_mb: span("app_webcontent_footprint_mb"),
+    app_webcontent_rss_mb: span("app_webcontent_rss_mb"),
+    app_webcontent_footprint_mb: fpSpan,
     footprint_total_mb: fp.length ? { first: fp[0], max: Math.max(...fp), last: fp[fp.length - 1] } : null,
     rss_total_mb: total.length ? { first: total[0], max: Math.max(...total), last: total[total.length - 1] } : null,
     app_rss_mb: steady.length ? { first: steady[0].app_rss_mb, max: Math.max(...steady.map((s) => s.app_rss_mb)), last: steady[steady.length - 1].app_rss_mb } : null,
@@ -276,7 +284,8 @@ async function loadRun() {
   console.log(`load: summary ${JSON.stringify(summary, null, 1)}`);
   console.log(`load: wrote ${join(outDir, `${name}.json`)}`);
   for (const p of leftover) process.kill(p, "SIGKILL");
-  return code === 0 && leftover.length === 0;
+  if (!memoryBudget.pass) console.log(`load: FAIL memory budget — app + WebContent footprint max ${memoryBudget.max_mb} MB > ${MEMORY_BUDGET_MB} MB`);
+  return code === 0 && leftover.length === 0 && memoryBudget.pass;
 }
 
 // ---- 20k compare, drawn in the WebView ------------------------------------------

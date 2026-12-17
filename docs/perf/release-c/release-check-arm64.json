@@ -1,0 +1,55 @@
+{
+  "app": "/Users/tony/branchdesk/src-tauri/target-arm64/release/bundle/macos/Branch Desk.app",
+  "dist": "/Users/tony/branchdesk/dist",
+  "checks": [
+    {
+      "name": "bundle signature valid",
+      "ok": true,
+      "detail": "codesign --verify --deep --strict passed"
+    },
+    {
+      "name": "no test-harness build",
+      "ok": true,
+      "detail": "marker absent from the executable"
+    },
+    {
+      "name": "bundle id unchanged",
+      "ok": true,
+      "detail": "dev.branchdesk.desktop"
+    },
+    {
+      "name": "Agent chat unreachable in the web bundle",
+      "ok": true,
+      "detail": "no button, action or import of it (1 orphan chunk file(s), never loaded)"
+    },
+    {
+      "name": "CSP as reviewed",
+      "ok": true,
+      "detail": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    },
+    {
+      "name": "capabilities as reviewed",
+      "ok": true,
+      "detail": "core:default, core:window:allow-start-dragging"
+    },
+    {
+      "name": "reviewed permissions present in the executable",
+      "ok": true,
+      "detail": "core:default, core:window:allow-start-dragging"
+    }
+  ],
+  "bundle_id": "dev.branchdesk.desktop",
+  "version": "0.1.0-beta.1",
+  "build": "0.1.0-beta.1",
+  "minimum_os": "13.0",
+  "archs": "arm64",
+  "exe_sha256": "fdacc76bb3a0a886c53fd37d416b49dfbb5fbd9bf9ba7a1bc4e42b0f213c4490",
+  "signature": [
+    "Identifier=dev.branchdesk.desktop",
+    "Format=app bundle with Mach-O thin (arm64)",
+    "Signature=adhoc",
+    "TeamIdentifier=not set",
+    "Runtime Version=26.4.0"
+  ],
+  "ok": true
+}

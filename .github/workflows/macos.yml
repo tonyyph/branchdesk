@@ -1,0 +1,122 @@
+# Branch Desk — macOS gates and an internal (unsigned) arm64 build.
+#
+# Runs on Apple Silicon runners. Produces an UNSIGNED .app zip for internal
+# testing only: it is not a release (no Developer ID, no notarization, see
+# docs/release-runbook.md). Signing and publishing are separate, manual steps.
+name: macos
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  # rust-version = 1.86 in Cargo.toml (keeps tauri on 2.11.x); see CLAUDE.md
+  RUST_TOOLCHAIN: "1.86.0"
+  NODE_VERSION: "22.14.0"
+
+jobs:
+  gates:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Rust ${{ env.RUST_TOOLCHAIN }} (aarch64-apple-darwin)
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal -c rustfmt,clippy
+          rustup default "$RUST_TOOLCHAIN"
+          rustc -vV | tee rustc.txt
+          grep -q 'host: aarch64-apple-darwin' rustc.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - name: Gates (typecheck, ESLint, rustfmt, clippy with and without test-harness)
+        run: pnpm check
+      - name: Tests (vitest + cargo test --features test-harness)
+        run: |
+          set -o pipefail
+          pnpm test 2>&1 | tee test.log
+      - name: The release side of the harness switch (no feature)
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib harness
+      - name: Fixture drift
+        run: node scripts/gen-fixtures.mjs --check
+      - name: Test counts
+        if: always()
+        run: |
+          {
+            echo "### Tests on $(git rev-parse --short HEAD) ($(uname -m), $(sw_vers -productVersion))"
+            grep -E '^ +Tests ' test.log || true
+            grep 'test result' test.log | awk '{p+=$4; f+=$6; i+=$8} END {print "cargo: " p " passed, " f " failed, " i " ignored"}'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  internal-build:
+    needs: gates
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cargo-release-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - name: Release .app (no test-harness feature)
+        run: pnpm tauri build --bundles app
+      - name: Release check (no harness marker, Agent chat unreachable, CSP and capabilities as reviewed)
+        run: node scripts/release-check.mjs "src-tauri/target/release/bundle/macos/Branch Desk.app" --json release-check.json
+      - name: Test-harness variables are ignored by the release build
+        run: node scripts/override-probe.mjs "src-tauri/target/release/bundle/macos/Branch Desk.app" --expect release --secs 10
+      - name: Package (unsigned, internal)
+        run: |
+          set -euo pipefail
+          rev=$(git rev-parse --short HEAD)
+          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          name="BranchDesk-${ver}-internal-${rev}-arm64-unsigned"
+          ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/Branch Desk.app" "$name.zip"
+          shasum -a 256 "$name.zip" | tee "$name.zip.sha256"
+          {
+            echo "### Internal build $name"
+            echo "- revision: $(git rev-parse HEAD)"
+            echo "- archs: $(lipo -archs 'src-tauri/target/release/bundle/macos/Branch Desk.app/Contents/MacOS/Branch Desk')"
+            echo "- sha256: $(cut -d' ' -f1 "$name.zip.sha256")"
+            echo "- signed: no (internal testing only)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ARTIFACT=$name" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: |
+            ${{ env.ARTIFACT }}.zip
+            ${{ env.ARTIFACT }}.zip.sha256
+            release-check.json
+          retention-days: 14

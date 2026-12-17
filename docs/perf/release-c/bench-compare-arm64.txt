@@ -1,0 +1,9 @@
+    Finished `release` profile [optimized] target(s) in 1m 33s
+     Running `src-tauri/target-arm64/release/examples/bench_compare`
+machine: Apple M1 Max | macOS 26.4 | binary arch aarch64 | translated(Rosetta)=0
+app 0.1.0 | profile release | repeat 5, median
+  events    parse×2    compare     dto+json      total    json MB
+    5000     32.5ms      8.5ms        7.7ms     48.7ms        4.1
+   10000     66.1ms     19.0ms       14.9ms    100.0ms        8.3
+   20000    128.5ms     40.8ms       30.7ms    200.0ms       16.6
+   40000    260.6ms     87.3ms       61.5ms    409.4ms       33.3

@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Branch Desk",
   "mainBinaryName": "Branch Desk",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "identifier": "dev.branchdesk.desktop",
   "build": {
     "beforeDevCommand": "pnpm web:dev",
@@ -47,7 +47,8 @@
     ],
     "category": "DeveloperTool",
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-"
     },
     "icon": [
       "icons/32x32.png",

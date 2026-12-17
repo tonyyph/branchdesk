@@ -1,7 +1,7 @@
 {
   "name": "branchdesk",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "type": "module",
   "packageManager": "pnpm@10.18.3",
   "engines": {
@@ -14,23 +14,21 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "check:ui": "pnpm typecheck && pnpm lint",
-    "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings",
+    "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features test-harness -- -D warnings",
     "check": "pnpm check:ui && pnpm check:rust",
     "test:ui": "vitest run",
-    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked --features test-harness",
     "test": "pnpm test:ui && pnpm test:rust",
     "smoke": "node scripts/native-smoke.mjs",
     "smoke:shots": "BRANCHDESK_SHOTS_DIR=\"$PWD/docs/screenshots/14\" node scripts/native-smoke.mjs",
-    "bundle": "tauri build --bundles app",
+    "bundle": "tauri build --bundles app && node scripts/release-check.mjs",
     "tauri": "tauri",
     "load": "node scripts/load.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
-    "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@tauri-apps/api": "^2.11.1",
-    "lottie-web": "~5.13.0",
     "motion": "^12.43.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

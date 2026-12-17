@@ -589,7 +589,7 @@ pub async fn smoke_db_sqlite(
     } else {
         "BRANCHDESK_SMOKE_SQLITE"
     };
-    let Ok(path) = std::env::var(var) else {
+    let Ok(path) = crate::harness::var(var) else {
         return Ok(None);
     };
     store
@@ -603,12 +603,12 @@ pub fn smoke_db_postgres() -> Option<Value> {
     if !super::SMOKE.load(Ordering::Relaxed) {
         return None;
     }
-    let port: u16 = std::env::var("BRANCHDESK_SMOKE_PG_PORT")
+    let port: u16 = crate::harness::var("BRANCHDESK_SMOKE_PG_PORT")
         .ok()?
         .parse()
         .ok()?;
     Some(
-        json!({"host": "127.0.0.1", "port": port, "database": "ledger", "user": "branchdesk_reader", "password": std::env::var("BRANCHDESK_SMOKE_PG_PASSWORD").ok()?}),
+        json!({"host": "127.0.0.1", "port": port, "database": "ledger", "user": "branchdesk_reader", "password": crate::harness::var("BRANCHDESK_SMOKE_PG_PASSWORD").ok()?}),
     )
 }
 
@@ -754,7 +754,7 @@ pub async fn smoke_db_cleanup(
     workspace_id: String,
 ) -> Result<usize, CommandError> {
     if !super::SMOKE.load(Ordering::Relaxed)
-        || std::env::var_os("BRANCHDESK_KEYCHAIN_SERVICE").is_none()
+        || crate::harness::var_os("BRANCHDESK_KEYCHAIN_SERVICE").is_none()
     {
         return Ok(0);
     }

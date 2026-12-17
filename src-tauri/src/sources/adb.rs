@@ -66,7 +66,7 @@ impl std::fmt::Display for AdbError {
 /// Where to look, in order, with why each place is on the list.
 pub fn candidates(configured: Option<&Path>) -> Vec<(PathBuf, &'static str)> {
     let mut out: Vec<(PathBuf, &'static str)> = Vec::new();
-    if let Some(p) = std::env::var_os("BRANCHDESK_ADB") {
+    if let Some(p) = crate::harness::var_os("BRANCHDESK_ADB") {
         out.push((PathBuf::from(p), "BRANCHDESK_ADB"));
     }
     if let Some(p) = configured {

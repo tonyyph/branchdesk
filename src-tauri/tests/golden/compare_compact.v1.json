@@ -1,0 +1,632 @@
+{
+  "compact": {
+    "baseline": {
+      "event_count": 6,
+      "label": "base",
+      "parse_error_count": 0,
+      "run_id": "base"
+    },
+    "candidate": {
+      "event_count": 6,
+      "label": "reversed-bug",
+      "parse_error_count": 0,
+      "run_id": "reversed-bug"
+    },
+    "dto_version": 1,
+    "first_difference": {
+      "alternatives": [],
+      "confidence": "inferred",
+      "earlier_incomplete_rows": [],
+      "incomplete_rows": [],
+      "kind": "observed",
+      "last_equal_row": 2,
+      "reason": "`http.response` on mobile.app differs in 1 field(s), e.g. payload.tier: \"gold\" → \"silver\"",
+      "row": 3
+    },
+    "operations": [
+      {
+        "alternatives": [],
+        "baseline_op_id": "op_base",
+        "candidate_op_id": "op_reversed-bug",
+        "confidence": "unique",
+        "name": "checkout",
+        "reason": "only `checkout` operation in each run"
+      }
+    ],
+    "payloads_key": "cmp_golden",
+    "per_source_first": [
+      {
+        "row": 3,
+        "source": 0
+      }
+    ],
+    "rows": [],
+    "rows_compact": {
+      "cols": [
+        0,
+        1,
+        0,
+        -1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        -1,
+        0,
+        8,
+        0,
+        0,
+        2,
+        3,
+        0,
+        1,
+        1,
+        1,
+        -1,
+        0,
+        8,
+        0,
+        0,
+        3,
+        2,
+        0,
+        0,
+        1,
+        0,
+        -1,
+        0,
+        9,
+        0,
+        0,
+        4,
+        4,
+        0,
+        1,
+        1,
+        1,
+        -1,
+        0,
+        9,
+        0,
+        0,
+        5,
+        5,
+        0
+      ],
+      "corr": [
+        [
+          [
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              3
+            ]
+          ],
+          [
+            [
+              0,
+              4
+            ],
+            [
+              1,
+              5
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              6
+            ]
+          ],
+          [
+            [
+              0,
+              4
+            ],
+            [
+              1,
+              7
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              3
+            ]
+          ],
+          [
+            [
+              0,
+              4
+            ],
+            [
+              1,
+              5
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              6
+            ]
+          ],
+          [
+            [
+              0,
+              4
+            ],
+            [
+              1,
+              7
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              0,
+              2
+            ]
+          ],
+          [
+            [
+              0,
+              4
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              0,
+              2
+            ]
+          ],
+          [
+            [
+              0,
+              4
+            ]
+          ]
+        ]
+      ],
+      "diffs": [
+        [
+          3,
+          [
+            {
+              "baseline": "gold",
+              "candidate": "silver",
+              "path": "payload.tier"
+            }
+          ]
+        ],
+        [
+          5,
+          [
+            {
+              "baseline": "gold",
+              "candidate": "silver",
+              "path": "payload.tier"
+            }
+          ]
+        ]
+      ],
+      "strings": [
+        "checkout",
+        "http.request",
+        "op_base",
+        "base-r1",
+        "op_reversed-bug",
+        "reversed-bug-r1",
+        "base-r2",
+        "reversed-bug-r2",
+        "http.response",
+        "ui.render"
+      ]
+    },
+    "sample_id": "recorded",
+    "sources": [
+      {
+        "baseline_id": "mobile.app",
+        "candidate_id": "mobile.app",
+        "kind": "mobile",
+        "label": "mobile.app",
+        "matched_by": "id"
+      }
+    ],
+    "stats": {
+      "added": 0,
+      "ambiguous": 0,
+      "baseline_events": 6,
+      "candidate_events": 6,
+      "changed": 2,
+      "missing": 0,
+      "same": 4
+    },
+    "verdict": "difference",
+    "volatile_fields": [],
+    "warnings": []
+  },
+  "inline": {
+    "baseline": {
+      "event_count": 6,
+      "label": "base",
+      "parse_error_count": 0,
+      "run_id": "base"
+    },
+    "candidate": {
+      "event_count": 6,
+      "label": "reversed-bug",
+      "parse_error_count": 0,
+      "run_id": "reversed-bug"
+    },
+    "dto_version": 1,
+    "first_difference": {
+      "alternatives": [],
+      "confidence": "inferred",
+      "earlier_incomplete_rows": [],
+      "incomplete_rows": [],
+      "kind": "observed",
+      "last_equal_row": 2,
+      "reason": "`http.response` on mobile.app differs in 1 field(s), e.g. payload.tier: \"gold\" → \"silver\"",
+      "row": 3
+    },
+    "operations": [
+      {
+        "alternatives": [],
+        "baseline_op_id": "op_base",
+        "candidate_op_id": "op_reversed-bug",
+        "confidence": "unique",
+        "name": "checkout",
+        "reason": "only `checkout` operation in each run"
+      }
+    ],
+    "per_source_first": [
+      {
+        "row": 3,
+        "source": 0
+      }
+    ],
+    "rows": [
+      {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_base",
+            "request_id": "base-r1"
+          },
+          "index": 0,
+          "ingest_time": "2026-12-10T08:00:01.000Z",
+          "payload": {
+            "method": "GET",
+            "path": "/cart"
+          },
+          "quality": {},
+          "seq": 1,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_reversed-bug",
+            "request_id": "reversed-bug-r1"
+          },
+          "index": 0,
+          "ingest_time": "2026-12-10T08:00:01.000Z",
+          "payload": {
+            "method": "GET",
+            "path": "/cart"
+          },
+          "quality": {},
+          "seq": 1,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "confidence": "inferred",
+        "field_diffs": [],
+        "field_diffs_truncated": false,
+        "index": 0,
+        "note": null,
+        "operation": "checkout",
+        "operation_pair": 0,
+        "significant": false,
+        "source": 0,
+        "status": "same",
+        "step": "http.request"
+      },
+      {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_base",
+            "request_id": "base-r2"
+          },
+          "index": 1,
+          "ingest_time": "2026-12-10T08:00:02.000Z",
+          "payload": {
+            "method": "GET",
+            "path": "/profile"
+          },
+          "quality": {},
+          "seq": 2,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_reversed-bug",
+            "request_id": "reversed-bug-r2"
+          },
+          "index": 1,
+          "ingest_time": "2026-12-10T08:00:02.000Z",
+          "payload": {
+            "method": "GET",
+            "path": "/profile"
+          },
+          "quality": {},
+          "seq": 2,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "confidence": "inferred",
+        "field_diffs": [],
+        "field_diffs_truncated": false,
+        "index": 1,
+        "note": null,
+        "operation": "checkout",
+        "operation_pair": 0,
+        "significant": false,
+        "source": 0,
+        "status": "same",
+        "step": "http.request"
+      },
+      {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_base",
+            "request_id": "base-r1"
+          },
+          "index": 2,
+          "ingest_time": "2026-12-10T08:00:03.000Z",
+          "payload": {
+            "items": 3,
+            "status": 200
+          },
+          "quality": {},
+          "seq": 3,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_reversed-bug",
+            "request_id": "reversed-bug-r1"
+          },
+          "index": 3,
+          "ingest_time": "2026-12-10T08:00:04.000Z",
+          "payload": {
+            "items": 3,
+            "status": 200
+          },
+          "quality": {},
+          "seq": 4,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "confidence": "inferred",
+        "field_diffs": [],
+        "field_diffs_truncated": false,
+        "index": 2,
+        "note": null,
+        "operation": "checkout",
+        "operation_pair": 0,
+        "significant": false,
+        "source": 0,
+        "status": "same",
+        "step": "http.response"
+      },
+      {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_base",
+            "request_id": "base-r2"
+          },
+          "index": 3,
+          "ingest_time": "2026-12-10T08:00:04.000Z",
+          "payload": {
+            "status": 200,
+            "tier": "gold"
+          },
+          "quality": {},
+          "seq": 4,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_reversed-bug",
+            "request_id": "reversed-bug-r2"
+          },
+          "index": 2,
+          "ingest_time": "2026-12-10T08:00:03.000Z",
+          "payload": {
+            "status": 200,
+            "tier": "silver"
+          },
+          "quality": {},
+          "seq": 3,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "confidence": "inferred",
+        "field_diffs": [
+          {
+            "baseline": "gold",
+            "candidate": "silver",
+            "path": "payload.tier"
+          }
+        ],
+        "field_diffs_truncated": false,
+        "index": 3,
+        "note": null,
+        "operation": "checkout",
+        "operation_pair": 0,
+        "significant": true,
+        "source": 0,
+        "status": "changed",
+        "step": "http.response"
+      },
+      {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_base"
+          },
+          "index": 4,
+          "ingest_time": "2026-12-10T08:00:05.000Z",
+          "payload": {
+            "items": 3,
+            "screen": "checkout"
+          },
+          "quality": {},
+          "seq": 5,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_reversed-bug"
+          },
+          "index": 4,
+          "ingest_time": "2026-12-10T08:00:05.000Z",
+          "payload": {
+            "items": 3,
+            "screen": "checkout"
+          },
+          "quality": {},
+          "seq": 5,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "confidence": "inferred",
+        "field_diffs": [],
+        "field_diffs_truncated": false,
+        "index": 4,
+        "note": null,
+        "operation": "checkout",
+        "operation_pair": 0,
+        "significant": false,
+        "source": 0,
+        "status": "same",
+        "step": "ui.render"
+      },
+      {
+        "baseline": {
+          "correlation": {
+            "operation_id": "op_base"
+          },
+          "index": 5,
+          "ingest_time": "2026-12-10T08:00:06.000Z",
+          "payload": {
+            "screen": "badge",
+            "tier": "gold"
+          },
+          "quality": {},
+          "seq": 6,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "candidate": {
+          "correlation": {
+            "operation_id": "op_reversed-bug"
+          },
+          "index": 5,
+          "ingest_time": "2026-12-10T08:00:06.000Z",
+          "payload": {
+            "screen": "badge",
+            "tier": "silver"
+          },
+          "quality": {},
+          "seq": 6,
+          "source_id": "mobile.app",
+          "source_time": null
+        },
+        "confidence": "inferred",
+        "field_diffs": [
+          {
+            "baseline": "gold",
+            "candidate": "silver",
+            "path": "payload.tier"
+          }
+        ],
+        "field_diffs_truncated": false,
+        "index": 5,
+        "note": null,
+        "operation": "checkout",
+        "operation_pair": 0,
+        "significant": true,
+        "source": 0,
+        "status": "changed",
+        "step": "ui.render"
+      }
+    ],
+    "sample_id": "recorded",
+    "sources": [
+      {
+        "baseline_id": "mobile.app",
+        "candidate_id": "mobile.app",
+        "kind": "mobile",
+        "label": "mobile.app",
+        "matched_by": "id"
+      }
+    ],
+    "stats": {
+      "added": 0,
+      "ambiguous": 0,
+      "baseline_events": 6,
+      "candidate_events": 6,
+      "changed": 2,
+      "missing": 0,
+      "same": 4
+    },
+    "verdict": "difference",
+    "volatile_fields": [],
+    "warnings": []
+  }
+}

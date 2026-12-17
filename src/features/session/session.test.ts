@@ -8,6 +8,13 @@ describe("parseSession", () => {
     expect(parseSession({ v: 1, view: "graph", pair: { baseline: 1 }, anchor: { sample_id: "s" } })).toEqual(EMPTY_SESSION);
   });
 
+  it("sends a session saved on a page this build does not have back to Compare", () => {
+    // an older dev build could leave the Agent chat (or any unknown page) as the last view
+    const old = parseSession({ v: 1, investigation_id: "inv_1", view: "agent", pair: null, anchor: null });
+    expect(old.view).toBe("compare");
+    expect(old.investigation_id).toBe("inv_1");
+  });
+
   it("keeps a valid session", () => {
     const s = {
       v: 1,

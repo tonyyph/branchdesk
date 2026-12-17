@@ -22,6 +22,8 @@ pub mod volatile;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trace_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -225,9 +227,36 @@ struct Instance<'a> {
 struct Side<'a> {
     events: &'a [Event],
     source_of: Vec<usize>,
+    /// Per-source order key: (segment, seq). `seq` counts within one capture
+    /// segment of a source; a reconnect (an event carrying `quality.gap`) or a
+    /// `seq` that goes back starts a new segment, so events of a later segment
+    /// never sort before an earlier one (see `crate::domain::run::seq_segments`).
+    order: Vec<(u32, u64)>,
     instances: Vec<Instance<'a>>,
     /// request_id → sorted, deduped (source, step) of every event with that id.
     request_ctx: HashMap<&'a str, Vec<(usize, &'a str)>>,
+    /// request_id → what the request was (see `request_identity`), from the
+    /// first event in the run that carries the id. Request ids are random per
+    /// run; this is what can be compared across runs.
+    request_key: HashMap<&'a str, String>,
+}
+
+/// Payload fields that name a request independent of the run: method and
+/// route. Nothing else (ids, bodies, times differ per run).
+const REQUEST_IDENTITY_FIELDS: &[&str] = &["method", "path", "route", "url", "endpoint"];
+
+/// `step|method=…|path=…` for an event that names its request, else `None`.
+fn request_identity(e: &Event) -> Option<String> {
+    let mut key = String::new();
+    for f in REQUEST_IDENTITY_FIELDS {
+        if let Some(v) = e.payload.get(*f) {
+            key.push_str(f);
+            key.push('=');
+            key.push_str(&v.to_string());
+            key.push('|');
+        }
+    }
+    (!key.is_empty()).then_some(key)
 }
 
 impl<'a> Side<'a> {
@@ -260,12 +289,35 @@ impl<'a> Side<'a> {
             v.sort_unstable();
             v.dedup();
         }
+        let mut request_key: HashMap<&str, String> = HashMap::new();
+        for e in events {
+            if let Some(r) = e.correlation.request_id.as_deref() {
+                if !request_key.contains_key(r) {
+                    if let Some(k) = request_identity(e) {
+                        request_key.insert(r, k);
+                    }
+                }
+            }
+        }
+        let order = crate::domain::run::seq_segments(events)
+            .into_iter()
+            .zip(events)
+            .map(|(seg, e)| (seg, e.seq))
+            .collect();
         Self {
             events,
             source_of,
+            order,
             instances,
             request_ctx,
+            request_key,
         }
+    }
+
+    /// What request event `i` belongs to, comparable across runs.
+    fn req_key(&self, i: usize) -> Option<&str> {
+        let r = self.events[i].correlation.request_id.as_deref()?;
+        self.request_key.get(r).map(String::as_str)
     }
 
     fn ctx(&self, i: usize) -> Option<&[(usize, &'a str)]> {
@@ -794,8 +846,8 @@ impl<'a> Builder<'a, '_> {
             let mut bl = bb.get(&key).unwrap_or(&empty).clone();
             let mut cl = cb.get(&key).unwrap_or(&empty).clone();
             // per-source order is the only order we trust
-            bl.sort_by_key(|&e| self.b.events[e].seq);
-            cl.sort_by_key(|&e| self.c.events[e].seq);
+            bl.sort_by_key(|&e| self.b.order[e]);
+            cl.sort_by_key(|&e| self.c.order[e]);
             for (x, y, conf) in self.align_events(&bl, &cl) {
                 self.push_row(op, confidence.max(conf), x, y);
             }
@@ -810,8 +862,15 @@ impl<'a> Builder<'a, '_> {
         let (m, n) = (bl.len(), cl.len());
         let mut out = Vec::new();
         if m == n {
+            if m > 1 {
+                if let Some(pairs) = self.pair_by_request(bl, cl) {
+                    return pairs;
+                }
+            }
             let conf = if m == 1 {
                 Confidence::Unique
+            } else if self.another_pairing_fits_better(bl, cl) {
+                Confidence::Ambiguous
             } else {
                 Confidence::Inferred
             };
@@ -838,7 +897,12 @@ impl<'a> Builder<'a, '_> {
                     0,
                 )
                 .similarity();
-                2.0 * ctx + payload
+                // the same request (method + route) on both sides outweighs order
+                let same_request = match (self.b.req_key(bl[i]), self.c.req_key(cl[j])) {
+                    (Some(x), Some(y)) if x == y => 2.0,
+                    _ => 0.0,
+                };
+                2.0 * ctx + payload + same_request
             };
             let (pairs, tied) = align_bucket(m, n, score);
             (
@@ -868,6 +932,77 @@ impl<'a> Builder<'a, '_> {
         }
         out.extend(cl[j..].iter().map(|&y| (None, Some(y), conf)));
         out
+    }
+
+    /// Position pairing of an equal-count bucket is only a guess when the
+    /// events do not name their requests: if some event matches another
+    /// position's event better than its own, the order may have been swapped
+    /// (parallel requests answered out of order) and the rows say `Ambiguous`.
+    fn another_pairing_fits_better(&self, bl: &[usize], cl: &[usize]) -> bool {
+        const MAX: usize = 16;
+        if bl.len() > MAX || bl.iter().all(|&e| self.b.req_key(e).is_some()) {
+            return false;
+        }
+        let sim = |i: usize, j: usize| {
+            diff_payloads(
+                &self.b.events[bl[i]].payload,
+                &self.c.events[cl[j]].payload,
+                &self.opts.volatile,
+                0,
+            )
+            .similarity()
+        };
+        (0..bl.len()).any(|i| {
+            let own = sim(i, i);
+            (0..cl.len()).any(|j| j != i && sim(i, j) > own + 1e-9)
+        })
+    }
+
+    /// Equal-count bucket whose events name their requests: when the two runs
+    /// saw the requests' events in a different order (parallel requests whose
+    /// responses came back the other way round), pair each event with the one
+    /// of the same request instead of by position. `None` when order already
+    /// agrees or the events do not all name a request (then position is used).
+    /// Several events of one request on a side (a retry of the same call) leave
+    /// more than one valid pairing: those rows are `Ambiguous`.
+    #[allow(clippy::type_complexity)]
+    fn pair_by_request(
+        &self,
+        bl: &[usize],
+        cl: &[usize],
+    ) -> Option<Vec<(Option<usize>, Option<usize>, Confidence)>> {
+        let kb: Vec<&str> = bl
+            .iter()
+            .map(|&e| self.b.req_key(e))
+            .collect::<Option<_>>()?;
+        let kc: Vec<&str> = cl
+            .iter()
+            .map(|&e| self.c.req_key(e))
+            .collect::<Option<_>>()?;
+        if kb == kc {
+            return None;
+        }
+        let (mut sb, mut sc) = (kb.clone(), kc.clone());
+        sb.sort_unstable();
+        sc.sort_unstable();
+        if sb != sc {
+            return None; // different requests: a real difference, keep order pairing
+        }
+        let repeated = sb.windows(2).any(|w| w[0] == w[1]);
+        let conf = if repeated {
+            Confidence::Ambiguous
+        } else {
+            Confidence::Inferred
+        };
+        // k-th event of a request on one side ↔ k-th of the same request on the other
+        let mut used = vec![false; cl.len()];
+        let mut out = Vec::with_capacity(bl.len());
+        for (i, &x) in bl.iter().enumerate() {
+            let j = (0..cl.len()).find(|&j| !used[j] && kc[j] == kb[i])?;
+            used[j] = true;
+            out.push((Some(x), Some(cl[j]), conf));
+        }
+        Some(out)
     }
 
     fn push_row(&mut self, op: usize, confidence: Confidence, b: Option<usize>, c: Option<usize>) {

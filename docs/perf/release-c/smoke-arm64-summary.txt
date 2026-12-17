@@ -1,0 +1,80 @@
+BRANCHDESK_SMOKE PASS store.fresh_data_dir — Local workspace, no investigations
+BRANCHDESK_SMOKE PASS ipc.app_version — Branch Desk 0.1.0, tauri 2.11.6
+BRANCHDESK_SMOKE PASS ui.welcome_window — welcome window 900×590: New investigation, Open repository…, Open sample, version
+BRANCHDESK_SMOKE PASS ipc.open_sample — 7 runs; good 16 events, bad 16 events
+BRANCHDESK_SMOKE PASS ipc.compare_sample_runs — good→bad first difference refresh_transactions/cache.merge (observed, unique); 16 rows
+BRANCHDESK_SMOKE PASS gate.open_sample_jump_read_snapshots — 2 actions at 1280×800: Open sample, Jump to first difference
+BRANCHDESK_SMOKE PASS ui.workspace_after_welcome_statusbar_version — 1280×800; Branch Desk 0.1.0 · Tauri 2.11.6 · event schema v1
+BRANCHDESK_SMOKE PASS gate.note_from_compare — pinned cache.merge, note saved (status went Edited → Saved after commit)
+BRANCHDESK_SMOKE PASS git.set_repo_path_with_spaces_unicode — workspace repo set by path (native picker not driven); Git view shows kho thử nghiệm
+BRANCHDESK_SMOKE PASS git.record_baseline_on_main — main @ 913ec19: 1 staged, 5 unstaged incl. unicode path, binary, .env withheld, 1 value redacted
+BRANCHDESK_SMOKE PASS git.pin_hunk_with_note — pinned src/cache.ts hunk 1 on main, note saved
+BRANCHDESK_SMOKE PASS git.compare_strip_one_side — Gitmain @ 913ec19→Candidate: no Git state·Only one run has Git context.Open Git context
+BRANCHDESK_SMOKE PASS review.records_uncommitted_changes — #1 Changes on main: 6 files, .env withheld, no secret on screen
+BRANCHDESK_SMOKE PASS review.verdict_and_note — src/cache.ts marked Good (1 good, 5 not decided. 16% good), note added to the timeline
+BRANCHDESK_SMOKE PASS layout.1280x800-light — viewport 1280×800 css px, inspector docked
+BRANCHDESK_SMOKE PASS layout.1280x800-dark — viewport 1280×800 css px, inspector docked
+BRANCHDESK_SMOKE PASS layout.1024x700-light — viewport 1024×700 css px, inspector drawer
+BRANCHDESK_SMOKE PASS layout.1024x700-dark — viewport 1024×700 css px, inspector drawer
+BRANCHDESK_SMOKE PASS layout.1440x900-light — viewport 1440×900 css px, inspector docked
+BRANCHDESK_SMOKE PASS layout.1440x900-dark — viewport 1440×900 css px, inspector docked
+BRANCHDESK_SMOKE PASS layout.1280x800-zoom125-light — viewport 1024×640 css px, inspector drawer
+BRANCHDESK_SMOKE PASS layout.1280x800-zoom125-dark — viewport 1024×640 css px, inspector drawer
+BRANCHDESK_SMOKE PASS live.500_lines_per_s_for_10_s — 5011 lines in 10.0 s, 0 dropped; 98 list commits for 5012 items; read→frame p50 63 ms, p95 109 ms, max 124 ms (debug build, x86_64 under Rosetta); recorded
+BRANCHDESK_SMOKE PASS live.faults_burst_malformed_exit_reconnect — burst of 5000 + faults, source exited, reconnected as generation 2; Received 5,510; In buffer 5,513 (2.2 MB); Dropped 0; Gaps 1; Malformed 1 invalid UTF-8, 1 cut, 1 without line end
+BRANCHDESK_SMOKE PASS live.simulated_wake_new_generation — gap marked, generation 2, stopped: stopped
+BRANCHDESK_SMOKE PASS live.child_process_and_grandchild_stopped — pids 16225 16227; stopped in 3 ms (the script checks both pids are gone after this launch)
+BRANCHDESK_SMOKE PASS live.child_left_running_at_close — child capture left running; closing the window must end it (checked by the script)
+BRANCHDESK_SMOKE PASS android.devices_listed_one_of_two_chosen — 3 devices (1 unauthorized, refused); Pixel_B (emulator-5556) chosen; 25 lines, all pid 5100 of com.example.ledger, all from emulator-5556
+BRANCHDESK_SMOKE PASS android.app_restart_followed — marker "com.example.ledger restarted: pid 5100 → 5200" shown; lines from pid 5200 follow
+BRANCHDESK_SMOKE PASS android.unplug_gap_workspace_usable_replug — pinned before unplug; waiting shown + gap; Notes usable while unplugged; generation 2 after replug; 58 request lines, none repeated; stopped in 51 ms (gen 1 ended at seq 38)
+BRANCHDESK_SMOKE PASS backend.gate_mobile_request_to_its_backend_event — req_emulator-5556_176: 1 mobile line, its 1 backend line (not a neighbour's); req_emulator-5556_177: no backend id, near-in-time lines offered and linked by hand
+BRANCHDESK_SMOKE PASS http.send_once_confirm_resend_secret_hidden — POST sent, resend refused until confirmed, then sent again: 2 ids, each with its backend line; token kept in the Keychain and hidden everywhere
+BRANCHDESK_SMOKE PASS ios.simulators_listed_capture_restart_reboot — 3 simulators (2 named alike, told apart; 1 shut down, refused with the fix); Ledger followed, restart 7100 → 7200, shutdown → waiting, boot → generation 2; recorded
+BRANCHDESK_SMOKE PASS ios.recorded_run_compared_with_android — Android and iOS recordings opened in Compare: 20 rows; Runs diverge atrefresh_transactions › http.requestRow 1(ambiguous pairing)http.request on android:emulator-5556 ↔ ios:EB
+BRANCHDESK_SMOKE PASS db.gate_one_record_for_two_ui_rows — Test connection as branchdesk_reader; req_6c2d1a88 → 1 row tx_1001 (125000.00, note empty not NULL, long receipt previewed, card_token hidden); pinned 1 row × 7 columns with a note; DELETE refused by the database
+BRANCHDESK_SMOKE PASS db.sqlite_fixture_same_answer — ledger.sqlite opened read only: same query → 1 row tx_1001
+BRANCHDESK_SMOKE PASS demo.import_two_runs_and_compare — imported good + bad (16 events each, mobile.app + backend.api); first difference: Runs diverge atrefresh_transactions › cache.mergeRow 15cache.merge on mobile.app differs in 8 field(s), e.g. payload.after_count: 2 → 3Show 
+BRANCHDESK_SMOKE PASS demo.request_id_from_import_finds_db_row — 4 imported request ids offered; req_869a96b90007 → 1 row tx_1001 (cr_55, Demo Coffee) in the demo backend's database
+BRANCHDESK_SMOKE PASS handoff.playbook_from_pins_and_three_verdicts — draft from 1 compare pin, 1 database pin; Bad → fail (expected 2, got 3); Good without queries → inconclusive; Good with the saved query on PostgreSQL → pass; Bad · missing snapshot → inconclusive
+BRANCHDESK_SMOKE PASS handoff.export_preview_cancel_save_and_note_edit — preview with steps, build, expected/actual, retest, evidence, questions; marked JWT, Keychain token and card token absent; cancelled panel wrote nothing; saved duplicate-transaction-after-foreground.md (1 export) = preview; note edited afterwards, export unchanged
+BRANCHDESK_SMOKE PASS guide.opens_from_help_menu_with_progress — Help › Branch Desk Guide: 3 of 5 done, 11 topics; back to Compare
+BRANCHDESK_SMOKE PASS diagnostics.export_from_help_menu — Help › Export Diagnostics…: 46 lines, integrity ok, no /Users/ path, none of 1 titles; Saved branchdesk-diagnostics.txt.
+BRANCHDESK_SMOKE PASS shell.menu_bar_has_items_and_shortcuts — menu bar Apple · Branch Desk · File · Edit · View · Window · Help; 12 items with the expected shortcut (read from AXMenuItemCmdChar/Modifiers)
+BRANCHDESK_SMOKE PASS shell.menu_items_run_actions — View/Compare, View/Action Palette… (focus in the box, Esc closes), View/Notes, Edit/Find… (Notes search, then Find in timeline), Zoom In (1280→1163 css px), Actual Size
+BRANCHDESK_SMOKE PASS shell.real_keystroke_cmd_k — System Events typed ⌘K into Branch Desk (frontmost): the palette opened once; Esc closed it
+BRANCHDESK_SMOKE PASS a11y.ax_tree_compare_for_voiceover — 368 AX elements; 28 buttons, all named; splitters, find field, timeline (AXList "Aligned events, 16 rows, 14 unchanged hi") exposed
+BRANCHDESK_SMOKE PASS shell.panes_resize_and_layout_holds — sidebar 232→280 px, row details 200 px high (measured 219→200); no clipped control
+BRANCHDESK_SMOKE PASS a11y.vietnamese_long_title_zoom150 — long Vietnamese title and note: no clipping, title wraps; zoom 100% ok (1280×800 css px), zoom 150% ok (853×533 css px)
+BRANCHDESK_SMOKE PASS a11y.compare_zoom150 — 1280×800 css px: verdict whole, Git strip clear of its link, no clipped control
+BRANCHDESK_SMOKE PASS layout.compare-1280x800 — 1280×800
+BRANCHDESK_SMOKE PASS layout.live-1280x800 — 1280×800
+BRANCHDESK_SMOKE PASS layout.notes-1280x800 — 1280×800
+BRANCHDESK_SMOKE PASS layout.compare-1024x700 — 1024×700
+BRANCHDESK_SMOKE PASS layout.live-1024x700 — 1024×700
+BRANCHDESK_SMOKE PASS layout.notes-1024x700 — 1024×700
+BRANCHDESK_SMOKE RESULT PASS
+smoke: phase 1 exit=0 in 49.4 s → PASS
+BRANCHDESK_SMOKE PASS restart.welcome_window_offers_last_investigation — reopened “Duplicate transaction after foreground” from the welcome window
+BRANCHDESK_SMOKE PASS restart.pane_widths_restored — sidebar 280 px after restart
+BRANCHDESK_SMOKE PASS restart.row_and_note_restored — one click in the welcome window: Compare reopened on row 14 (cache.merge) with the note, status Saved
+BRANCHDESK_SMOKE PASS git.pin_survives_branch_switch_and_restart — repo is on fix/dedupe-merge now; the pin still shows main's uncommitted hunk and its note
+BRANCHDESK_SMOKE PASS git.record_candidate_on_new_branch — fix/dedupe-merge @ 5bbfae8, Dedupe merged rows by id
+BRANCHDESK_SMOKE PASS git.compare_committed_and_uncommitted — Gitmain @ 913ec19→fix/dedupe-merge @ 5bbfae8·1 commit only in candidate: “Dedupe merged rows by id” · 1 file differs · 6 uncommitted paths differ: .env, assets/logo.bin, config/app.json, …Open Git con
+BRANCHDESK_SMOKE PASS review.history_after_restart_and_branch_switch — 1 review(s) listed; #1 Active on main with its note
+BRANCHDESK_SMOKE PASS live.recorded_run_survives_restart — 3 recorded live runs (synthetic 5025 lines, iOS, Android); live-only runs were dropped at startup
+BRANCHDESK_SMOKE PASS http.variables_and_history_after_restart — saved request and variables restored; token still in the Keychain (value not sent to the WebView)
+BRANCHDESK_SMOKE PASS db.profiles_and_queries_after_restart — 3 connections (password in the Keychain, not sent to the WebView), 2 saved query
+BRANCHDESK_SMOKE PASS close.pending_edit_typed — typed, autosave not yet run; closing the window now
+BRANCHDESK_SMOKE RESULT PASS
+smoke: phase 2 exit=0 in 2.4 s → PASS
+BRANCHDESK_SMOKE PASS restart.welcome_window_again — reopened “Duplicate transaction after foreground”
+BRANCHDESK_SMOKE PASS restart.person_layout_put_back — layout {"sidebar":357,"detail":640} put back
+BRANCHDESK_SMOKE PASS keychain.smoke_items_removed — 4 Keychain item(s) of the smoke's own service removed (the script checks with `security`)
+BRANCHDESK_SMOKE PASS close.edit_flushed_to_db — note revision 3 holds the edit typed before closing
+BRANCHDESK_SMOKE PASS restart.ui_shows_flushed_edit — Saved, no recovered draft needed
+BRANCHDESK_SMOKE PASS git.evidence_in_db_after_restarts — src/cache.ts @@ -1,3 +1,3 @@ on main, with its note, after 2 restarts and a branch switch
+BRANCHDESK_SMOKE PASS store.search_workspace — 2 hits: the note on the compare row and the note on the pinned DB row
+BRANCHDESK_SMOKE RESULT PASS
+smoke: phase 3 exit=0 in 0.9 s → PASS
+smoke: PASS

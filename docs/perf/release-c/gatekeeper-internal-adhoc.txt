@@ -1,0 +1,51 @@
+# Internal build, downloaded-file simulation (quarantine from Safari), 2026-12-17 11:43:58 +0700
+zip sha256: 17266865266ddef1480f2ce2f2594ded5801be14d4487ab5a610ab293be0eef0
+## codesign --verify --deep --strict
+ok
+## codesign -dv
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20500 size=25143 flags=0x10002(adhoc,runtime) hashes=779+3 location=embedded
+Signature=adhoc
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=1
+## spctl --assess --type execute
+<app>: rejected
+## syspolicy_check distribution
+App has failed one or more pre-distribution checks.
+---------------------------------------------------------------
+Adhoc Signed App
+    Severity: Warning 
+    Full Error: This app is adhoc signed. While it may run locally, adhoc 
+        signed apps are not suitable for distribution. 
+    Type: Distribution Error 
+    Suggested Fix: Sign the app with a valid Developer ID certificate for 
+        distribution. 
+    Documentation: 
+        https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution 
+
+Notary Ticket Missing
+    File: Branch Desk.app 
+    Severity: Fatal 
+    Full Error: A Notarization ticket is not stapled to this application. 
+    Type: Distribution Error 
+    Suggested Fix: If this application has already been uploaded to the Apple 
+        notary service, please make sure to attach the ticket with the `stapler 
+        staple` command. If not, please upload to the Apple notary service 
+        using Xcode or via `notarytool`. 
+    Documentation: 
+        https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution. 
+
+---------------------------------------------------------------
+store in the normal data dir: false
+exit {"code":null,"sig":"SIGKILL"}; smoke lines 0; files in temp data dir 0; stub runs 0
+FAIL (release)
+
+## First launch of the quarantined copy (2026-12-17, macOS 26.4), reproduced twice
+Unzipped with quarantine (Safari), executable run directly with a fresh empty HOME.
+Result: process killed after < 8 s (exit 137 = SIGKILL), no store created, and the
+extracted "Branch Desk.app" was gone from its folder afterwards (both times).
+The non-quarantined copy of the same build passes override-probe --expect release.
+Meaning: an ad-hoc signed, un-notarized build cannot be opened as downloaded.
+Internal testers must use System Settings > Privacy & Security > Open Anyway, or
+run `xattr -dr com.apple.quarantine "Branch Desk.app"` after unzipping.
+Only Developer ID signing + notarization (D4/D5) removes this.

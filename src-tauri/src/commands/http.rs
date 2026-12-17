@@ -376,7 +376,7 @@ pub async fn smoke_keychain_cleanup(
     workspace_id: String,
 ) -> Result<usize, CommandError> {
     if !super::SMOKE.load(std::sync::atomic::Ordering::Relaxed)
-        || std::env::var_os("BRANCHDESK_KEYCHAIN_SERVICE").is_none()
+        || crate::harness::var_os("BRANCHDESK_KEYCHAIN_SERVICE").is_none()
     {
         return Ok(0);
     }

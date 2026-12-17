@@ -1,0 +1,6 @@
+probe harness: src-tauri/target-arm64/debug/bundle/macos/Branch Desk.app/Contents/MacOS/Branch Desk
+work dir /var/folders/j6/skwpmnt552z7_vnd0l3vqklw0000gn/T/bd-override-probe-2zpNAR
+store in the normal data dir: false
+exit {"code":3,"sig":null}; smoke lines 1; files in temp data dir 4; stub runs 0
+  BRANCHDESK_SMOKE RESULT TIMEOUT
+PASS (harness)

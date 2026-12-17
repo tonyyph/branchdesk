@@ -32,8 +32,9 @@ export const NOTE: Record<RowNote, { glyph: string; label: string; explain: stri
 
 export const CONFIDENCE: Record<Confidence, string> = {
   unique: "One event on each side for this step, paired directly.",
-  inferred: "Paired by order of appearance or by the closest match.",
-  ambiguous: "Several pairings were possible. Read both sides before trusting this row.",
+  inferred: "Paired by the same request (method and path), else by order in its source or by the closest match.",
+  ambiguous:
+    "Several pairings were possible (for example parallel requests without request ids, or a repeated call). Read both sides before trusting this row.",
 };
 
 export const VERDICT: Record<CompareResult["verdict"], string> = {

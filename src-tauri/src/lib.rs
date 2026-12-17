@@ -2,6 +2,7 @@ pub mod capture;
 pub mod commands;
 pub mod compare;
 pub mod domain;
+pub mod harness;
 pub mod menu;
 pub mod review;
 pub mod sources;
@@ -15,10 +16,10 @@ const SMOKE_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if std::env::var_os("BRANCHDESK_SMOKE").is_some_and(|v| v == "1") {
+    if crate::harness::var_os("BRANCHDESK_SMOKE").is_some_and(|v| v == "1") {
         commands::SMOKE.store(true, Ordering::Relaxed);
         // load runs (scripts/load.mjs) last longer; the smoke keeps 120 s
-        let limit = std::env::var("BRANCHDESK_SMOKE_TIMEOUT_SECS")
+        let limit = crate::harness::var("BRANCHDESK_SMOKE_TIMEOUT_SECS")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map_or(SMOKE_TIMEOUT, Duration::from_secs);
@@ -36,7 +37,7 @@ pub fn run() {
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {
             use tauri::Manager;
-            let data_dir = match std::env::var_os("BRANCHDESK_DATA_DIR") {
+            let data_dir = match crate::harness::var_os("BRANCHDESK_DATA_DIR") {
                 Some(d) => std::path::PathBuf::from(d),
                 None => app.path().app_data_dir()?,
             };
@@ -79,6 +80,7 @@ pub fn run() {
                 handle.exit(0);
             });
             app.manage(commands::review::ReviewHost::default());
+            app.manage(commands::compare_cache::CompareCache::default());
             commands::review::start_recorder(app.handle().clone());
             app.manage(commands::http::HttpHost::keychain());
             app.manage(commands::databases::DbHost::keychain(&data_dir));
@@ -161,6 +163,7 @@ pub fn run() {
             commands::ios::ios_status,
             commands::ios::ios_apps,
             commands::recorded::compare_recorded_runs,
+            commands::compare_cache::compare_row_events,
             commands::imports::import_run_file,
             commands::playbooks::playbook_draft,
             commands::playbooks::playbook_list,

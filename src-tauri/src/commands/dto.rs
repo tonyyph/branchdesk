@@ -180,6 +180,117 @@ pub struct CompareDto {
     pub stats: CompareStatsDto,
     /// Human-readable caveats about the inputs (parse errors, truncation).
     pub warnings: Vec<String>,
+    /// Set when the rows were sent without payloads (large runs): each row's
+    /// payloads come from `compare_row_events` with this key. Absent when the
+    /// payloads are inline (small runs, the samples).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payloads_key: Option<String>,
+    /// With `payloads_key`: the rows in a compact form and `rows` empty. The
+    /// WebView expands them (`src/ipc/contract.ts`, `expandCompactRows`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rows_compact: Option<CompactRowsDto>,
+}
+
+/// Numbers per row in `CompactRowsDto::cols`, in this order:
+/// status (0 same, 1 changed, 2 added, 3 missing), confidence (0 unique,
+/// 1 inferred, 2 ambiguous), significant (0/1), note (-1 none, 0 extra_attempt,
+/// 1 capture_gap, 2 unmatched_operation, 3 unpaired_source), operation
+/// (index into `strings`), step (`strings`), source, operation_pair,
+/// baseline event index (-1 none), candidate event index (-1 none),
+/// field_diffs_truncated (0/1).
+pub const COMPACT_ROW_COLS: usize = 11;
+
+/// Correlation keys in `CompactRowsDto::corr`.
+pub const CORRELATION_KEYS: [&str; 5] = [
+    "operation_id",
+    "request_id",
+    "trace_id",
+    "span_id",
+    "parent_span_id",
+];
+
+#[derive(Debug, Serialize)]
+pub struct CompactRowsDto {
+    /// Operation and step names and correlation ids, each once.
+    pub strings: Vec<String>,
+    /// `COMPACT_ROW_COLS` numbers per row.
+    pub cols: Vec<i64>,
+    /// Per row: the baseline's then the candidate's correlation as
+    /// `[key (CORRELATION_KEYS), strings index]` pairs (for search; the
+    /// Inspector loads the full events).
+    pub corr: Vec<[Vec<[u32; 2]>; 2]>,
+    /// `[row, field diffs]` for the rows that have field diffs.
+    pub diffs: Vec<(usize, Vec<FieldDiffDto>)>,
+}
+
+/// Packs `rows` (built without payloads) into `CompactRowsDto`.
+pub fn compact_rows(rows: Vec<RowDto>) -> CompactRowsDto {
+    let mut strings: Vec<String> = Vec::new();
+    let mut at: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    let mut intern = |s: &str| -> u32 {
+        if let Some(&i) = at.get(s) {
+            return i;
+        }
+        let i = strings.len() as u32;
+        strings.push(s.to_owned());
+        at.insert(s.to_owned(), i);
+        i
+    };
+    let mut cols = Vec::with_capacity(rows.len() * COMPACT_ROW_COLS);
+    let mut corr = Vec::with_capacity(rows.len());
+    let mut diffs = Vec::new();
+    for r in rows {
+        let code =
+            |v: &str, all: &[&str]| all.iter().position(|x| *x == v).map_or(-1, |i| i as i64);
+        cols.extend([
+            code(r.status, &["same", "changed", "added", "missing"]),
+            code(r.confidence, &["unique", "inferred", "ambiguous"]),
+            i64::from(r.significant),
+            r.note.map_or(-1, |n| {
+                code(
+                    n,
+                    &[
+                        "extra_attempt",
+                        "capture_gap",
+                        "unmatched_operation",
+                        "unpaired_source",
+                    ],
+                )
+            }),
+            i64::from(intern(&r.operation)),
+            i64::from(intern(&r.step)),
+            r.source as i64,
+            r.operation_pair as i64,
+            r.baseline.as_ref().map_or(-1, |e| e.index as i64),
+            r.candidate.as_ref().map_or(-1, |e| e.index as i64),
+            i64::from(r.field_diffs_truncated),
+        ]);
+        let mut side = |e: &Option<EventDto>| -> Vec<[u32; 2]> {
+            let Some(e) = e else { return Vec::new() };
+            let c = &e.correlation;
+            [
+                &c.operation_id,
+                &c.request_id,
+                &c.trace_id,
+                &c.span_id,
+                &c.parent_span_id,
+            ]
+            .into_iter()
+            .enumerate()
+            .filter_map(|(k, v)| v.as_deref().map(|v| [k as u32, intern(v)]))
+            .collect()
+        };
+        corr.push([side(&r.baseline), side(&r.candidate)]);
+        if !r.field_diffs.is_empty() {
+            diffs.push((r.index, r.field_diffs));
+        }
+    }
+    CompactRowsDto {
+        strings,
+        cols,
+        corr,
+        diffs,
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -258,7 +369,9 @@ pub struct EventDto {
     pub source_time: Option<String>,
     pub ingest_time: String,
     pub correlation: crate::domain::event::Correlation,
-    pub payload: serde_json::Map<String, serde_json::Value>,
+    /// Absent when the compare was sent without payloads (`payloads_key`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<serde_json::Map<String, serde_json::Value>>,
     pub quality: crate::domain::event::Quality,
 }
 
@@ -288,7 +401,7 @@ fn confidence_str(c: Confidence) -> &'static str {
     }
 }
 
-fn event_dto(events: &[Event], i: usize) -> EventDto {
+pub fn event_dto(events: &[Event], i: usize, with_payload: bool) -> EventDto {
     let e = &events[i];
     EventDto {
         index: i,
@@ -297,7 +410,7 @@ fn event_dto(events: &[Event], i: usize) -> EventDto {
         source_time: e.source_time.clone(),
         ingest_time: e.ingest_time.clone(),
         correlation: e.correlation.clone(),
-        payload: e.payload.clone(),
+        payload: with_payload.then(|| e.payload.clone()),
         quality: e.quality.clone(),
     }
 }
@@ -310,11 +423,16 @@ pub struct CompareInputs<'a> {
     pub candidate_events: &'a [Event],
     pub volatile_fields: Vec<String>,
     pub warnings: Vec<String>,
+    /// `Some(key)`: leave payloads out, the WebView asks for them by row.
+    pub payloads_key: Option<String>,
 }
 
 pub fn compare_dto(inputs: CompareInputs<'_>, c: &Comparison) -> CompareDto {
     let (be, ce) = (inputs.baseline_events, inputs.candidate_events);
-    CompareDto {
+    let inline = inputs.payloads_key.is_none();
+    let mut dto = CompareDto {
+        rows_compact: None,
+        payloads_key: inputs.payloads_key.clone(),
         dto_version: DTO_VERSION,
         sample_id: inputs.sample_id.to_owned(),
         baseline: inputs.baseline,
@@ -395,8 +513,8 @@ pub fn compare_dto(inputs: CompareInputs<'_>, c: &Comparison) -> CompareDto {
                 step: r.step.clone(),
                 source: r.source,
                 operation_pair: r.operation_pair,
-                baseline: r.baseline.map(|i| event_dto(be, i)),
-                candidate: r.candidate.map(|i| event_dto(ce, i)),
+                baseline: r.baseline.map(|i| event_dto(be, i, inline)),
+                candidate: r.candidate.map(|i| event_dto(ce, i, inline)),
                 field_diffs: r
                     .field_diffs
                     .iter()
@@ -419,5 +537,9 @@ pub fn compare_dto(inputs: CompareInputs<'_>, c: &Comparison) -> CompareDto {
             ambiguous: c.stats.ambiguous,
         },
         warnings: inputs.warnings,
+    };
+    if !inline {
+        dto.rows_compact = Some(compact_rows(std::mem::take(&mut dto.rows)));
     }
+    dto
 }

@@ -149,7 +149,7 @@ Run `pnpm smoke:shots` to capture the Export view with pinned evidence in a nati
 
 ## Data and privacy
 
-- Investigations and recordings are stored in the application's local data directory. `BRANCHDESK_DATA_DIR` overrides this location for isolated development and test runs.
+- Investigations and recordings are stored in the application's local data directory. `BRANCHDESK_DATA_DIR` overrides this location for isolated test runs, in builds made with the `test-harness` Cargo feature only (`pnpm test`, `pnpm smoke`, `pnpm load`); a release build ignores every `BRANCHDESK_*` / `FAKE_*` variable.
 - Credentials used by HTTP and database connections live in the macOS Keychain. Logs, stored evidence, and exports apply redaction; event producers must also sanitize their payloads before import.
 - Git operations are read-only. User database queries run only on an explicit **Run**, with bound parameters, time limits, and row limits.
 - Markdown exports show the exact text before saving. You choose which evidence and fields to include.
