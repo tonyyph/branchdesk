@@ -1,0 +1,57 @@
+{
+  "base_vs_reversed": {
+    "verdict": "no_difference",
+    "changed_rows": [],
+    "why": "each response is paired with the response of the same request (method + path), not by arrival order"
+  },
+  "base_vs_reversed_bug": {
+    "verdict": "difference",
+    "changed_rows": [
+      [
+        "mobile.app",
+        "checkout",
+        "http.response",
+        "payload.tier",
+        "gold",
+        "silver"
+      ],
+      [
+        "mobile.app",
+        "checkout",
+        "ui.render",
+        "payload.tier",
+        "gold",
+        "silver"
+      ]
+    ],
+    "first_difference": [
+      "mobile.app",
+      "checkout",
+      "http.response"
+    ],
+    "why": "only the /profile response differs; the /cart response is not reported"
+  },
+  "base_vs_retry": {
+    "changed_rows": [],
+    "response_pairs": "the /profile response pairs with the /profile response; the /cart response with the retried /cart call",
+    "extra_request_row": "one http.request only in the candidate (the retried /cart), not a changed row"
+  },
+  "noreq_base_vs_noreq_reversed": {
+    "response_confidence": "ambiguous",
+    "why": "without request ids two pairings are possible and the swapped one matches better: the rows must say so"
+  },
+  "base_vs_reconnect": {
+    "verdict": "no_difference",
+    "changed_rows": [],
+    "why": "the reconnect starts a new seq segment, so the badge render (seq 1 after the gap) stays after the checkout render (seq 5); sorting by raw seq would swap them and report two changed renders. A gap on an event that matches its counterpart gets no row note (engine rule since stage 03: the note marks one-sided rows); it is counted in the run's gap_count."
+  },
+  "offsets_stats": {
+    "first_ingest_time": "2026-12-10T08:00:01.000Z",
+    "last_ingest_time": "2026-12-10T08:00:04.000Z",
+    "why": "15:00:01.500+07:00 is 08:00:01.500Z and 03:00:03.000-05:00 is 08:00:03.000Z; string order would pick the -05:00 line first and a +07:00 line last"
+  },
+  "reconnect_stats": {
+    "seq_regressions": 0,
+    "seq_resets": 1
+  }
+}

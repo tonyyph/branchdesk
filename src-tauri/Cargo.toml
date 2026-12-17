@@ -1,6 +1,6 @@
 [package]
 name = "branchdesk"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 description = "Branch Desk — compare a good run and a bad run across mobile, backend and data."
 authors = ["Branch Desk"]
 edition = "2024"
@@ -15,6 +15,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+
+[features]
+# Reads the BRANCHDESK_* / FAKE_* stand-in variables (src/harness.rs). Off in
+# release builds; pnpm test / smoke / load turn it on. Never ship a build with it.
+test-harness = []
 
 [dependencies]
 sha2 = "0.10.9"

@@ -47,6 +47,14 @@ pub fn redact(value: &mut Value) -> usize {
             *text = REDACTED.to_owned();
             1
         }
+        // a secret assigned inside free text: `"message": "retry with token=abc"`
+        Value::String(text) => {
+            let (clean, changed) = redact_line(text);
+            if changed {
+                *text = clean;
+            }
+            usize::from(changed)
+        }
         _ => 0,
     }
 }

@@ -115,7 +115,7 @@ impl GitRunner {
     /// (Apps started from Finder get a short `PATH`.)
     pub fn discover() -> Result<Self, GitError> {
         let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(p) = std::env::var_os("BRANCHDESK_GIT") {
+        if let Some(p) = crate::harness::var_os("BRANCHDESK_GIT") {
             candidates.push(PathBuf::from(p));
         }
         if let Some(path) = std::env::var_os("PATH") {

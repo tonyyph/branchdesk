@@ -153,7 +153,12 @@ pub fn parse_jsonl<R: BufRead>(
             }
         };
         match decode_event(value) {
-            Ok(ev) => {
+            Ok(mut ev) => {
+                // the contract check above refuses secret *keys*; free text such as
+                // `"message": "retry with token=…"` is scrubbed here, before anything is kept
+                for v in ev.payload.values_mut() {
+                    crate::domain::sanitize::redact(v);
+                }
                 if let Some(expected) = expected_run_id {
                     if ev.run_id != expected {
                         push_err(

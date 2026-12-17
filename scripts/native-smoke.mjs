@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Set(process.argv.slice(2));
 const profile = args.has("--release") ? "release" : "debug";
-const app = join(ROOT, "src-tauri/target", profile, "bundle/macos/Branch Desk.app");
+const app = join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "src-tauri/target"), profile, "bundle/macos/Branch Desk.app");
 const bin = join(app, "Contents/MacOS/Branch Desk");
 
 if (process.platform !== "darwin") {
@@ -27,7 +27,7 @@ if (process.platform !== "darwin") {
 }
 
 if (!args.has("--skip-build")) {
-  const buildArgs = ["tauri", "build", "--bundles", "app", ...(profile === "debug" ? ["--debug"] : [])];
+  const buildArgs = ["tauri", "build", "--bundles", "app", "--features", "test-harness", ...(profile === "debug" ? ["--debug"] : [])];
   console.log(`$ pnpm ${buildArgs.join(" ")}`);
   const r = spawnSync("pnpm", buildArgs, { cwd: ROOT, stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);

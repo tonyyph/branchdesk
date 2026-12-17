@@ -214,6 +214,18 @@ pub fn compare_recorded(
     baseline: &str,
     candidate: &str,
 ) -> Result<dto::CompareDto, CommandError> {
+    compare_recorded_with(store, data_dir, baseline, candidate, None)
+}
+
+/// As `compare_recorded`; with a cache, large runs are sent without payloads
+/// and their events are kept in the cache for `compare_row_events`.
+pub fn compare_recorded_with(
+    store: &mut Store,
+    data_dir: &Path,
+    baseline: &str,
+    candidate: &str,
+    cache: Option<&super::compare_cache::CompareCache>,
+) -> Result<dto::CompareDto, CommandError> {
     if baseline == candidate {
         return Err(CommandError {
             code: "invalid",
@@ -245,7 +257,10 @@ pub fn compare_recorded(
         event_count: r.events.len(),
         parse_error_count: 0,
     };
-    Ok(dto::compare_dto(
+    let payloads_key = cache
+        .filter(|_| super::compare_cache::CompareCache::should_page(&b.events, &c.events))
+        .map(|k| k.next_key());
+    let dto = dto::compare_dto(
         dto::CompareInputs {
             sample_id: "recorded",
             baseline: run_dto(&b),
@@ -254,19 +269,38 @@ pub fn compare_recorded(
             candidate_events: &c.events,
             volatile_fields: vec![],
             warnings,
+            payloads_key,
         },
         &result,
-    ))
+    );
+    if let Some(cache) = cache {
+        let rows = result
+            .rows
+            .iter()
+            .map(|r| (r.baseline, r.candidate))
+            .collect();
+        cache.put(&dto, rows, b.events, c.events);
+    }
+    Ok(dto)
 }
 
 #[tauri::command]
 pub async fn compare_recorded_runs(
     store: tauri::State<'_, StoreState>,
     host: tauri::State<'_, CaptureHost>,
+    cache: tauri::State<'_, super::compare_cache::CompareCache>,
     baseline_run_id: String,
     candidate_run_id: String,
 ) -> Result<dto::CompareDto, CommandError> {
-    store.with(|s| compare_recorded(s, &host.data_dir, &baseline_run_id, &candidate_run_id))
+    store.with(|s| {
+        compare_recorded_with(
+            s,
+            &host.data_dir,
+            &baseline_run_id,
+            &candidate_run_id,
+            Some(&cache),
+        )
+    })
 }
 
 #[cfg(test)]

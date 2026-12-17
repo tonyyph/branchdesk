@@ -1,0 +1,34 @@
+{
+ "machine": {
+  "model": "MacBookPro18,2",
+  "cpu": "Apple M1 Max",
+  "mem_gb": 64,
+  "macos": "26.4 (25E246)",
+  "binary": "Mach-O 64-bit executable arm64",
+  "profile": "release",
+  "rosetta": "0",
+  "app_version": "0.1.0"
+ },
+ "exit": 0,
+ "result": {
+  "imported": "Imported Imported: candidate: 20000 events from backend.api (7500), mobile.android (12500).",
+  "ipc_ms": {
+   "n": 5,
+   "p50": 230,
+   "p95": 241,
+   "p99": 241,
+   "max": 241
+  },
+  "click_to_rows_drawn_ms": {
+   "n": 5,
+   "p50": 281,
+   "p95": 283,
+   "p99": 283,
+   "max": 283
+  },
+  "rows_in_dom": 25
+ },
+ "report": [
+  "BRANCHDESK_SMOKE PASS load.compare_20k_render — {\"imported\":\"Imported Imported: candidate: 20000 events from backend.api (7500), mobile.android (12500).\",\"ipc_ms\":{\"n\":5,\"p50\":230,\"p95\":241,\"p99\":241,\"max\":241},\"click_to_rows_drawn_ms\":{\"n\":5,\"p50\":281,\"p95\":283,\"p99\":283,\"max\":283},\"rows_in_dom\":25}"
+ ]
+}

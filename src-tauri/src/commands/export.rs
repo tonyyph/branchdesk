@@ -785,7 +785,7 @@ pub(crate) fn smoke_target(file_name: &str) -> Option<Option<PathBuf>> {
     if !super::SMOKE.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
-    let dir = PathBuf::from(std::env::var_os("BRANCHDESK_SMOKE_EXPORT_DIR")?);
+    let dir = PathBuf::from(crate::harness::var_os("BRANCHDESK_SMOKE_EXPORT_DIR")?);
     if std::fs::remove_file(dir.join("cancel-once")).is_ok() {
         return Some(None);
     }

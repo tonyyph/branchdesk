@@ -285,3 +285,53 @@ fn review_v1_matches_golden() {
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Release gate B3: the same compare (fixtures/trace-correlation base vs
+/// reversed-bug) inline and packed. `src/ipc/compareCompact.test.ts` expands the
+/// packed one and checks every row against the inline one.
+#[test]
+fn compare_compact_v1_matches_golden() {
+    use branchdesk_lib::commands::dto::{CompareInputs, CompareRunDto, compare_dto};
+    use branchdesk_lib::compare::{CompareOptions, compare};
+    use branchdesk_lib::sources::jsonl::{ParseLimits, parse_jsonl};
+    let load = |n: &str| {
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/trace-correlation/v1/runs")
+            .join(format!("{n}.jsonl"));
+        parse_jsonl(
+            std::io::BufReader::new(std::fs::File::open(p).unwrap()),
+            ParseLimits::default(),
+            Some(n),
+        )
+        .unwrap()
+        .events
+    };
+    let (b, c) = (load("base"), load("reversed-bug"));
+    let r = compare(&b, &c, &CompareOptions::default());
+    let dto = |key: Option<String>| {
+        let run = |id: &str, n: usize| CompareRunDto {
+            run_id: id.into(),
+            label: id.into(),
+            event_count: n,
+            parse_error_count: 0,
+        };
+        compare_dto(
+            CompareInputs {
+                sample_id: "recorded",
+                baseline: run("base", b.len()),
+                candidate: run("reversed-bug", c.len()),
+                baseline_events: &b,
+                candidate_events: &c,
+                volatile_fields: vec![],
+                warnings: vec![],
+                payloads_key: key,
+            },
+            &r,
+        )
+    };
+    let both = serde_json::json!({
+        "inline": dto(None),
+        "compact": dto(Some("cmp_golden".into())),
+    });
+    check_golden("compare_compact.v1.json", both);
+}

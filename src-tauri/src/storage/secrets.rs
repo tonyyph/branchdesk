@@ -36,7 +36,7 @@ pub struct Keychain {
 impl Keychain {
     pub fn from_env() -> Self {
         Self {
-            service: std::env::var("BRANCHDESK_KEYCHAIN_SERVICE")
+            service: crate::harness::var("BRANCHDESK_KEYCHAIN_SERVICE")
                 .ok()
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| DEFAULT_SERVICE.to_owned()),

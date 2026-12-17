@@ -3,6 +3,7 @@
 pub mod android;
 pub mod backend;
 pub mod capture;
+pub mod compare_cache;
 pub mod databases;
 pub mod diagnostics;
 pub mod dto;
@@ -131,6 +132,7 @@ pub fn compare_sample_dto(
                 .map(|v| v.as_str().to_owned())
                 .collect(),
             warnings,
+            payloads_key: None,
         },
         &result,
     ))
@@ -327,7 +329,7 @@ pub async fn smoke_capture<R: Runtime>(
     if !SMOKE.load(Ordering::Relaxed) {
         return Err("smoke mode is off".into());
     }
-    let Some(dir) = std::env::var_os("BRANCHDESK_SHOTS_DIR") else {
+    let Some(dir) = crate::harness::var_os("BRANCHDESK_SHOTS_DIR") else {
         return Ok(None);
     };
     if name.is_empty()
@@ -399,7 +401,7 @@ fn print_report(report: &SmokeReport) {
 /// Which launch of a multi-launch smoke this is (`BRANCHDESK_SMOKE_PHASE`, default 1).
 #[tauri::command]
 pub fn smoke_phase() -> u8 {
-    std::env::var("BRANCHDESK_SMOKE_PHASE")
+    crate::harness::var("BRANCHDESK_SMOKE_PHASE")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1)
@@ -412,7 +414,7 @@ pub fn smoke_repo() -> Option<String> {
     if !SMOKE.load(Ordering::Relaxed) {
         return None;
     }
-    std::env::var("BRANCHDESK_SMOKE_REPO").ok()
+    crate::harness::var("BRANCHDESK_SMOKE_REPO").ok()
 }
 
 /// Smoke only: one progress line as soon as a check ends, so a launch that
@@ -435,7 +437,7 @@ pub fn smoke_param(name: String) -> Result<Option<String>, String> {
     if !matches!(name.as_str(), "SECS" | "RATE" | "RECORD" | "ROUND") {
         return Err("unknown parameter".into());
     }
-    Ok(std::env::var(format!("BRANCHDESK_LOAD_{name}"))
+    Ok(crate::harness::var(&format!("BRANCHDESK_LOAD_{name}"))
         .ok()
         .map(|v| v.chars().take(40).collect()))
 }
@@ -451,7 +453,7 @@ pub fn smoke_ax_result(name: String) -> Result<Option<serde_json::Value>, String
     if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("bad name".into());
     }
-    let Some(dir) = std::env::var_os("BRANCHDESK_SMOKE_AX_DIR") else {
+    let Some(dir) = crate::harness::var_os("BRANCHDESK_SMOKE_AX_DIR") else {
         return Ok(None);
     };
     let path = std::path::PathBuf::from(dir).join(format!("{name}.json"));
@@ -474,7 +476,7 @@ pub fn smoke_fake_simctl(action: String, udid: String) -> Result<(), dto::Comman
     if !SMOKE.load(Ordering::Relaxed) {
         return Err(refuse("smoke only"));
     }
-    let dir = std::env::var_os("FAKE_SIMCTL_DIR").ok_or_else(|| refuse("no fake simctl"))?;
+    let dir = crate::harness::var_os("FAKE_SIMCTL_DIR").ok_or_else(|| refuse("no fake simctl"))?;
     crate::sources::simctl::check_udid(&udid).map_err(|e| refuse(&e.to_string()))?;
     let (from, to) = match action.as_str() {
         "shutdown" => ("\"Booted\"", "\"Shutdown\""),
@@ -512,7 +514,7 @@ pub fn smoke_fake_adb(action: String, serial: String) -> Result<(), dto::Command
     if !SMOKE.load(Ordering::Relaxed) {
         return Err(refuse("smoke only"));
     }
-    let dir = std::env::var_os("FAKE_ADB_DIR").ok_or_else(|| refuse("no fake adb"))?;
+    let dir = crate::harness::var_os("FAKE_ADB_DIR").ok_or_else(|| refuse("no fake adb"))?;
     crate::sources::adb::check_serial(&serial).map_err(|e| refuse(&e.to_string()))?;
     let dir = std::path::Path::new(&dir);
     let r = match action.as_str() {
@@ -623,7 +625,7 @@ mod tests {
     #[test]
     fn app_version_matches_cargo() {
         let v = app_version_dto("Branch Desk", env!("CARGO_PKG_VERSION"));
-        assert_eq!(v.version, "0.1.0");
+        assert_eq!(v.version, "0.1.0-beta.1");
         assert_eq!(v.dto_version, 1);
         assert_eq!(v.event_schema_version, 1);
     }

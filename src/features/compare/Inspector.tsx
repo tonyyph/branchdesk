@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { CompareEvent, CompareResult, CompareRow } from "../../ipc/contract";
+import { compareRowEvents } from "../../ipc/contract";
+import type { CompareEvent, CompareResult, CompareRow, RowEvents } from "../../ipc/contract";
 import { CONFIDENCE, LARGE_PAYLOAD_CHARS, NOTE, PREVIEW_LINES, STATUS, short, splitPath } from "./format";
 import { ALIGN_LIMIT, alignLines } from "./lineDiff";
 import type { AlignedLine, SideLine } from "./lineDiff";
@@ -62,7 +63,8 @@ interface SideText {
 }
 
 function sideText(event: CompareEvent | null, expanded: boolean): SideText {
-  if (!event) return { event, lines: [], large: false, total: 0, kb: 0 };
+  // no payload yet: a packed compare loads it when the row is shown
+  if (!event || event.payload === undefined) return { event, lines: [], large: false, total: 0, kb: 0 };
   const text = JSON.stringify(event.payload, null, 2);
   const all = text.split("\n");
   const large = text.length > LARGE_PAYLOAD_CHARS;
@@ -120,7 +122,50 @@ function SideHead({ label, runLabel, side }: { label: string; runLabel: string; 
   );
 }
 
-function Snapshots({ result, row }: { result: CompareResult; row: CompareRow }) {
+type Fetched = { key: string; row: number } & ({ ok: true; events: RowEvents } | { ok: false; message: string });
+
+/**
+ * The row with its payloads. A large compare comes without them
+ * (`payloads_key`); they are fetched when the row is shown. A response for a
+ * row or compare that is no longer shown is dropped (fast keyboard moves,
+ * a new compare while one is loading).
+ */
+function useRowPayloads(result: CompareResult, row: CompareRow): { row: CompareRow; loading: boolean; error: string | null; retry: () => void } {
+  const key = result.payloads_key;
+  const needs = key !== undefined && ((row.baseline && !row.baseline.payload) || (row.candidate && !row.candidate.payload));
+  const [fetched, setFetched] = useState<Fetched | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!needs || key === undefined) return;
+    let current = true;
+    compareRowEvents(key, row.index).then(
+      (events) => current && setFetched({ key, row: row.index, ok: true, events }),
+      (e: unknown) =>
+        current &&
+        setFetched({ key, row: row.index, ok: false, message: (e as { message?: string })?.message ?? "the payloads could not be loaded" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [needs, key, row.index, attempt]);
+  const mine = fetched && fetched.key === key && fetched.row === row.index ? fetched : null;
+  if (!needs) return { row, loading: false, error: null, retry: () => {} };
+  const retry = () => setAttempt((n) => n + 1);
+  if (!mine) return { row, loading: true, error: null, retry };
+  if (!mine.ok) return { row, loading: false, error: mine.message, retry };
+  // the full events replace the light ones (times, seq, quality and the payload)
+  return {
+    row: { ...row, baseline: mine.events.baseline ?? row.baseline, candidate: mine.events.candidate ?? row.candidate },
+    loading: false,
+    error: null,
+    retry,
+  };
+}
+
+type Loaded = ReturnType<typeof useRowPayloads>;
+
+function Snapshots({ result, loaded }: { result: CompareResult; loaded: Loaded }) {
+  const { row, loading, error, retry } = loaded;
   const [expanded, setExpanded] = useState(false);
   const a = useMemo(() => sideText(row.baseline, expanded), [row.baseline, expanded]);
   const b = useMemo(() => sideText(row.candidate, expanded), [row.candidate, expanded]);
@@ -129,6 +174,24 @@ function Snapshots({ result, row }: { result: CompareResult; row: CompareRow }) 
   const lines = useMemo(() => (plain ? [] : alignLines(a.lines, b.lines)), [plain, a.lines, b.lines]);
   const large = a.large || b.large;
   const gaps = [row.baseline, row.candidate].flatMap((e) => (e?.quality.gap ? [e.quality.gap] : []));
+  if (loading || error) {
+    return (
+      <div className="snapshots" aria-busy={loading}>
+        {loading ? (
+          <p className="muted small" role="status">
+            Loading the payloads of this row…
+          </p>
+        ) : (
+          <p className="large-note" role="alert">
+            Could not load the payloads: {error}.{" "}
+            <button type="button" className="btn-link" onClick={retry}>
+              Try again
+            </button>
+          </p>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="snapshots">
       {gaps.map((g, i) => (
@@ -212,6 +275,7 @@ interface Props {
 /** Row details: a pane under the timeline (a drawer over it in narrow windows). */
 export function Inspector({ result, row, onClose, pinAction, notes }: Props) {
   const [tab, setTab] = useState<"snapshots" | "ids">("snapshots");
+  const loaded = useRowPayloads(result, row);
   const op = result.operations[row.operation_pair];
   const status = STATUS[row.status];
   const note = row.note ? NOTE[row.note] : null;
@@ -284,7 +348,13 @@ export function Inspector({ result, row, onClose, pinAction, notes }: Props) {
             </p>
           )}
         </div>
-        <div className="inspector-main">{tab === "snapshots" ? <Snapshots result={result} row={row} /> : <IdsAndClocks result={result} row={row} />}</div>
+        <div className="inspector-main">{tab === "snapshots" ? (
+            <Snapshots result={result} loaded={loaded} />
+          ) : loaded.loading || loaded.error ? (
+            <Snapshots result={result} loaded={loaded} />
+          ) : (
+            <IdsAndClocks result={result} row={loaded.row} />
+          )}</div>
         {notes && <div className="inspector-notes">{notes}</div>}
       </div>
     </aside>

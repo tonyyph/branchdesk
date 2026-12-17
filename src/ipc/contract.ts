@@ -102,7 +102,8 @@ export interface CompareEvent {
   source_time: string | null;
   ingest_time: string;
   correlation: Partial<Record<"operation_id" | "request_id" | "trace_id" | "span_id" | "parent_span_id", string>>;
-  payload: Record<string, unknown>;
+  /** Absent when the compare was sent without payloads (`CompareResult.payloads_key`): fetch with `compareRowEvents`. */
+  payload?: Record<string, unknown>;
   quality: { gap?: { reason: string; dropped_events?: number }; truncated_fields?: string[] };
 }
 
@@ -168,6 +169,10 @@ export interface CompareResult {
     ambiguous: number;
   };
   warnings: string[];
+  /** Large runs: rows come without payloads; `compareRowEvents(payloads_key, row)` returns them. */
+  payloads_key?: string;
+  /** Large runs: the rows in compact form (`rows` empty on the wire); `expandCompactRows` fills `rows`. */
+  rows_compact?: CompactRows;
 }
 
 export async function compareSampleRuns(
@@ -773,7 +778,91 @@ export function backendDeleteSource(sourceId: string): Promise<void> {
 }
 /** Two recorded live runs (any platform) through the same engine as the sample. */
 export async function compareRecordedRuns(baselineRunId: string, candidateRunId: string): Promise<CompareResult> {
-  return assertVersion(await invoke<CompareResult>("compare_recorded_runs", { baselineRunId, candidateRunId }));
+  return expandCompactRows(assertVersion(await invoke<CompareResult>("compare_recorded_runs", { baselineRunId, candidateRunId })));
+}
+
+/** The two full events (times, ids, payload) of one row of a compare sent without them. Mirrors `commands::compare_cache::RowEventsDto`. */
+export interface RowEvents {
+  dto_version: number;
+  row: number;
+  baseline: CompareEvent | null;
+  candidate: CompareEvent | null;
+}
+
+/** Mirrors `commands::dto::CompactRowsDto` (COMPACT_ROW_COLS numbers per row). */
+export interface CompactRows {
+  strings: string[];
+  cols: number[];
+  corr: [[number, number][], [number, number][]][];
+  diffs: [number, CompareRow["field_diffs"]][];
+}
+
+const COMPACT_ROW_COLS = 11;
+const STATUSES: RowStatus[] = ["same", "changed", "added", "missing"];
+const CONFIDENCES: Confidence[] = ["unique", "inferred", "ambiguous"];
+const NOTES: RowNote[] = ["extra_attempt", "capture_gap", "unmatched_operation", "unpaired_source"];
+const CORRELATION_KEYS = ["operation_id", "request_id", "trace_id", "span_id", "parent_span_id"] as const;
+
+/**
+ * Rows of a large compare arrive packed (`rows_compact`): one string table,
+ * numbers per row, field diffs only where there are some. This rebuilds the
+ * `CompareRow`s the views use. Their events carry the index, source and ids
+ * only (no payload, times or seq): the Inspector loads those by row.
+ */
+export function expandCompactRows(r: CompareResult): CompareResult {
+  const c = r.rows_compact;
+  if (!c) return r;
+  const diffs = new Map(c.diffs);
+  const rows: CompareRow[] = [];
+  const n = c.cols.length / COMPACT_ROW_COLS;
+  for (let i = 0; i < n; i++) {
+    const k = i * COMPACT_ROW_COLS;
+    const v = (j: number) => c.cols[k + j] as number;
+    const source = v(6);
+    const sides = c.corr[i] ?? [[], []];
+    const ev = (index: number, side: 0 | 1): CompareEvent | null => {
+      if (index < 0) return null;
+      const src = r.sources[source];
+      const correlation: CompareEvent["correlation"] = {};
+      for (const [key, at] of sides[side]) {
+        const name = CORRELATION_KEYS[key];
+        const value = c.strings[at];
+        if (name && value !== undefined) correlation[name] = value;
+      }
+      return {
+        index,
+        source_id: (side === 0 ? src?.baseline_id : src?.candidate_id) ?? src?.label ?? "",
+        seq: -1,
+        source_time: null,
+        ingest_time: "",
+        correlation,
+        quality: {},
+      };
+    };
+    const note = v(3);
+    rows.push({
+      index: i,
+      status: STATUSES[v(0)] ?? "same",
+      confidence: CONFIDENCES[v(1)] ?? "inferred",
+      significant: v(2) === 1,
+      note: note >= 0 ? (NOTES[note] ?? null) : null,
+      operation: c.strings[v(4)] ?? "",
+      step: c.strings[v(5)] ?? "",
+      source,
+      operation_pair: v(7),
+      baseline: ev(v(8), 0),
+      candidate: ev(v(9), 1),
+      field_diffs: diffs.get(i) ?? [],
+      field_diffs_truncated: v(10) === 1,
+    });
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { rows_compact: _packed, ...rest } = r;
+  return { ...rest, rows };
+}
+
+export async function compareRowEvents(payloadsKey: string, row: number): Promise<RowEvents> {
+  return assertVersion(await invoke<RowEvents>("compare_row_events", { payloadsKey, row }));
 }
 
 /** A run file imported through the native picker (event contract v1 lines). Mirrors `commands::imports::ImportedDto`. */

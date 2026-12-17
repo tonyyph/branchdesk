@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   appVersion,
   compareRecordedRuns,
@@ -34,16 +34,11 @@ import { DynamicMenu } from "./features/motion/DynamicMenu";
 import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
-import { ReviewView } from "./features/review/ReviewView";
 import { GetStartedPill, GuideView } from "./features/guide/GuideView";
 import { markDone, stepsSeen } from "./features/guide/onboarding";
 import type { StepId } from "./features/guide/onboarding";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
-import { HttpView } from "./features/http/HttpView";
-import { DatabaseView } from "./features/database/DatabaseView";
-import { ExportView } from "./features/handoff/ExportView";
-import { RetestView } from "./features/handoff/RetestView";
 import { RecordedRuns, recordedRuns } from "./features/compare/RecordedRuns";
 import { anchorOf, sameAnchor } from "./features/compare/anchor";
 import { PinPanel } from "./features/notes/PinPanel";
@@ -65,10 +60,14 @@ import { Splitter } from "./ui/Splitter";
 import { PathText } from "./ui/PathText";
 import type { CSSProperties } from "react";
 import type { ThemeSetting } from "./features/settings/theme";
+import { HttpView } from "./features/http/HttpView";
+import { ExportView } from "./features/handoff/ExportView";
+import { DatabaseView } from "./features/database/DatabaseView";
+import { RetestView } from "./features/handoff/RetestView";
 import { onGoToView } from "./features/shell/navigate";
 import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
 import { BranchMark, Icon, type IconName } from "./ui/icons";
-import { AgentView } from "./features/panels/AgentView";
+import { AGENT_DEMO } from "./features/panels/flags";
 import { NotificationsView } from "./features/panels/NotificationsView";
 import { SettingsView } from "./features/panels/SettingsView";
 import type { NoticeEntry, Panel } from "./features/panels/panels";
@@ -152,8 +151,17 @@ const PANEL_BUTTONS: [Panel, string, IconName][] = [
   ["guide", "Guide", "guide"],
   ["settings", "Settings", "settings"],
   ["notifications", "Notifications", "notifications"],
-  ["agent", "Agent chat", "agent"]
+  ...(AGENT_DEMO ? ([["agent", "Agent chat", "agent"]] as [Panel, string, IconName][]) : [])
 ];
+
+// Review loads on first use (smaller startup bundle); pages sharing code with others stay in the main chunk.
+const ReviewView = lazy(() => import("./features/review/ReviewView").then((m) => ({ default: m.ReviewView })));
+
+// The Agent chat example page exists in dev and test builds only (see flags.ts):
+// in a release build the condition is false at build time and the page is not bundled.
+const AgentView = AGENT_DEMO
+  ? lazy(() => import("./features/panels/AgentView").then((m) => ({ default: m.AgentView })))
+  : null;
 
 export default function App() {
   const [version, setVersion] = useState<AppVersion | null>(null);
@@ -245,6 +253,7 @@ export default function App() {
     setUnread((n) => n + 1);
   }, []);
   const openPanel = useCallback((p: Panel) => {
+    if (p === "agent" && !AGENT_DEMO) return;
     setPanel((cur) => (cur === p ? null : p));
     if (p === "notifications") setUnread(0);
   }, []);
@@ -747,13 +756,17 @@ export default function App() {
       enabled: true,
       run: () => openPanel("notifications")
     },
-    {
-      id: "open_agent",
-      label: "Open agent chat",
-      group: "View",
-      enabled: true,
-      run: () => openPanel("agent")
-    },
+    ...(AGENT_DEMO
+      ? [
+          {
+            id: "open_agent",
+            label: "Open agent chat",
+            group: "View",
+            enabled: true,
+            run: () => openPanel("agent")
+          } satisfies Action
+        ]
+      : []),
     {
       id: "toggle_sidebar",
       label: sidebarHidden ? "Show sidebar" : "Hide sidebar",
@@ -902,9 +915,13 @@ export default function App() {
     main = (
       <NotificationsView entries={noticeLog} onClear={() => setNoticeLog([])} />
     );
-  } else if (panel === "agent") {
+  } else if (panel === "agent" && AgentView) {
     keysFor = null;
-    main = <AgentView investigation={inv} />;
+    main = (
+      <Suspense fallback={null}>
+        <AgentView investigation={inv} />
+      </Suspense>
+    );
   } else if (view === "review" && store.status === "ready") {
     main = <ReviewView key={store.workspace.id} workspace={store.workspace} />;
   } else if (view === "db" && store.status === "ready") {
@@ -1404,7 +1421,7 @@ export default function App() {
       </aside>
 
       <main className="main">
-        {main}
+        <Suspense fallback={<p className="muted small page-loading" role="status">Loading…</p>}>{main}</Suspense>
         {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
 
         <footer className="statusbar">

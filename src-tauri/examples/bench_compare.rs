@@ -117,6 +117,7 @@ fn main() {
                     candidate_events: &pc.events,
                     volatile_fields: vec![],
                     warnings: vec![],
+                    payloads_key: None,
                 },
                 &res,
             );

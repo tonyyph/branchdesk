@@ -78,7 +78,7 @@ pub struct XcodeInfo {
 /// `BRANCHDESK_SIMCTL` (a stand-in, tests and smoke), else xcrun with the
 /// selected developer dir, which must be a full Xcode.
 pub async fn discover() -> Result<(Simctl, XcodeInfo), SimError> {
-    if let Some(p) = std::env::var_os("BRANCHDESK_SIMCTL") {
+    if let Some(p) = crate::harness::var_os("BRANCHDESK_SIMCTL") {
         let s = Simctl {
             program: PathBuf::from(&p),
             prefix: vec![],

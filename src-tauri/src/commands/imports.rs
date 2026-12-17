@@ -130,9 +130,21 @@ pub fn import_file(
         },
     )?;
     let dir = data_dir.join("imports");
-    let copy = (|| {
+    // Branch Desk's copy holds the events it accepted, as parsed and scrubbed:
+    // never the original bytes, which may carry lines refused for unredacted
+    // secrets (release gate A3, tests/secret_canary.rs).
+    let copy = (|| -> std::io::Result<()> {
+        use std::io::Write;
         std::fs::create_dir_all(&dir)?;
-        std::fs::copy(path, dir.join(format!("{}.jsonl", run.id)))
+        let target = dir.join(format!("{}.jsonl", run.id));
+        let tmp = dir.join(format!("{}.jsonl.part", run.id));
+        let mut f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+        for e in &events {
+            serde_json::to_writer(&mut f, e)?;
+            f.write_all(b"\n")?;
+        }
+        f.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        std::fs::rename(&tmp, &target)
     })();
     if let Err(e) = copy {
         let _ = store.delete_run(&run.id);
@@ -190,7 +202,7 @@ fn smoke_pick() -> Option<std::path::PathBuf> {
     if !super::SMOKE.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
-    let dir = std::path::PathBuf::from(std::env::var_os("BRANCHDESK_SMOKE_IMPORT_DIR")?);
+    let dir = std::path::PathBuf::from(crate::harness::var_os("BRANCHDESK_SMOKE_IMPORT_DIR")?);
     let queue = dir.join("queue.txt");
     let text = std::fs::read_to_string(&queue).ok()?;
     let mut names = text.lines().map(str::trim).filter(|l| !l.is_empty());

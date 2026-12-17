@@ -269,7 +269,7 @@ pub async fn smoke_backend_source(
     if !super::SMOKE.load(std::sync::atomic::Ordering::Relaxed) {
         return Ok(None);
     }
-    let Ok(path) = std::env::var("BRANCHDESK_SMOKE_BACKEND_LOG") else {
+    let Ok(path) = crate::harness::var("BRANCHDESK_SMOKE_BACKEND_LOG") else {
         return Ok(None);
     };
     store.with(|s| {
@@ -297,7 +297,7 @@ pub fn smoke_backend_url() -> Option<String> {
     if !super::SMOKE.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
-    std::env::var("BRANCHDESK_SMOKE_BACKEND_URL").ok()
+    crate::harness::var("BRANCHDESK_SMOKE_BACKEND_URL").ok()
 }
 
 // ---- correlation ------------------------------------------------------------------------

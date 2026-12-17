@@ -103,7 +103,7 @@ pub fn resolve(req: &SourceRequest, smoke: bool) -> Result<SourceSpec, CommandEr
             message: "Android sources are resolved with the device list".into(),
         }),
         SourceRequest::SmokeProcess => {
-            let script = std::env::var("BRANCHDESK_SMOKE_CHILD")
+            let script = crate::harness::var("BRANCHDESK_SMOKE_CHILD")
                 .ok()
                 .filter(|_| smoke)
                 .ok_or(CommandError {

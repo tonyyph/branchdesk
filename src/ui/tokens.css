@@ -53,7 +53,7 @@
   --inspector-width: 320px;
 
   /* ---- type: caption 11, body 13, code 12, title 22 ---- */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --font-display: "Inter Variable", "Inter", -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --text-xs: 11px;
