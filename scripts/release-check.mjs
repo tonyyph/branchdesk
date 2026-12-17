@@ -8,7 +8,7 @@
 //  - the web bundle can reach the Agent chat example page;
 //  - the capability or CSP differs from the reviewed values below.
 // Prints what it saw: architectures, bundle id, version, signature, SHA-256.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -62,12 +62,26 @@ report.build = plistGet("CFBundleVersion");
 report.minimum_os = plistGet("LSMinimumSystemVersion");
 report.archs = run("/usr/bin/lipo", ["-archs", exe]).trim();
 report.exe_sha256 = createHash("sha256").update(bin).digest("hex");
-report.signature = run("/usr/bin/codesign", ["-dv", "--verbose=2", app])
+// codesign -d prints to stderr
+report.signature = `${spawnSync("/usr/bin/codesign", ["-dv", "--verbose=2", app], { encoding: "utf8" }).stderr ?? ""}`
   .split("\n")
   .filter((l) => /^(Signature|Authority|TeamIdentifier|Identifier|Format|Runtime)/.test(l) || /not signed/.test(l));
 console.log(`app ${report.bundle_id} ${report.version} (${report.build}) min macOS ${report.minimum_os}; archs ${report.archs}`);
 console.log(`exe sha256 ${report.exe_sha256}`);
 console.log(`signature: ${report.signature.join(" | ") || "(none)"}`);
+
+// The whole bundle must carry a valid signature (ad-hoc for internal builds,
+// Developer ID for an RC). An executable signed only by the linker leaves the
+// bundle's resources unsealed; a downloaded copy then reads as "damaged".
+const verify = (() => {
+  try {
+    execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], { stdio: ["ignore", "pipe", "pipe"] });
+    return { ok: true, out: "" };
+  } catch (e) {
+    return { ok: false, out: `${e.stderr ?? ""}`.trim() };
+  }
+})();
+check("bundle signature valid", verify.ok, verify.ok ? "codesign --verify --deep --strict passed" : verify.out.split("\n").slice(-1)[0] || "codesign --verify failed");
 
 check(
   "no test-harness build",

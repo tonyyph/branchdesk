@@ -1,6 +1,6 @@
 # Branch Desk — release readiness
 
-Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted score 6.9 / 10** (target > 9.5). Internal beta builds can be used.
+Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted score 7.1 / 10** (target > 9.5). Internal beta builds can be used.
 
 - **Revision:** `release/beta-hardening` @ `9380e05` plus an uncommitted working tree. The `git diff HEAD | shasum -a 256` fingerprint is `c72ae93d56e4`, taken before the docs were added; the code is unchanged since then. Nothing is committed or pushed.
 - **Machine:** Apple M1 Max (MacBookPro18,2), 64 GB, macOS 26.4 (25E246). Native arm64 Rust 1.86.0 from `scripts/arm64-env.sh` (`host: aarch64-apple-darwin`, Rosetta = 0). Node 22.14.
@@ -23,13 +23,13 @@ Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted sco
 | C5 | Bundle trim | **done** | `vite build` | Dropped the duplicate static Inter family and unused subsets (90 → 18 font files). Removed the unused `lottie-web`. Smoke code and Review load on demand. `dist` 2.4 → 1.3 MB; main JS 710 → 622 KB. | — |
 | C6 | Pause Review polling while hidden | **not done (decision)** | — | Pausing would merge the changes made while the app is hidden into one entry, which loses history. Measured cost: `git status` ≈ 20 ms per 3 s tick on this repo. Needs your call. | — |
 | C7 | Split large files | **partly done** | `pnpm check`, `pnpm test` | The action list (menu bar, keys, ⌘K) moved from `App.tsx` to `features/shell/appActions.ts`, with tests for unique ids and shortcuts. `App.tsx` went from 1,462 to about 1,280 lines. `smoke.ts` (3,875 lines) was left as is: it is test-harness code, loaded only in smoke runs and never in release. | `src/features/shell/appActions.{ts,test.ts}` |
-| D1 | macOS CI | **written, not run** | `.github/workflows/macos.yml` | Runs gates, tests, release build, release-check, override probe, and an unsigned zip with sha256. It has not run on GitHub because nothing was pushed. | `.github/workflows/macos.yml` |
+| D1 | macOS CI | **written, not run** | `.github/workflows/macos.yml` | The branch is pushed (`7a0ce2a` on origin), but the workflow only starts on a push to `master` or on a pull request, so it has not run yet (`gh run list`: none). The repo is public. | `.github/workflows/macos.yml` |
 | D2 | 5 ignored tests | **explained** | `pnpm test` | Keychain round trip (writes the login keychain), disk_full (`BRANCHDESK_DISK_GATE`), ios_device, android_device and demo_device (need real devices or simulators). None are run in this round. | — |
-| D3 | Internal build | **pass** | `ditto` + `shasum` | `src-tauri/target-arm64/internal/BranchDesk-0.1.0-internal-9380e05+wt-arm64-unsigned.zip`, sha256 `26a7ef33…cbfa65f8`, ad-hoc linker-signed. | `.zip.sha256` next to it |
-| D4 | Signing (Developer ID) | **pending** | — | There is no certificate on this Mac. Steps are in `docs/release-runbook.md`. | — |
+| D3 | Internal build | **pass** (re-made 2026-12-17) | `pnpm bundle` (arm64 env) + `ditto` + `shasum` | `0.1.0-beta.1`. **The whole bundle is now signed ad-hoc** (`signingIdentity: "-"`, hardened runtime, sealed resources). Before this, only the linker-signed executable carried a signature and `codesign --verify` failed with "code has no resources but signature indicates they must be present"; `release-check` now fails on that (`bundle signature valid`), and it catches the old zip. New zip: `src-tauri/target-arm64/internal/BranchDesk-0.1.0-beta.1-internal-7a0ce2a+wt-arm64-adhoc.zip`, sha256 `17266865…aeef0`. | `release-check-arm64.json`, `gatekeeper-internal-adhoc.txt` |
+| D4 | Signing (Developer ID) | **pending** | `security find-identity -v -p codesigning` | This Mac has 4 *Apple Development* identities and **no Developer ID Application** identity. Apple Development cannot sign builds for distribution. | — |
 | D5 | Notarization | **pending** | — | Needs D4 and an Apple account. | — |
-| D6 | Clean-Mac install | **pending** | — | Needs a clean Mac or a new macOS user. | — |
-| D7 | VoiceOver | **pending** | — | Needs a person. | — |
+| D6 | Clean install | **partly done; fail for downloaded builds** | quarantined zip → `spctl`, `syspolicy_check`, first launch with an empty HOME | Gatekeeper rejects the build (`spctl`: rejected; `syspolicy_check`: "Notary Ticket Missing", Fatal). The first launch of the quarantined copy was killed (exit 137), and the extracted app was removed. This happened twice. Testers have to use Privacy & Security › Open Anyway or `xattr -dr com.apple.quarantine`, as described in the runbook. Without quarantine, the same build starts on an empty HOME (override-probe PASS). A real clean Mac is still pending. | `gatekeeper-internal-adhoc.txt` |
+| D7 | VoiceOver | **automated part pass; human pass pending** | `node scripts/ax-audit.mjs "<harness app>"` | Read through System Events from the real app (temp data dir). Welcome window: 8 controls. Compare with the sample open, reached by pressing **Open sample** through accessibility: 34 controls (22 buttons, 5 checkboxes, 3 pop-ups, 3 radios, 1 field). **0 without a name.** The audit fails if it reads no controls; a first version that read none was caught and fixed. It does not check what VoiceOver says, the reading order or the keyboard path. | `ax-audit.json` |
 | D8 | Guide smoke (human) | **pending** | — | The automated smoke passes the guide checks. A human pass has not been done. | `smoke-arm64-summary.txt` |
 | D9 | Native smoke (arm64 harness) | **pass** | `. scripts/arm64-env.sh && pnpm smoke` | 3 launches, `RESULT PASS` each time, 73 checks PASS, 0 FAIL. | `smoke-arm64-summary.txt` |
 | D10 | Robustness on the RC (kill loop, disk full) | **pending** | — | No RC exists yet. | — |
@@ -43,13 +43,13 @@ Full gates on the final tree: `pnpm check` exit 0 (clippy runs with and without 
 |---|---|---|---|
 | Security and privacy | 20 | 8.5 | A1–A3 pass. Open: imports made before this build keep raw copies; notes are stored as typed. |
 | Correctness (trace/compare) | 15 | 9.0 | B1–B3 pass. Open: a capture gap on a matched event gets no row note. |
-| Release engineering | 15 | 4.0 | Unsigned only. CI not yet run. No notarization and no clean install. |
+| Release engineering | 15 | 4.5 | The internal build has a valid ad-hoc signature, and release-check enforces it. No Developer ID, no notarization, CI not run, and a downloaded build is blocked by Gatekeeper. |
 | Performance | 10 | 9.5 | Load, compare and the footprint budget pass, measured on a full run with the gate in place. |
 | Reliability | 10 | 7.0 | Smoke passes on arm64. Kill loop and disk full not rerun on an RC. |
-| UX and accessibility | 10 | 6.0 | VoiceOver and the human Guide pass are pending. |
+| UX and accessibility | 10 | 7.0 | The automated accessibility audit finds no unnamed controls on 42 controls across 2 screens. The human VoiceOver and Guide passes are pending. |
 | Maintainability | 10 | 8.0 | Good test coverage and a CI file. The action list is split out of `App.tsx`, which is still large. |
 | Product validation | 10 | 2.0 | No end-to-end run on an RC and no pilot. |
-| **Total** | 100 | **69 / 100 = 6.9** | |
+| **Total** | 100 | **70.75 / 100 = 7.1** | |
 
 ## Handoff — what has to happen next
 

@@ -28,6 +28,10 @@ ditto -c -k --keepParent "<app>" BranchDesk-<ver>-internal-<rev>-arm64-unsigned.
 shasum -a 256 BranchDesk-*.zip > BranchDesk-*.zip.sha256
 ```
 
+Internal builds are signed **ad-hoc for the whole bundle** (`bundle.macOS.signingIdentity: "-"`). Without that, only the executable carries a linker signature and a downloaded copy reads as "damaged"; `release-check` now fails on that (`bundle signature valid`).
+
+**Opening an internal build (testers):** macOS 26 blocks and removes a downloaded, un-notarized app on first launch. After unzipping, either open **System Settings › Privacy & Security › Open Anyway**, or run `xattr -dr com.apple.quarantine "Branch Desk.app"`, then open it. Observed 2026-12-17 (`docs/perf/release-c/gatekeeper-internal-adhoc.txt`).
+
 `release-check` must print `release check passed`: no test-harness marker, bundle id unchanged, Agent chat unreachable, CSP and capabilities exactly as reviewed. Record its `--json` output, the archs and the SHA-256 with the build.
 
 ## 2. Release candidate (needs the certificate — maintainer only)

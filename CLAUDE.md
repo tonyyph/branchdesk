@@ -48,6 +48,7 @@
 | Disk-full gate (4 MB `hdiutil` image, recorder + store; not in `pnpm test`) | `BRANCHDESK_DISK_GATE=1 cargo test --manifest-path src-tauri/Cargo.toml --test disk_full -- --ignored --nocapture` |
 | Release `.app` (unsigned) + release check (no harness, Agent chat unreachable, CSP/capabilities as reviewed) | `pnpm bundle` |
 | Native arm64 build (toolchain in `~/.branchdesk-arm64`, output `src-tauri/target-arm64`) | `. scripts/arm64-env.sh && pnpm tauri build --bundles app` |
+| Accessibility audit (every control named; System Events, needs Accessibility permission; harness build, temp data dir) | `node scripts/ax-audit.mjs "<harness app>" [--json out]` |
 | Prove a release `.app` ignores the test variables / a harness `.app` honours them | `node scripts/override-probe.mjs "<app>" --expect release\|harness` |
 | Fixture drift check | `node scripts/gen-fixtures.mjs --check` |
 | Compare benchmark (release; record machine/arch from its first line) | `cargo run --release --example bench_compare --manifest-path src-tauri/Cargo.toml` |
