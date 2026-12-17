@@ -1,6 +1,6 @@
 # Branch Desk — release readiness
 
-Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted score 6.8 / 10** (target > 9.5). Internal beta builds can be used.
+Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted score 6.9 / 10** (target > 9.5). Internal beta builds can be used.
 
 - **Revision:** `release/beta-hardening` @ `9380e05` plus an uncommitted working tree. The `git diff HEAD | shasum -a 256` fingerprint is `c72ae93d56e4`, taken before the docs were added; the code is unchanged since then. Nothing is committed or pushed.
 - **Machine:** Apple M1 Max (MacBookPro18,2), 64 GB, macOS 26.4 (25E246). Native arm64 Rust 1.86.0 from `scripts/arm64-env.sh` (`host: aarch64-apple-darwin`, Rosetta = 0). Node 22.14.
@@ -19,10 +19,10 @@ Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted sco
 | C1 | Native arm64 build | **pass** | `. scripts/arm64-env.sh && pnpm bundle` | `lipo` reports arm64 only. Exe sha256 `39697a0d…0efb2b`. | `release-check-arm64.json` |
 | C2 | Load: 500 lines/s for 10 min | **pass** | `caffeinate -dims pnpm load --secs 600` | 300,307 received, 0 dropped. Ingest p95 107 ms (≤ 250). Select p95 37 ms (≤ 100). Burst of 20k/s: 0 dropped, 0 gaps. 30 stop/start cycles, no leftover pids. One input sample has max 101,493 ms (p99 35 ms); it looks like a stalled frame while the window was hidden and is not investigated. | `load-600s-release-2026-12-16T10-37-50.json` |
 | C3 | Compare ≤ 2 s | **pass** | `bench_compare` (arm64 release) | 20k events: parse + compare + DTO = 200 ms. 40k events: 409 ms. | `bench-compare-arm64.txt` |
-| C4 | Memory ≤ 350 MB (app + WebContent **physical footprint**; metric decided 2026-12-17, threshold unchanged) | **pass** | same load run | Footprint max **332 MB** ≤ 350 (RSS max 594 MB, reported only: it counts shared WebKit pages). `pnpm load` now fails the run when the footprint max is over 350; that check was added after this run, so the value comes from the recorded samples and was not re-measured. | load JSON `app_webcontent_footprint_mb`, `scripts/load.mjs` `MEMORY_BUDGET_MB` |
+| C4 | Memory ≤ 350 MB (app + WebContent **physical footprint**; metric decided 2026-12-17, threshold unchanged) | **pass** | `caffeinate -dims pnpm load --skip-build --secs 600` (gate built into `scripts/load.mjs`) | Rerun 2026-12-17 on `0.1.0-beta.1` with the gate in place: footprint max **289 MB** ≤ 350 → PASS. In the same run: 300,171 received, 0 dropped; ingest p95 107 ms; select p95 37 ms; burst 0 dropped / 0 gaps; 30 stop/start cycles, no leftover pids. RSS max 537 MB (reported only). An earlier rerun that day (`load-600s-release-2026-12-17T02-22-38.json`) failed with exit 3 after 180 s because the display turned off (09:10:50 in `pmset -g log`), so the WebView stopped drawing. Its footprint stayed at 184 MB. | `load-600s-release-2026-12-17T04-25-34.json` |
 | C5 | Bundle trim | **done** | `vite build` | Dropped the duplicate static Inter family and unused subsets (90 → 18 font files). Removed the unused `lottie-web`. Smoke code and Review load on demand. `dist` 2.4 → 1.3 MB; main JS 710 → 622 KB. | — |
 | C6 | Pause Review polling while hidden | **not done (decision)** | — | Pausing would merge the changes made while the app is hidden into one entry, which loses history. Measured cost: `git status` ≈ 20 ms per 3 s tick on this repo. Needs your call. | — |
-| C7 | Split large files | **pending** | — | `App.tsx` and `smoke.ts` are still very large. Not done this round. | — |
+| C7 | Split large files | **partly done** | `pnpm check`, `pnpm test` | The action list (menu bar, keys, ⌘K) moved from `App.tsx` to `features/shell/appActions.ts`, with tests for unique ids and shortcuts. `App.tsx` went from 1,462 to about 1,280 lines. `smoke.ts` (3,875 lines) was left as is: it is test-harness code, loaded only in smoke runs and never in release. | `src/features/shell/appActions.{ts,test.ts}` |
 | D1 | macOS CI | **written, not run** | `.github/workflows/macos.yml` | Runs gates, tests, release build, release-check, override probe, and an unsigned zip with sha256. It has not run on GitHub because nothing was pushed. | `.github/workflows/macos.yml` |
 | D2 | 5 ignored tests | **explained** | `pnpm test` | Keychain round trip (writes the login keychain), disk_full (`BRANCHDESK_DISK_GATE`), ios_device, android_device and demo_device (need real devices or simulators). None are run in this round. | — |
 | D3 | Internal build | **pass** | `ditto` + `shasum` | `src-tauri/target-arm64/internal/BranchDesk-0.1.0-internal-9380e05+wt-arm64-unsigned.zip`, sha256 `26a7ef33…cbfa65f8`, ad-hoc linker-signed. | `.zip.sha256` next to it |
@@ -44,16 +44,16 @@ Full gates on the final tree: `pnpm check` exit 0 (clippy runs with and without 
 | Security and privacy | 20 | 8.5 | A1–A3 pass. Open: imports made before this build keep raw copies; notes are stored as typed. |
 | Correctness (trace/compare) | 15 | 9.0 | B1–B3 pass. Open: a capture gap on a matched event gets no row note. |
 | Release engineering | 15 | 4.0 | Unsigned only. CI not yet run. No notarization and no clean install. |
-| Performance | 10 | 9.0 | Load, compare and the footprint budget pass. The 10-minute load has not been rerun with the new gate in place. |
+| Performance | 10 | 9.5 | Load, compare and the footprint budget pass, measured on a full run with the gate in place. |
 | Reliability | 10 | 7.0 | Smoke passes on arm64. Kill loop and disk full not rerun on an RC. |
 | UX and accessibility | 10 | 6.0 | VoiceOver and the human Guide pass are pending. |
-| Maintainability | 10 | 7.5 | Good test coverage and a CI file. Very large files remain. |
+| Maintainability | 10 | 8.0 | Good test coverage and a CI file. The action list is split out of `App.tsx`, which is still large. |
 | Product validation | 10 | 2.0 | No end-to-end run on an RC and no pilot. |
-| **Total** | 100 | **68 / 100 = 6.8** | |
+| **Total** | 100 | **69 / 100 = 6.9** | |
 
 ## Handoff — what has to happen next
 
-1. **Memory:** done. The metric is footprint (2026-12-17). Rerun `caffeinate -dims pnpm load` once so the new gate is exercised on a full run.
+1. **Memory:** done. The metric is footprint, and a full 10-minute run with the gate passes at 289 MB.
 2. **Developer ID certificate + notary credentials** → build the RC per `docs/release-runbook.md`, then do D4/D5.
 3. **Push the branch** (when you choose to) so that CI D1 runs once on GitHub.
 4. **Clean-Mac install, VoiceOver, Guide smoke** by a person on the RC (D6–D8), then the robustness reruns (D10).

@@ -48,8 +48,8 @@ import type { SessionState, View } from "./features/session/session";
 import { useTheme } from "./features/settings/theme";
 import { ActionPalette } from "./features/shell/ActionPalette";
 import { CommandButton } from "./features/shell/CommandButton";
-import { clickAction, focusFind, useCommands } from "./features/shell/commands";
-import type { Action } from "./features/shell/commands";
+import { clickAction } from "./features/shell/commands";
+import { useAppActions } from "./features/shell/appActions";
 import { useZoom } from "./features/shell/zoom";
 import {
   SIDEBAR,
@@ -622,220 +622,33 @@ export default function App() {
     if (seen) markDone(seen.split(",") as StepId[]);
   }, [seen]);
 
-  const actions: Action[] = [
-    {
-      id: "palette",
-      label: "Show all actions",
-      group: "Find",
-      key: "k",
-      enabled: true,
-      run: () => setPaletteOpen(true)
-    },
-    {
-      id: "find",
-      label: "Find in this view",
-      group: "Find",
-      key: "f",
-      enabled: true,
-      run: () => {
-        if (!focusFind())
-          setNotice(
-            `${VIEW_LABEL[view]} has nothing to search. Compare, Notes and Live do.`
-          );
-      }
-    },
-    ...ORDER.map((v, i): Action => {
-      const why = canShow(v);
-      return {
-        id: `view:${v}`,
-        label: `Go to ${VIEW_LABEL[v]}`,
-        group: "Go to",
-        key: String(i + 1),
-        enabled: why === null,
-        ...(why ? { disabledReason: why } : {}),
-        run: () => goTo(v)
-      };
-    }),
-    {
-      id: "view:review",
-      label: "Go to Review",
-      group: "Go to",
-      key: "r",
-      shift: true,
-      enabled: canShow("review") === null,
-      disabledReason: "the workspace store is unavailable",
-      run: () => goTo("review")
-    },
-    {
-      id: "jump_first_difference",
-      label: "Jump to first difference",
-      group: "Compare",
-      key: "j",
-      enabled: canShow("compare") === null,
-      disabledReason: "open a comparison first",
-      run: () =>
-        goAndClick(
-          "compare",
-          "jump-first-difference",
-          "These runs have no difference to jump to."
-        )
-    },
-    {
-      id: "new_investigation",
-      label: "New investigation",
-      group: "File",
-      key: "n",
-      enabled: storeReady,
-      disabledReason: "the workspace store is unavailable",
-      run: () => void onCreate()
-    },
-    {
-      id: "open_repository",
-      label: "Open repository…",
-      group: "File",
-      key: "o",
-      enabled: storeReady,
-      disabledReason: "the workspace store is unavailable",
-      run: () => void onOpenRepository()
-    },
-    {
-      id: "import_run",
-      label: "Import a run file…",
-      group: "File",
-      key: "o",
-      shift: true,
-      enabled: !!inv && storeReady,
-      disabledReason: "open an investigation first",
-      run: () =>
-        goAndClick(
-          "runs",
-          "import-run",
-          "Open an investigation to import a run file."
-        )
-    },
-    {
-      id: "export_markdown",
-      label: "Export as Markdown…",
-      group: "File",
-      key: "e",
-      shift: true,
-      enabled: !!inv && storeReady,
-      disabledReason: "open an investigation first",
-      run: () => goTo("export")
-    },
-    {
-      id: "open_sample",
-      label: "Open sample investigation",
-      group: "File",
-      enabled: sample.status !== "loading" && store.status !== "loading",
-      run: () => void onOpenSample()
-    },
-    {
-      id: "show_welcome",
-      label: "Show the welcome window",
-      group: "File",
-      enabled: mode === "workspace",
-      disabledReason: "it is open",
-      run: () => setMode("launcher")
-    },
-    {
-      id: "open_settings",
-      label: "Open settings",
-      group: "View",
-      key: ",",
-      enabled: true,
-      run: () => openPanel("settings")
-    },
-    {
-      id: "show_notifications",
-      label:
-        unread > 0
-          ? `Show notifications (${unread} new)`
-          : "Show notifications",
-      group: "View",
-      enabled: true,
-      run: () => openPanel("notifications")
-    },
-    ...(AGENT_DEMO
-      ? [
-          {
-            id: "open_agent",
-            label: "Open agent chat",
-            group: "View",
-            enabled: true,
-            run: () => openPanel("agent")
-          } satisfies Action
-        ]
-      : []),
-    {
-      id: "toggle_sidebar",
-      label: sidebarHidden ? "Show sidebar" : "Hide sidebar",
-      group: "View",
-      key: "\\",
-      enabled: true,
-      run: toggleSidebar
-    },
-    {
-      id: "zoom_in",
-      label: "Zoom in",
-      group: "View",
-      key: "=",
-      enabled: zoom.zoom < 2,
-      run: () => zoom.step(1)
-    },
-    {
-      id: "zoom_out",
-      label: "Zoom out",
-      group: "View",
-      key: "-",
-      enabled: zoom.zoom > 0.75,
-      run: () => zoom.step(-1)
-    },
-    {
-      id: "zoom_reset",
-      label: `Actual size (now ${Math.round(zoom.zoom * 100)} %)`,
-      group: "View",
-      key: "0",
-      enabled: true,
-      run: () => zoom.step(0)
-    },
-    ...(["system", "light", "dark"] as const).map(
-      (t): Action => ({
-        id: `theme:${t}`,
-        label:
-          t === "system" ? "Use the system appearance" : `Use ${t} appearance`,
-        group: "Appearance",
-        enabled: theme !== t,
-        disabledReason: "in use",
-        run: () => setTheme(t)
-      })
-    ),
-    {
-      id: "shortcuts",
-      label: "Keyboard shortcuts",
-      group: "Help",
-      key: "/",
-      enabled: true,
-      run: () => setPaletteOpen(true)
-    },
-    {
-      id: "guide",
-      label: "Branch Desk guide",
-      group: "Help",
-      key: "?",
-      shift: true,
-      enabled: true,
-      run: () => openGuide()
-    },
-    {
-      id: "export_diagnostics",
-      label: "Export diagnostics…",
-      group: "Help",
-      enabled: true,
-      run: () => setDiagOpen(true)
-    }
-  ];
-  useCommands(actions);
+  const actions = useAppActions({
+    view,
+    viewLabel: VIEW_LABEL,
+    order: ORDER,
+    canShow,
+    goTo,
+    goAndClick,
+    storeReady,
+    hasInvestigation: !!inv,
+    sampleCanOpen: sample.status !== "loading" && store.status !== "loading",
+    inWorkspace: mode === "workspace",
+    unread,
+    sidebarHidden,
+    zoom,
+    theme,
+    openPalette: () => setPaletteOpen(true),
+    setNotice,
+    onCreate,
+    onOpenRepository,
+    onOpenSample,
+    showWelcome: () => setMode("launcher"),
+    openPanel,
+    toggleSidebar,
+    setTheme,
+    openGuide,
+    openDiagnostics: () => setDiagOpen(true),
+  });
   // "Go to …" buttons inside empty states
   useEffect(() => onGoToView((v) => setView(v)), [setView]);
 
