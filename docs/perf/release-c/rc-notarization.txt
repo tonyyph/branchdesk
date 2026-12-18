@@ -1,0 +1,26 @@
+RC notarization check, 2026-12-18 (scripts/release-rc.sh, then a quarantined re-check of the zip)
+
+{"status":"Accepted","id":"bc195001-f2ed-4a3b-ae93-783ce09ab383","message":"Processing complete"}
+/Users/tony/branchdesk/src-tauri/target-arm64/release/bundle/macos/Branch Desk.app: accepted
+== staple and verify
+Authority=Apple Root CA
+Authority=Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ)
+Authority=Developer ID Certification Authority
+identity: Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ)
+RC ready: /Users/tony/branchdesk/src-tauri/target-arm64/rc/BranchDesk-0.1.0-beta.1-7a0ce2a+wt-arm64.zip
+signature: Identifier=dev.branchdesk.desktop | Format=app bundle with Mach-O thin (arm64) | Signature size=9051 | Authority=Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ) | Authority=Developer ID Certification Authority | Authority=Apple Root CA | TeamIdentifier=YC5GD8U2GQ | Runtime Version=26.4.0
+source=Notarized Developer ID
+TeamIdentifier=YC5GD8U2GQ
+The staple and validate action worked!
+The validate action worked!
+
+zip sha256: 42f0967f5dd0f0fd7d5e49d5ff976006567e4fedd2c24ae857ba91593fea21ea
+
+Quarantined copy (ditto -x -k, com.apple.quarantine set):
+  stapler validate: The validate action worked!
+  spctl -a -vvv -t exec: accepted, source=Notarized Developer ID, origin=Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ)
+
+Notary log: not fetched (notarytool log: no Keychain password item for profile branchdesk-notary at 04:18 and again at re-try; submission status Accepted, id bc195001-f2ed-4a3b-ae93-783ce09ab383).
+
+Notary log (fetched 2026-12-18): status Accepted, statusSummary "Ready for distribution", issues: None.
+First launch of the quarantined RC (override-probe --expect release, temp HOME): exit 0, store created under the temp HOME, test variables ignored → PASS.

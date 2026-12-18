@@ -31,7 +31,17 @@ for (const job of jobs) {
     const base = () => {
       let s = sharp(src).rotate();
       if (job.region) s = s.extract(job.region);
-      return s.resize({ width: w }).modulate({ saturation: 1.04 });
+      // fresh daylight grade: pull the dry yellow grass toward green, lift the
+      // shadows on the hills, a little more colour (no hue turn: it pushes the sky to violet)
+      return s
+        .resize({ width: w })
+        .recomb([
+          [0.84, 0.1, 0.06],
+          [-0.04, 1.12, -0.04],
+          [-0.02, 0.04, 1.02],
+        ])
+        .linear(0.86, 30)
+        .modulate({ brightness: 1.05, saturation: 1.22 });
     };
     await base().avif({ quality: 52, effort: 6 }).toFile(`${out}${job.name}-${w}.avif`);
     await base().webp({ quality: 74 }).toFile(`${out}${job.name}-${w}.webp`);

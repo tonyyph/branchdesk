@@ -1,6 +1,6 @@
 # Branch Desk — release readiness
 
-Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted score 7.1 / 10** (target > 9.5). Internal beta builds can be used.
+Last updated 2026-12-18. **Verdict: not ready for a public release. Weighted score 7.7 / 10** (target > 9.5). Internal beta builds can be used.
 
 - **Revision:** `release/beta-hardening` @ `9380e05` plus an uncommitted working tree. The `git diff HEAD | shasum -a 256` fingerprint is `c72ae93d56e4`, taken before the docs were added; the code is unchanged since then. Nothing is committed or pushed.
 - **Machine:** Apple M1 Max (MacBookPro18,2), 64 GB, macOS 26.4 (25E246). Native arm64 Rust 1.86.0 from `scripts/arm64-env.sh` (`host: aarch64-apple-darwin`, Rosetta = 0). Node 22.14.
@@ -26,13 +26,13 @@ Last updated 2026-12-17. **Verdict: not ready for a public release. Weighted sco
 | D1 | macOS CI | **written, not run** | `.github/workflows/macos.yml` | The branch is pushed (`7a0ce2a` on origin), but the workflow only starts on a push to `master` or on a pull request, so it has not run yet (`gh run list`: none). The repo is public. | `.github/workflows/macos.yml` |
 | D2 | 5 ignored tests | **explained** | `pnpm test` | Keychain round trip (writes the login keychain), disk_full (`BRANCHDESK_DISK_GATE`), ios_device, android_device and demo_device (need real devices or simulators). None are run in this round. | — |
 | D3 | Internal build | **pass** (re-made 2026-12-17) | `pnpm bundle` (arm64 env) + `ditto` + `shasum` | `0.1.0-beta.1`. **The whole bundle is now signed ad-hoc** (`signingIdentity: "-"`, hardened runtime, sealed resources). Before this, only the linker-signed executable carried a signature and `codesign --verify` failed with "code has no resources but signature indicates they must be present"; `release-check` now fails on that (`bundle signature valid`), and it catches the old zip. New zip: `src-tauri/target-arm64/internal/BranchDesk-0.1.0-beta.1-internal-7a0ce2a+wt-arm64-adhoc.zip`, sha256 `17266865…aeef0`. | `release-check-arm64.json`, `gatekeeper-internal-adhoc.txt` |
-| D4 | Signing (Developer ID) | **pending** | `security find-identity -v -p codesigning` | This Mac has 4 *Apple Development* identities and **no Developer ID Application** identity. Apple Development cannot sign builds for distribution. | — |
-| D5 | Notarization | **pending** | — | Needs D4 and an Apple account. | — |
-| D6 | Clean install | **partly done; fail for downloaded builds** | quarantined zip → `spctl`, `syspolicy_check`, first launch with an empty HOME | Gatekeeper rejects the build (`spctl`: rejected; `syspolicy_check`: "Notary Ticket Missing", Fatal). The first launch of the quarantined copy was killed (exit 137), and the extracted app was removed. This happened twice. Testers have to use Privacy & Security › Open Anyway or `xattr -dr com.apple.quarantine`, as described in the runbook. Without quarantine, the same build starts on an empty HOME (override-probe PASS). A real clean Mac is still pending. | `gatekeeper-internal-adhoc.txt` |
+| D4 | Signing (Developer ID) | **pass** (2026-12-18) | `scripts/release-rc.sh` | RC signed with *Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ)*, hardened runtime, chain Developer ID CA → Apple Root CA. `codesign --verify --deep --strict` and release-check pass before and after notarization. | `rc-notarization.txt` |
+| D5 | Notarization | **pass** (2026-12-18) | `notarytool submit --wait`, `stapler staple/validate`, `spctl` | Submission `bc195001-…` **Accepted** (Apple took about 15 h). Ticket stapled. `spctl`: accepted, `source=Notarized Developer ID`. Version `0.1.0-beta.1` was accepted as is. RC zip: `src-tauri/target-arm64/rc/BranchDesk-0.1.0-beta.1-7a0ce2a+wt-arm64.zip`, sha256 `42f0967f…ea21ea`. Notary log: "Ready for distribution", issues: none (`…-notary-log.json` next to the zip). | `rc-notarization.txt` |
+| D6 | Clean install | **pass on this Mac; real clean Mac pending** | quarantined RC zip → `stapler validate`, `spctl`, `override-probe --expect release` (empty HOME) | The RC zip, extracted with `ditto` and marked quarantined, is accepted by Gatekeeper as *Notarized Developer ID* (the ad-hoc build was rejected), and its first launch on an empty HOME runs (exit 0, store created, test variables ignored). Still pending: double-click install on a different Mac that never had a build. | `rc-notarization.txt`, `gatekeeper-internal-adhoc.txt` |
 | D7 | VoiceOver | **automated part pass; human pass pending** | `node scripts/ax-audit.mjs "<harness app>"` | Read through System Events from the real app (temp data dir). Welcome window: 8 controls. Compare with the sample open, reached by pressing **Open sample** through accessibility: 34 controls (22 buttons, 5 checkboxes, 3 pop-ups, 3 radios, 1 field). **0 without a name.** The audit fails if it reads no controls; a first version that read none was caught and fixed. It does not check what VoiceOver says, the reading order or the keyboard path. | `ax-audit.json` |
 | D8 | Guide smoke (human) | **pending** | — | The automated smoke passes the guide checks. A human pass has not been done. | `smoke-arm64-summary.txt` |
 | D9 | Native smoke (arm64 harness) | **pass** | `. scripts/arm64-env.sh && pnpm smoke` | 3 launches, `RESULT PASS` each time, 73 checks PASS, 0 FAIL. | `smoke-arm64-summary.txt` |
-| D10 | Robustness on the RC (kill loop, disk full) | **pending** | — | No RC exists yet. | — |
+| D10 | Robustness on the RC tree (kill loop, disk full) | **pass** (2026-12-18) | `pnpm load --kill-loop` (harness build of the RC tree + palette CSS), disk_full gate | Kill loop: 10 × SIGKILL while writing and capturing; `integrity ok`, 11 pins / 589 notes kept, groups left by a kill are ended at the next launch; PASS. disk_full: 1 passed. | `kill-loop-release-2026-12-18T09-31-13.json` |
 | E | Live Capture → Compare end to end, pilot | **pending** | — | Needs A–D on an RC. No pilot data exists and none was made up. | — |
 
 Full gates on the final tree: `pnpm check` exit 0 (clippy runs with and without `test-harness`). `pnpm test` exit 0: vitest **113/113**, cargo **209 passed / 0 failed / 5 ignored**. `node scripts/gen-fixtures.mjs --check`: up to date.
@@ -43,18 +43,18 @@ Full gates on the final tree: `pnpm check` exit 0 (clippy runs with and without 
 |---|---|---|---|
 | Security and privacy | 20 | 8.5 | A1–A3 pass. Open: imports made before this build keep raw copies; notes are stored as typed. |
 | Correctness (trace/compare) | 15 | 9.0 | B1–B3 pass. Open: a capture gap on a matched event gets no row note. |
-| Release engineering | 15 | 4.5 | The internal build has a valid ad-hoc signature, and release-check enforces it. No Developer ID, no notarization, CI not run, and a downloaded build is blocked by Gatekeeper. |
+| Release engineering | 15 | 7.5 | The RC is Developer ID signed, notarized (Accepted, no issues), stapled; a quarantined copy passes Gatekeeper and starts on an empty HOME. The CI steps pass locally (check, test, fixtures), but GitHub CI has not run and no second Mac was tried. |
 | Performance | 10 | 9.5 | Load, compare and the footprint budget pass, measured on a full run with the gate in place. |
-| Reliability | 10 | 7.0 | Smoke passes on arm64. Kill loop and disk full not rerun on an RC. |
+| Reliability | 10 | 9.0 | Smoke passes on arm64; kill loop and disk full pass on the RC tree. |
 | UX and accessibility | 10 | 7.0 | The automated accessibility audit finds no unnamed controls on 42 controls across 2 screens. The human VoiceOver and Guide passes are pending. |
 | Maintainability | 10 | 8.0 | Good test coverage and a CI file. The action list is split out of `App.tsx`, which is still large. |
 | Product validation | 10 | 2.0 | No end-to-end run on an RC and no pilot. |
-| **Total** | 100 | **70.75 / 100 = 7.1** | |
+| **Total** | 100 | **77.25 / 100 = 7.7** | |
 
 ## Handoff — what has to happen next
 
 1. **Memory:** done. The metric is footprint, and a full 10-minute run with the gate passes at 289 MB.
-2. **Developer ID certificate + notary credentials** → build the RC per `docs/release-runbook.md`, then do D4/D5.
+2. **Developer ID + notarization:** done on 2026-12-18 (D4/D5 pass). Notary log fetched: no issues.
 3. **Push the branch** (when you choose to) so that CI D1 runs once on GitHub.
 4. **Clean-Mac install, VoiceOver, Guide smoke** by a person on the RC (D6–D8), then the robustness reruns (D10).
 5. **Review polling while hidden (C6):** keep it as is, or pause it and accept merged history.

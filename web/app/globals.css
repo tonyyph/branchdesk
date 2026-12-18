@@ -391,7 +391,7 @@ kbd {
   width: min(1560px, 118vw);
   height: 700px;
   transform: translate(-50%, -50%);
-  background: radial-gradient(closest-side, rgba(242, 247, 255, var(--veil, 0.84)) 0%, rgba(242, 247, 255, calc(var(--veil, 0.84) * 0.82)) 48%, rgba(242, 247, 255, 0) 100%);
+  background: radial-gradient(closest-side, rgba(242, 247, 255, var(--veil, 0.74)) 0%, rgba(242, 247, 255, calc(var(--veil, 0.74) * 0.82)) 48%, rgba(242, 247, 255, 0) 100%);
   pointer-events: none;
 }
 .hero-inner {
@@ -475,7 +475,7 @@ kbd {
   .hero::before {
     width: 170vw;
     height: 560px;
-    --veil: 0.82;
+    --veil: 0.76;
   }
   /* intentional break: "Find where / they diverge." (no lone word) */
   .hero-chunk {
@@ -1442,7 +1442,7 @@ kbd {
 }
 @media (min-width: 701px) and (max-width: 1099px) {
   .hero::before {
-    --veil: 0.95;
+    --veil: 0.88;
     width: 130vw;
   }
 }

@@ -656,6 +656,14 @@ Pending: smoke as above; welcome window with 4 actions not looked at (estimated 
 - `src/assets/branchdesk-icon.png` (welcome window, sidebar, README): the supplied 256 px image unchanged.
 - Verified: `pnpm check` passes; `pnpm tauri build --debug --bundles app` bundles the new `icon.icns` (byte-equal). Pending: the Dock and Finder look on a running app. An offline `NSWorkspace.icon` render of an unsigned temp bundle puts both the old and the new icon on the same light plate, so it does not answer whether the Dock shows a plate.
 
+## Palette "Lagoon / Reef" — Maldives water (not committed) · 2026-12-17
+
+- Asked by the person: the app felt dark and yellow; first pass (cool "Daylight / Slate") was still too dark — wanted "màu nước biển Maldives". `src/ui/tokens.css` (+ two lines of `src/ui/glass.css`) only; no component or Rust change.
+- Light "Lagoon" (was Linen): turquoise-white (`--bg #edf9f8`, `--surface #fbfefe`, `--text #0a2a31`), accent deep turquoise `#00737f` (was champagne `#7a5c23`), selection `#d2f1ef`, focus `#008491`; scene lagoon (`--scene-deep #5fd3d0`, `--scene-tint #9ee9e2`, light white).
+- Dark "Reef" (was Moss Graphite `#0c0d0b`): lit sea teal, never black (`--bg #0f3540`, `--surface #16434f`, `--text #f0fdfc`), accent `#6ef0e6`, selection `#18535d`; data hues lightened to stay ≥ 4.5:1 on teal (changed `#d8ccff`, added `#6ff0bf`, missing `#ffb3bd`, warn `#ffd08a`, info `#a8d4ff`, cyan `#7ff0ff`) with teal-tinted soft backgrounds; glass rims/sheen aqua; scene `#072a33` / `#14505d`, light `#9ff5ec`.
+- Primary button gradient `#a8f2ec → #4fd8d0 → #16b3b8`, ink `#04262c` (`--on-gold`, name kept). Increase Contrast and on-glass hairlines retuned.
+- Checked: `audit.py --tokens` 62/62; extra pairs (text, muted, faint, accent and every data hue on bg/panel/surface/elevated/hover/sel/sel-inactive/sunken, both themes; button inks; data inks on their soft backgrounds) all ≥ 4.5:1. vitest 115/115, ESLint clean. Looked at the web preview (mocked IPC, :1420) welcome + Compare, light and dark; before/after in `docs/screenshots/palette-maldives/`. **Not verified natively**: `pnpm smoke`/`smoke:shots` not run (native vibrancy chrome and the WebGL scene on the Mac still need a look). The installed 0.1.0-beta.1 app has the old palette until it is rebuilt.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.

@@ -1,11 +1,13 @@
 /* Branch Desk design tokens — the one place values are defined.
 
-   Palette: Champagne Gold on warm organic neutrals — Moss Graphite (dark) /
-   Linen (light). Champagne Gold for commands and selection; the data hues
+   Palette: Maldives water — Lagoon (light: shallow turquoise over white sand
+   light) / Reef (dark: deep but lit sea teal, never black), turquoise for
+   commands and selection (changed 2026-12-17 from the warm Linen / Moss
+   Graphite + Champagne Gold, which read dark and yellow); the data hues
    (cyan secondary, violet "changed", green added, red missing) are kept from
    ION because they carry meaning in a comparison. Spacing, radius, type and
    motion scales are still ION's (.claude/skills/macos-design-system/assets/ion.json).
-   Material: liquid glass over a natural-light scene (see the glass block
+   Material: liquid glass over a lagoon scene (see the glass block
    and src/ui/glass.css); opaque surfaces with Reduce Transparency.
 
    Appearance is resolved once, at the window boundary: theme.ts sets
@@ -80,41 +82,41 @@
   --overlay-blur: blur(28px) saturate(180%);
 
   /* fixed swatches of each theme (Settings › Appearance shows both at once) */
-  --swatch-light-nav: #edf1f7;
+  --swatch-light-nav: #e1f4f3;
   --swatch-light-surface: #ffffff;
-  --swatch-dark-nav: #0e1118;
-  --swatch-dark-surface: #141821;
+  --swatch-dark-nav: #123b47;
+  --swatch-dark-surface: #16434f;
 }
 
-/* ===================== Linen (light) ===================== */
+/* ===================== Lagoon (light) ===================== */
 :root {
   color-scheme: light;
-  --bg: #f2efe8; /* background: window */
-  --panel: #ebe7de; /* backgroundSecondary: navigation */
-  --surface: #fdfcf9; /* surface: working area */
+  --bg: #edf9f8; /* background: window */
+  --panel: #e1f4f3; /* backgroundSecondary: navigation */
+  --surface: #fbfefe; /* surface: working area */
   --surface-elevated: #ffffff; /* transient panels */
-  --sunken: #eeeae2;
-  --surface-hover: #ece8de;
-  --line: #e1dbcf;
-  --line-soft: #ebe6dc;
-  --line2: #c9c1b0;
-  --rail: #a39b88;
-  --text: #1c1a15;
-  --muted: #5a5346;
-  --faint: #6a6355; /* * ION #66738a */
-  --disabled: #a8a090;
-  --accent: #7a5c23;
-  --accent-hover: #684e1c;
-  --accent-pressed: #564015;
+  --sunken: #e6f5f4;
+  --surface-hover: #d9f0ef;
+  --line: #cfe6e5;
+  --line-soft: #dff0ef;
+  --line2: #a9cfcd;
+  --rail: #7fb0ae;
+  --text: #0a2a31;
+  --muted: #355961;
+  --faint: #466a72; /* * ION #66738a */
+  --disabled: #9fc1c1;
+  --accent: #00737f;
+  --accent-hover: #00616b;
+  --accent-pressed: #004f58;
   --on-accent: #ffffff;
-  --accent-soft: #f4ecda;
-  --sel: #f1e6cf;
-  --sel-inactive: #e8e3d9; /* selection while the window is in the background */
-  /* the selected row's gold bar on its leading edge (≥ 3:1 on --sel in both
+  --accent-soft: #d8f4f2;
+  --sel: #d2f1ef;
+  --sel-inactive: #e3ecec; /* selection while the window is in the background */
+  /* the selected row's turquoise bar on its leading edge (≥ 3:1 on --sel in both
      appearances); grey while the window is in the background */
   --sel-mark: inset 3px 0 0 var(--accent);
   --sel-mark-inactive: inset 3px 0 0 var(--faint);
-  --focus: #a17c36;
+  --focus: #008491;
   --chg: #7946d9;
   --chg-soft: #f3edff;
   --add: #087653;
@@ -126,18 +128,18 @@
   --info: #1764c0;
   --info-soft: #e5f0ff;
   --src2: #08677d; /* * ION cyan 800; #007e99 is 4.0:1 on sel */
-  --amber: #c99a4a;
+  --amber: #c99a4a; /* data highlight only, not the brand accent */
 
-  --gradient-primary: linear-gradient(135deg, #f3e3bd, #d8b878 55%, #b8914a);
-  --gradient-tech: linear-gradient(135deg, #7a5c23, #08677d);
-  --gradient-ai: linear-gradient(135deg, #08677d, #7a5c23, #7946d9);
-  --glow-primary: 0 0 24px #c9a55c33;
+  --gradient-primary: linear-gradient(135deg, #a8f2ec, #4fd8d0 55%, #16b3b8);
+  --gradient-tech: linear-gradient(135deg, #00737f, #1764c0);
+  --gradient-ai: linear-gradient(135deg, #00737f, #1764c0, #7946d9);
+  --glow-primary: 0 0 24px #2cc7c933;
 
   /* one ink for every shadow and tint, so they share ION's cool hue */
-  --ink: 46 38 22;
+  --ink: 6 52 60;
   --hover: rgb(var(--ink) / 4%);
   --press: rgb(var(--ink) / 7%);
-  --backdrop: rgb(28 24 16 / 22%);
+  --backdrop: rgb(4 40 46 / 22%);
   --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(var(--ink) / 5%) 5px 6px);
   --shadow-xs: 0 1px 2px rgb(var(--ink) / 4%);
   --shadow-sm: 0 2px 8px rgb(var(--ink) / 4%), 0 1px 2px rgb(var(--ink) / 5%);
@@ -158,7 +160,7 @@
 
   /* chrome (top bar, sidebar): native vibrancy in the app, solid elsewhere */
   --chrome: var(--panel);
-  --chrome-line: rgb(46 38 22 / 10%);
+  --chrome-line: rgb(6 52 60 / 10%);
   --chrome-field: rgb(var(--ink) / 6%);
   --on-chrome-card: rgb(255 255 255 / 62%);
   --overlay: rgb(255 255 255 / 82%);
@@ -186,17 +188,17 @@
 
 
 /* ---- liquid glass (html[data-glass=on]; Reduce Transparency → off) ----
-   Scene: linen ground, sage in the hollows, soft daylight from the top left.
+   Scene: shallow lagoon — turquoise water over white sand, sun from the top left.
    Glass: thick and clear; dense where data sits, lighter on navigation. */
 :root {
-  --scene-deep: #d6ccb6;
-  --scene-mid: #f3eee3;
-  --scene-tint: #c9d6c2;
-  --scene-light: #f4cf86;
-  --glass-nav: rgb(253 251 246 / 46%);
-  --glass-side: rgb(253 251 246 / 62%); /* sidebar: small labels, so denser than the welcome card */
-  --glass-content: rgb(253 252 249 / 95%); /* the work card: near solid, so data sits on a calm, even ground */
-  --glass-float: rgb(255 254 251 / 74%);
+  --scene-deep: #5fd3d0;
+  --scene-mid: #ecfcfa;
+  --scene-tint: #9ee9e2;
+  --scene-light: #ffffff;
+  --glass-nav: rgb(248 255 254 / 46%);
+  --glass-side: rgb(248 255 254 / 62%); /* sidebar: small labels, so denser than the welcome card */
+  --glass-content: rgb(251 254 254 / 95%); /* the work card: near solid, so data sits on a calm, even ground */
+  --glass-float: rgb(250 255 254 / 74%);
   --glass-pill: rgb(255 255 255 / 72%);
   --glass-filter: blur(22px) saturate(160%);
   --glass-filter-soft: blur(12px) saturate(150%);
@@ -207,57 +209,57 @@
   --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 255 255 / 55%), transparent 55%);
   --glass-drop: 0 1px 2px rgb(var(--ink) / 6%), 0 18px 48px -18px rgb(var(--ink) / 28%);
   --radius-card: 16px;
-  --on-gold: #1b1507; /* ink on the champagne gold gradient, both themes */
+  --on-gold: #04262c; /* ink on the primary turquoise gradient, both themes (name kept for older rules) */
   --card-gap: 8px;
 }
 
-/* ===================== Moss Graphite (dark) ===================== */
+/* ===================== Reef (dark) ===================== */
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --bg: #0c0d0b;
-  --panel: #121311;
-  --surface: #171915;
-  --surface-elevated: #1f211c;
-  --sunken: #10110f;
-  --surface-hover: #272922;
-  --line: #2c2e28;
-  --line-soft: #21231e;
-  --line2: #3e4138;
-  --rail: #585b50;
-  --text: #f4f0e7;
-  --muted: #b6af9f;
-  --faint: #958e7f; /* * ION #7d8aa3 */
-  --disabled: #585b50;
-  --accent: #e3c58b;
-  --accent-hover: #eed6a7;
-  --accent-pressed: #c9a86a;
-  --on-accent: #1b1507;
-  --accent-soft: #2d2819;
-  --sel: #2d2819;
-  --sel-inactive: #23251f;
-  --focus: #e3c58b;
-  --chg: #b49aff;
-  --chg-soft: #241a3d;
-  --add: #38d9a2;
-  --add-soft: #102d26;
-  --miss: #ff7185;
-  --miss-soft: #351b26;
-  --warn: #f5ba53;
-  --warn-soft: #302619;
-  --info: #64adff;
-  --info-soft: #142942;
-  --src2: #36d5ef;
+  --bg: #0f3540;
+  --panel: #123b47;
+  --surface: #16434f;
+  --surface-elevated: #1c4d5a;
+  --sunken: #0c2d37;
+  --surface-hover: #225764;
+  --line: #2a5e6a;
+  --line-soft: #1e4c58;
+  --line2: #3a7280;
+  --rail: #5a919c;
+  --text: #f0fdfc;
+  --muted: #bfe0e2;
+  --faint: #acd4d8; /* * ION #7d8aa3 */
+  --disabled: #5a8a93;
+  --accent: #6ef0e6;
+  --accent-hover: #9af6ef;
+  --accent-pressed: #4fdcd2;
+  --on-accent: #042a30;
+  --accent-soft: #18535d;
+  --sel: #18535d;
+  --sel-inactive: #1f4a55;
+  --focus: #6ef0e6;
+  --chg: #d8ccff;
+  --chg-soft: #2c3560;
+  --add: #6ff0bf;
+  --add-soft: #124a44;
+  --miss: #ffb3bd;
+  --miss-soft: #4a2c3a;
+  --warn: #ffd08a;
+  --warn-soft: #3d3d2c;
+  --info: #a8d4ff;
+  --info-soft: #17405e;
+  --src2: #7ff0ff;
   --amber: #e8c07a;
 
-  --gradient-primary: linear-gradient(135deg, #f6e7c4, #e3c58b 55%, #bf9a58);
-  --gradient-tech: linear-gradient(135deg, #e3c58b, #36d5ef);
-  --gradient-ai: linear-gradient(135deg, #36d5ef, #e3c58b, #b49aff);
-  --glow-primary: 0 0 24px #e3c58b2e;
+  --gradient-primary: linear-gradient(135deg, #a8f2ec, #4fd8d0 55%, #16b3b8);
+  --gradient-tech: linear-gradient(135deg, #6ef0e6, #a8d4ff);
+  --gradient-ai: linear-gradient(135deg, #6ef0e6, #a8d4ff, #d8ccff);
+  --glow-primary: 0 0 24px #6ef0e62e;
 
   --ink: 0 0 0;
   --hover: rgb(255 255 255 / 4.5%);
   --press: rgb(255 255 255 / 8%);
-  --backdrop: rgb(6 6 4 / 55%);
+  --backdrop: rgb(2 20 26 / 55%);
   --hatch: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 4.5%) 5px 6px);
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-sm: 0 4px 16px rgb(0 0 0 / 15%), 0 1px 2px rgb(0 0 0 / 25%);
@@ -278,25 +280,25 @@
   --chrome-line: rgb(255 255 255 / 8%);
   --chrome-field: rgb(255 255 255 / 7%);
   --on-chrome-card: rgb(255 255 255 / 5%);
-  --overlay: rgb(31 33 28 / 80%);
+  --overlay: rgb(24 72 84 / 80%);
 }
 
-/* liquid glass, dark: deep moss-charcoal water, warm light breaking through */
+/* liquid glass, dark: deep lit reef water, sunlight breaking through the surface */
 :root[data-appearance="dark"] {
-  --scene-deep: #060807;
-  --scene-mid: #1d261f;
-  --scene-tint: #27403a;
-  --scene-light: #f0cf92;
-  --glass-nav: rgb(20 22 18 / 40%);
-  --glass-side: rgb(16 18 14 / 80%);
-  --glass-content: rgb(20 22 18 / 94%);
-  --glass-float: rgb(30 32 27 / 72%);
-  --glass-pill: rgb(24 26 21 / 66%); /* dark pills over the light shafts keep their labels readable */
+  --scene-deep: #072a33;
+  --scene-mid: #14505d;
+  --scene-tint: #1c8a8a;
+  --scene-light: #9ff5ec;
+  --glass-nav: rgb(16 58 70 / 40%);
+  --glass-side: rgb(16 56 68 / 80%);
+  --glass-content: rgb(20 64 76 / 94%);
+  --glass-float: rgb(28 78 90 / 72%);
+  --glass-pill: rgb(18 60 72 / 66%); /* dark pills over the light shafts keep their labels readable */
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(0 0 0 / 35%),
-    inset 0 0 0 1px rgb(255 255 255 / 6%), inset 0 0 28px rgb(255 236 200 / 5%), inset 0 18px 36px -28px rgb(255 240 210 / 18%);
-  --glass-rim-light: rgb(255 240 210 / 46%);
+    inset 0 0 0 1px rgb(255 255 255 / 6%), inset 0 0 28px rgb(190 255 248 / 5%), inset 0 18px 36px -28px rgb(200 255 248 / 18%);
+  --glass-rim-light: rgb(200 255 248 / 46%);
   --glass-rim-shade: rgb(255 255 255 / 4%);
-  --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(255 236 200 / 11%), transparent 55%);
+  --glass-sheen: radial-gradient(120% 60% at 0% 0%, rgb(190 255 248 / 11%), transparent 55%);
   --glass-drop: 0 1px 2px rgb(0 0 0 / 35%), 0 24px 60px -20px rgb(0 0 0 / 65%);
 }
 
@@ -304,11 +306,11 @@
    the translucent ground (Increase Contrast keeps its own, stronger values) */
 @media (prefers-contrast: no-preference) {
   :root[data-glass="on"] {
-    --line: #d5cdbc;
+    --line: #c3dfde;
     --hover: rgb(var(--ink) / 7%);
   }
   :root[data-glass="on"][data-appearance="dark"] {
-    --line: #383b33;
+    --line: #2f6773;
     --hover: rgb(255 255 255 / 7%);
   }
 }
@@ -317,21 +319,21 @@
 /* Increase Contrast: stronger edges and secondary inks, no faint tints */
 @media (prefers-contrast: more) {
   :root {
-    --line: #b3aa97;
-    --line2: #887e6a;
+    --line: #96bdbc;
+    --line2: #6a9a9a;
     --rim: rgb(var(--ink) / 30%);
     --field-rim: rgb(var(--ink) / 45%);
-    --chrome-line: rgb(46 38 22 / 30%);
-    --muted: #3d382e;
-    --faint: #48423a;
+    --chrome-line: rgb(6 52 60 / 30%);
+    --muted: #23464e;
+    --faint: #30535b;
   }
   :root[data-appearance="dark"] {
-    --line: #575a50;
-    --line2: #767a6d;
+    --line: #4f8794;
+    --line2: #6fa4ae;
     --rim: rgb(255 255 255 / 22%);
     --field-rim: rgb(255 255 255 / 38%);
     --chrome-line: rgb(255 255 255 / 25%);
-    --muted: #d4cdbf;
-    --faint: #bbb3a4;
+    --muted: #d6eef0;
+    --faint: #c2e2e5;
   }
 }

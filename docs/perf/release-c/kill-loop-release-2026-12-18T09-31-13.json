@@ -1,0 +1,224 @@
+{
+ "machine": {
+  "model": "MacBookPro18,2",
+  "cpu": "Apple M1 Max",
+  "mem_gb": 64,
+  "macos": "26.4 (25E246)",
+  "binary": "Mach-O 64-bit executable arm64",
+  "profile": "release",
+  "rosetta": "0",
+  "app_version": "0.1.0-beta.1"
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "ready": {
+    "round": 1,
+    "before": {
+     "pins": 0,
+     "notes": 0
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586247474_1",
+     "cap_1797586247474_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2539
+  },
+  {
+   "round": 2,
+   "ready": {
+    "round": 2,
+    "before": {
+     "pins": 1,
+     "notes": 35
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586249418_1",
+     "cap_1797586249419_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 1866
+  },
+  {
+   "round": 3,
+   "ready": {
+    "round": 3,
+    "before": {
+     "pins": 2,
+     "notes": 69
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586251343_1",
+     "cap_1797586251345_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2839
+  },
+  {
+   "round": 4,
+   "ready": {
+    "round": 4,
+    "before": {
+     "pins": 3,
+     "notes": 144
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586254166_1",
+     "cap_1797586254166_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2277
+  },
+  {
+   "round": 5,
+   "ready": {
+    "round": 5,
+    "before": {
+     "pins": 4,
+     "notes": 194
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586256397_1",
+     "cap_1797586256398_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 3166
+  },
+  {
+   "round": 6,
+   "ready": {
+    "round": 6,
+    "before": {
+     "pins": 5,
+     "notes": 286
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586259615_1",
+     "cap_1797586259616_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2659
+  },
+  {
+   "round": 7,
+   "ready": {
+    "round": 7,
+    "before": {
+     "pins": 6,
+     "notes": 354
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586262246_1",
+     "cap_1797586262246_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2831
+  },
+  {
+   "round": 8,
+   "ready": {
+    "round": 8,
+    "before": {
+     "pins": 7,
+     "notes": 431
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586265040_1",
+     "cap_1797586265041_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2017
+  },
+  {
+   "round": 9,
+   "ready": {
+    "round": 9,
+    "before": {
+     "pins": 8,
+     "notes": 472
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586267097_1",
+     "cap_1797586267098_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2240
+  },
+  {
+   "round": 10,
+   "ready": {
+    "round": 10,
+    "before": {
+     "pins": 9,
+     "notes": 521
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586269333_1",
+     "cap_1797586269333_2"
+    ]
+   },
+   "killed": "SIGKILL",
+   "after_kill_left_running": 1,
+   "earlier_left_running": 0,
+   "up_ms": 2574
+  },
+  {
+   "round": 11,
+   "ready": {
+    "round": 11,
+    "before": {
+     "pins": 10,
+     "notes": 587
+    },
+    "ok": true,
+    "captures": [
+     "cap_1797586271954_1",
+     "cap_1797586271954_2"
+    ]
+   },
+   "earlier_left_running": 0,
+   "after_quit_left_running": 0
+  }
+ ],
+ "integrity": "ok",
+ "counts": "11 pins, 589 notes",
+ "ok": true
+}
