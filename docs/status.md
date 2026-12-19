@@ -673,6 +673,13 @@ Pending: smoke as above; welcome window with 4 actions not looked at (estimated 
 - **C6 decided**: Review keeps polling while the window is hidden (≈ 20 ms per 3 s tick; full history kept).
 - Checked: `pnpm check` exit 0; `pnpm test` exit 0 — vitest **117/117**, cargo **213 passed / 0 failed / 5 ignored**; fixtures up to date; native smoke on the arm64 harness build (`target-arm64-harness`): 3 launches, `RESULT PASS`, **73/73** checks (`docs/perf/release-c/smoke-arm64-2026-12-18.txt`). The notarized RC predates these changes; a new RC is needed.
 
+## CI fixes and human checklist (not committed) · 2026-12-19
+
+- GitHub CI had run 5 times, all failed (gates job). Fixed: workflow installs `postgresql@16` for `tests/sql_postgres.rs`; Guide **Jump to it** / menu actions that open a view and press a button now wait for it (`features/shell/commands.ts` `clickActionWhenReady`, 50 ms polls, 3 s) instead of a fixed 50 ms — the failing CI test was a real race on slow Macs. Tests: `commands.test.ts`, App test with a 400 ms compare (fails with the old timing).
+- GitHub CI green for the first time: run 50465900515 on `e4055fd` (gates + internal build; vitest 117/117, cargo 213/0/5, release check passed, override probe PASS). The Guide race fix is not in that commit yet.
+- `docs/human-test-checklist.md`: steps and result forms for D6 (other Mac), D7 (VoiceOver), D8 (Guide) and E (pilot on real bugs, pass bar: 3 tries, 2 people).
+- Local: `pnpm check` 0; vitest 120/120; cargo 213/0/5; fixtures up to date. New RC not built: `release-rc.sh` stopped before building — Keychain profile `branchdesk-notary` not readable (Mac locked?).
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.

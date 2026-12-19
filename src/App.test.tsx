@@ -1537,6 +1537,18 @@ describe("Guide and Get started", () => {
     await waitFor(() => expect(localStorage.getItem("branchdesk.onboarding")).toContain('"pin"'));
   });
 
+  it("Show me on step 2 still jumps when the sample's compare is slow (slow Mac / CI)", async () => {
+    routeIpc({
+      compare_sample_runs: () => new Promise((resolve) => setTimeout(() => resolve(compareGolden), 400)),
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Take the tour" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Jump to it" }));
+    const pin = await screen.findByRole("button", { name: "Pin and add note" }, { timeout: 3000 });
+    expect(pin).toBeTruthy();
+    expect(screen.getByTestId("notice").textContent).not.toContain("Open the sample first");
+  });
+
   it("searches topics, opens a view from a topic, and the checklist can be hidden", async () => {
     routeIpc();
     render(<App />);

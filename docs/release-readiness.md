@@ -1,6 +1,6 @@
 # Branch Desk — release readiness
 
-Last updated 2026-12-18. **Verdict: not ready for a public release. Weighted score 8.1 / 10** (target > 9.5). Internal beta builds can be used.
+Last updated 2026-12-19. **Verdict: not ready for a public release. Weighted score 8.2 / 10** (target > 9.5). Internal beta builds can be used.
 
 - **Revision:** `release/beta-hardening` @ `9380e05` plus an uncommitted working tree. The `git diff HEAD | shasum -a 256` fingerprint is `c72ae93d56e4`, taken before the docs were added; the code is unchanged since then. Nothing is committed or pushed.
 - **Machine:** Apple M1 Max (MacBookPro18,2), 64 GB, macOS 26.4 (25E246). Native arm64 Rust 1.86.0 from `scripts/arm64-env.sh` (`host: aarch64-apple-darwin`, Rosetta = 0). Node 22.14.
@@ -23,7 +23,7 @@ Last updated 2026-12-18. **Verdict: not ready for a public release. Weighted sco
 | C5 | Bundle trim | **done** | `vite build` | Dropped the duplicate static Inter family and unused subsets (90 → 18 font files). Removed the unused `lottie-web`. Smoke code and Review load on demand. `dist` 2.4 → 1.3 MB; main JS 710 → 622 KB. | — |
 | C6 | Pause Review polling while hidden | **decided: keep polling** (2026-12-18) | — | Pausing would merge the changes made while the app is hidden into one entry and lose history. Measured cost: `git status` ≈ 20 ms per 3 s tick. The person chose to keep it. | — |
 | C7 | Split large files | **done for now** | `pnpm check`, `pnpm test`, smoke | Action list → `features/shell/appActions.ts`; top bar, sidebar and status bar → `features/shell/{TopBar,Sidebar,StatusBar}.tsx`. `App.tsx` 1,462 → 1,059 lines. `smoke.ts` (test-harness only) left as is. | — |
-| D1 | macOS CI | **written, not run** | `.github/workflows/macos.yml` | The branch is pushed (`7a0ce2a` on origin), but the workflow only starts on a push to `master` or on a pull request, so it has not run yet (`gh run list`: none). The repo is public. | `.github/workflows/macos.yml` |
+| D1 | macOS CI | **pass** (2026-12-19, first green run) | `.github/workflows/macos.yml` | Run 50465900515 on `e4055fd` (macos-15 arm64, macOS 15.8.3): gates — vitest 117/117, cargo 213 passed / 0 failed / 5 ignored; internal build — release check passed, override probe PASS (release). The 5 earlier runs failed: no PostgreSQL server binaries on the runner (fixed in the workflow), and in one run the Guide **Jump to it** race on a slow machine — fixed in the working tree (`clickActionWhenReady`), not yet in a pushed commit. | https://github.com/tonyyph/branchdesk/actions/runs/50465900515 |
 | D2 | 5 ignored tests | **explained** | `pnpm test` | Keychain round trip (writes the login keychain), disk_full (`BRANCHDESK_DISK_GATE`), ios_device, android_device and demo_device (need real devices or simulators). None are run in this round. | — |
 | D3 | Internal build | **pass** (re-made 2026-12-17) | `pnpm bundle` (arm64 env) + `ditto` + `shasum` | `0.1.0-beta.1`. **The whole bundle is now signed ad-hoc** (`signingIdentity: "-"`, hardened runtime, sealed resources). Before this, only the linker-signed executable carried a signature and `codesign --verify` failed with "code has no resources but signature indicates they must be present"; `release-check` now fails on that (`bundle signature valid`), and it catches the old zip. New zip: `src-tauri/target-arm64/internal/BranchDesk-0.1.0-beta.1-internal-7a0ce2a+wt-arm64-adhoc.zip`, sha256 `17266865…aeef0`. | `release-check-arm64.json`, `gatekeeper-internal-adhoc.txt` |
 | D4 | Signing (Developer ID) | **pass** (2026-12-18) | `scripts/release-rc.sh` | RC signed with *Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ)*, hardened runtime, chain Developer ID CA → Apple Root CA. `codesign --verify --deep --strict` and release-check pass before and after notarization. | `rc-notarization.txt` |
@@ -43,20 +43,20 @@ Full gates on the working tree (2026-12-18, after readiness step 1): `pnpm check
 |---|---|---|---|
 | Security and privacy | 20 | 9.5 | A1–A3 pass with no open item: old import copies are rewritten scrubbed, notes hide secrets on save, the canary covers every data file. Not covered: a secret typed into a note that has no telling key and was never used by HTTP. |
 | Correctness (trace/compare) | 15 | 9.5 | B1–B3 pass; a capture gap on a paired event is noted and bounds the difference after it. |
-| Release engineering | 15 | 7.5 | The RC is Developer ID signed, notarized (Accepted, no issues), stapled; a quarantined copy passes Gatekeeper and starts on an empty HOME. The CI steps pass locally (check, test, fixtures), but GitHub CI has not run and no second Mac was tried. |
+| Release engineering | 15 | 8.0 | RC Developer ID signed, notarized, stapled; quarantined copy passes Gatekeeper and starts on an empty HOME; GitHub CI green (gates + internal build). Open: a new RC with the 2026-12-18/19 fixes (notary profile not readable when tried), install on a second Mac. |
 | Performance | 10 | 9.5 | Load, compare and the footprint budget pass, measured on a full run with the gate in place. |
 | Reliability | 10 | 9.0 | Smoke passes on arm64; kill loop and disk full pass on the RC tree. |
 | UX and accessibility | 10 | 7.0 | The automated accessibility audit finds no unnamed controls on 42 controls across 2 screens. The human VoiceOver and Guide passes are pending. |
 | Maintainability | 10 | 9.0 | Good test coverage and a CI file; shell pieces split out of `App.tsx` (1,059 lines, still the largest component); C6 decided. |
 | Product validation | 10 | 2.0 | No end-to-end run on an RC and no pilot. |
-| **Total** | 100 | **81.0 / 100 = 8.1** | |
+| **Total** | 100 | **81.75 / 100 = 8.2** | |
 
 ## Handoff — what has to happen next
 
 1. **Memory:** done. The metric is footprint, and a full 10-minute run with the gate passes at 289 MB.
 2. **Developer ID + notarization:** done on 2026-12-18 (D4/D5 pass). Notary log fetched: no issues.
 3. **Push the branch** (when you choose to) so that CI D1 runs once on GitHub.
-4. **Clean-Mac install, VoiceOver, Guide smoke** by a person on the RC (D6–D8), then the robustness reruns (D10).
+4. **Clean-Mac install, VoiceOver, Guide smoke, pilot** by a person on the RC (D6–D8, E): follow `docs/human-test-checklist.md` and record results there.
 5. **Review polling while hidden (C6):** decided 2026-12-18 — keep polling.
 6. **Version:** set to `0.1.0-beta.1` (package.json, tauri.conf.json, Cargo.toml/lock). The built `Info.plist` has `CFBundleShortVersionString` = `CFBundleVersion` = `0.1.0-beta.1`. Apple documents the short version as numbers only. Before the RC, check that notarization accepts it; if it does not, use `0.1.0` with a numeric build number. The bundle id stays `dev.branchdesk.desktop`.
 

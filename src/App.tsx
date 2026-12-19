@@ -47,7 +47,7 @@ import { ActionPalette } from "./features/shell/ActionPalette";
 import { TopBar } from "./features/shell/TopBar";
 import { Sidebar, type StoreState } from "./features/shell/Sidebar";
 import { StatusBar } from "./features/shell/StatusBar";
-import { clickAction } from "./features/shell/commands";
+import { clickActionWhenReady } from "./features/shell/commands";
 import { useAppActions } from "./features/shell/appActions";
 import { useZoom } from "./features/shell/zoom";
 import {
@@ -543,9 +543,10 @@ export default function App() {
   /** Shows the view, then presses its button once it is on screen. */
   function goAndClick(v: View, action: string, fallback: string) {
     setView(v);
-    window.setTimeout(() => {
-      if (!clickAction(action)) setNotice(fallback);
-    }, 50);
+    // the view may still be loading (e.g. the sample's compare): wait for the button
+    void clickActionWhenReady(action).then((ok) => {
+      if (!ok) setNotice(fallback);
+    });
   }
   // ---- Guide and the Get started checklist -----------------------------------------
   function openGuide() {

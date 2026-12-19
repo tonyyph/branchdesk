@@ -106,3 +106,20 @@ export function clickAction(name: string): boolean {
   b.click();
   return true;
 }
+
+/**
+ * Presses `main [data-action=name]` as soon as it exists and is enabled, for
+ * actions that need a view to finish loading first (e.g. Jump to first
+ * difference right after opening the sample). Resolves false after `timeoutMs`.
+ */
+export function clickActionWhenReady(name: string, timeoutMs = 3000, everyMs = 50): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  return new Promise((resolve) => {
+    const tryClick = () => {
+      if (clickAction(name)) return resolve(true);
+      if (Date.now() >= until) return resolve(false);
+      window.setTimeout(tryClick, everyMs);
+    };
+    tryClick();
+  });
+}
