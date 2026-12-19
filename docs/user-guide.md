@@ -123,6 +123,11 @@ stays readable later even if the run or the code changes.
   rows.
 - **Notes** lists every note of the investigation. ⌘F searches the notes of
   the whole workspace.
+- When a note saves, things that look like secrets are replaced by
+  `[REDACTED]`: `password=…`/`token: …` values that look like a secret,
+  `Bearer …` credentials, private key blocks, and Keychain values used by
+  HTTP in this session. Ordinary sentences ("password: changed yesterday")
+  stay as typed.
 
 ## 6. Git context
 

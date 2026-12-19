@@ -162,6 +162,57 @@ pub fn import_file(
     })
 }
 
+/// Marker written once every import copy has been rewritten as parsed and
+/// scrubbed events (`scrub_legacy_copies`).
+pub const SCRUBBED_MARKER: &str = ".scrubbed-v1";
+
+/// Rewrites import copies made before copies held only the parsed, scrubbed
+/// events (builds before 0.1.0-beta.1 kept the original bytes, which may hold
+/// lines refused for unredacted secrets). The same parser reads them, so the
+/// events Compare sees do not change. Each file is replaced atomically; the
+/// marker is written only when all succeeded, so a failure is retried at the
+/// next launch. Returns how many files were rewritten.
+pub fn scrub_legacy_copies(data_dir: &Path) -> std::io::Result<usize> {
+    let dir = data_dir.join("imports");
+    if !dir.is_dir() || dir.join(SCRUBBED_MARKER).exists() {
+        return Ok(0);
+    }
+    let mut rewritten = 0;
+    for entry in std::fs::read_dir(&dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("jsonl") || !path.is_file() {
+            continue;
+        }
+        let (events, _, _) = parse_file(&path).map_err(|e| std::io::Error::other(e.message))?;
+        let mut text = Vec::new();
+        for e in &events {
+            serde_json::to_writer(&mut text, e)?;
+            text.push(b'\n');
+        }
+        if std::fs::read(&path)? == text {
+            continue;
+        }
+        write_atomic(&path, &text)?;
+        rewritten += 1;
+    }
+    write_atomic(
+        &dir.join(SCRUBBED_MARKER),
+        b"import copies hold parsed, scrubbed events\n",
+    )?;
+    Ok(rewritten)
+}
+
+fn write_atomic(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut tmp = target.as_os_str().to_owned();
+    tmp.push(".part");
+    let tmp = std::path::PathBuf::from(tmp);
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    std::fs::rename(&tmp, target)
+}
+
 /// Events of an imported run (from Branch Desk's copy).
 pub fn imported_events(data_dir: &Path, run_id: &str) -> Result<Vec<Event>, CommandError> {
     Ok(parse_file(&data_dir.join("imports").join(format!("{run_id}.jsonl")))?.0)
@@ -213,4 +264,56 @@ fn smoke_pick() -> Option<std::path::PathBuf> {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
         .then(|| dir.join(first))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_raw_copy_is_rewritten_scrubbed_once() {
+        let root = std::env::temp_dir().join(format!("bd-legacy-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("imports");
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = |seq: u32, payload: serde_json::Value| {
+            json!({"schema_version": 1, "run_id": "r", "source": {"id": "backend.api", "kind": "backend"},
+                   "seq": seq, "source_time": format!("2026-12-08T09:12:0{seq}.000Z"),
+                   "ingest_time": format!("2026-12-08T09:12:0{seq}.010Z"), "operation": "op", "step": "s",
+                   "correlation": {"operation_id": "op_1"}, "payload": payload})
+            .to_string()
+        };
+        // what an old build kept: the original bytes, refused line included
+        let raw = [
+            line(1, json!({"password": "LEGACY_SECRET_PW_1"})),
+            line(
+                2,
+                json!({"message": "retry token=LEGACY_SECRET_TK_2", "n": 1}),
+            ),
+        ]
+        .join("\n")
+            + "\n";
+        let copy = dir.join("run_old.jsonl");
+        std::fs::write(&copy, &raw).unwrap();
+        let before = parse_file(&copy).unwrap().0;
+
+        assert_eq!(scrub_legacy_copies(&root).unwrap(), 1);
+        let after = std::fs::read_to_string(&copy).unwrap();
+        assert!(!after.contains("LEGACY_SECRET"), "{after}");
+        assert!(after.contains("\"n\":1"));
+        // Compare reads the same events as before
+        let again = parse_file(&copy).unwrap().0;
+        assert_eq!(
+            serde_json::to_string(&before).unwrap(),
+            serde_json::to_string(&again).unwrap()
+        );
+        assert!(dir.join(SCRUBBED_MARKER).exists());
+        assert!(!dir.join("run_old.jsonl.part").exists());
+        // once only: a later file is left alone (new imports are written scrubbed)
+        std::fs::write(dir.join("run_new.jsonl"), &raw).unwrap();
+        assert_eq!(scrub_legacy_copies(&root).unwrap(), 0);
+        // no imports folder: nothing to do
+        assert_eq!(scrub_legacy_copies(&root.join("none")).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

@@ -209,3 +209,59 @@ fn ingest_times_are_compared_as_instants() {
     let (c, _, _) = cmp("base", "offsets");
     assert!(changed(&c).is_empty(), "{:?}", changed(&c));
 }
+
+#[test]
+fn a_capture_gap_on_a_paired_event_is_noted_and_bounds_the_difference() {
+    let eb = load("base");
+    let mut ec = eb.clone();
+    let gap = || {
+        serde_json::from_value::<crate::domain::event::Gap>(
+            serde_json::json!({"reason": "reconnect", "dropped_events": 3}),
+        )
+        .unwrap()
+    };
+    // a paired event that is equal but follows lost events
+    ec[1].quality.gap = Some(gap());
+    let same = compare(&eb, &ec, &CompareOptions::default());
+    let row = same
+        .rows
+        .iter()
+        .find(|r| r.candidate == Some(1))
+        .expect("paired row");
+    assert_eq!(
+        (row.status, row.note),
+        (RowStatus::Same, Some(RowNote::CaptureGap))
+    );
+    assert!(row.baseline.is_some());
+    assert_eq!(
+        verdict(&same),
+        "no_difference",
+        "a gap alone is not a difference"
+    );
+
+    // the same gap on an event whose payload differs: still a difference,
+    // but bounded, because it may have started in what was lost
+    let last = ec.len() - 1;
+    ec[1].quality.gap = None;
+    ec[last].quality.gap = Some(gap());
+    ec[last]
+        .payload
+        .insert("changed_for_test".into(), serde_json::json!(true));
+    let c = compare(&eb, &ec, &CompareOptions::default());
+    let f = c.first_difference.as_ref().expect("a difference");
+    let at = f.row.expect("an observed row");
+    let r = &c.rows[at];
+    assert_eq!(r.candidate, Some(last));
+    assert_eq!(
+        (r.status, r.note),
+        (RowStatus::Changed, Some(RowNote::CaptureGap))
+    );
+    assert!(r.significant);
+    assert_eq!(f.kind, DifferenceKind::Bounded, "{}", f.reason);
+    assert!(f.incomplete_rows.contains(&at));
+    assert!(
+        f.reason.contains("a capture gap just before"),
+        "{}",
+        f.reason
+    );
+}

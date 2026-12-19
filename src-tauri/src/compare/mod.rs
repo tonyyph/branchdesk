@@ -1075,7 +1075,18 @@ impl<'a> Builder<'a, '_> {
             let (side, idx, matched) = match (r.baseline, r.candidate) {
                 (Some(i), None) => (&self.b, i, &mb),
                 (None, Some(i)) => (&self.c, i, &mc),
-                _ => continue,
+                (Some(i), Some(j)) => {
+                    // a paired event right after known capture loss on either side:
+                    // the pairing and its difference stand, but what was lost
+                    // just before it is unknown (see `first_difference`)
+                    if self.b.events[i].quality.gap.is_some()
+                        || self.c.events[j].quality.gap.is_some()
+                    {
+                        r.note = Some(RowNote::CaptureGap);
+                    }
+                    continue;
+                }
+                (None, None) => continue,
             };
             let e = &side.events[idx];
             if self.unmatched_ops.contains(&r.operation_pair) {
@@ -1180,19 +1191,28 @@ fn first_difference(cmp: &Comparison) -> (Option<FirstDifference>, Vec<(usize, u
         }
         let s = r.source;
         let is_gap = r.note == Some(RowNote::CaptureGap);
+        let paired = r.baseline.is_some() && r.candidate.is_some();
         match r.status {
             RowStatus::Same => {
+                if is_gap {
+                    // equal now, but events lost just before it were never compared
+                    seen_incomplete.entry(s).or_default().push(i);
+                }
                 last_equal.insert(s, i);
                 pending.remove(&s);
             }
-            _ if is_gap || (r.status == RowStatus::Missing && r.significant) => {
+            _ if (is_gap && !paired) || (r.status == RowStatus::Missing && r.significant) => {
                 pending.entry(s).or_default().push(i);
                 seen_incomplete.entry(s).or_default().push(i);
             }
             RowStatus::Changed | RowStatus::Added if r.significant => {
                 per_source.entry(s).or_insert(i);
                 if first.is_none() {
-                    let incomplete = pending.get(&s).cloned().unwrap_or_default();
+                    let mut incomplete = pending.get(&s).cloned().unwrap_or_default();
+                    if is_gap {
+                        // the change may have happened in the events lost before it
+                        incomplete.push(i);
+                    }
                     let op = &cmp.operations[r.operation_pair];
                     let mut reason = describe_change(r, &cmp.sources);
                     let kind = if incomplete.is_empty() {
@@ -1202,7 +1222,9 @@ fn first_difference(cmp: &Comparison) -> (Option<FirstDifference>, Vec<(usize, u
                             .iter()
                             .map(|&k| {
                                 let x = &cmp.rows[k];
-                                if x.note == Some(RowNote::CaptureGap) {
+                                if k == i {
+                                    format!("a capture gap just before `{}`", x.step)
+                                } else if x.note == Some(RowNote::CaptureGap) {
                                     format!("a capture gap (`{}`)", x.step)
                                 } else {
                                     format!("`{}` missing in the candidate", x.step)

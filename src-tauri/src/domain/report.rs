@@ -85,7 +85,7 @@ impl Scrubber {
 }
 
 /// `Bearer abc…` / `Basic abc…` anywhere in text.
-fn hide_bearer(s: &str) -> String {
+pub(crate) fn hide_bearer(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     loop {
@@ -100,6 +100,11 @@ fn hide_bearer(s: &str) -> String {
         };
         let start = at + plen;
         let tail = &rest[start..];
+        if let Some(after) = tail.strip_prefix(REDACTED) {
+            out.push_str(&rest[..start + REDACTED.len()]);
+            rest = after;
+            continue;
+        }
         let end = tail
             .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | ')' | ']'))
             .unwrap_or(tail.len());

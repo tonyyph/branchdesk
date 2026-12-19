@@ -528,6 +528,8 @@ impl Store {
         if body.is_empty() {
             return Err(invalid("a note needs some text"));
         }
+        let (body, _) = crate::domain::sanitize::redact_note(body, &self.known_secrets);
+        let body = body.as_str();
         self.review_session(session_id)?;
         let (id, now) = (self.new_id("rnote"), self.now());
         self.conn.execute(

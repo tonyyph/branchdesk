@@ -36,6 +36,8 @@ impl StoreState {
     pub fn open(data_dir: &Path) -> Self {
         let res = Store::open(&data_dir.join(DB_FILE)).and_then(|mut s| {
             s.discard_temporary_runs()?;
+            // notes saved before secrets were hidden on save; retried next launch on error
+            let _ = s.scrub_stored_notes();
             Ok(s)
         });
         Self(Mutex::new(res))
@@ -275,32 +277,44 @@ pub async fn sample_investigation_open(
 #[tauri::command]
 pub async fn pin_compare_row(
     state: tauri::State<'_, StoreState>,
+    host: tauri::State<'_, super::capture::CaptureHost>,
     investigation_id: String,
     anchor: RowAnchor,
     note_body: Option<String>,
 ) -> Result<PinDto, CommandError> {
-    state.with(|s| pin_compare_row_dto(s, &investigation_id, &anchor, note_body.as_deref()))
+    state.with(|s| {
+        s.set_known_secrets(host.supervisor.known_secrets());
+        pin_compare_row_dto(s, &investigation_id, &anchor, note_body.as_deref())
+    })
 }
 
 #[tauri::command]
 pub async fn note_create(
     state: tauri::State<'_, StoreState>,
+    host: tauri::State<'_, super::capture::CaptureHost>,
     investigation_id: String,
     evidence_id: Option<String>,
     body: String,
 ) -> Result<Note, CommandError> {
-    state.with(|s| Ok(s.create_note(&investigation_id, evidence_id.as_deref(), &body)?))
+    state.with(|s| {
+        s.set_known_secrets(host.supervisor.known_secrets());
+        Ok(s.create_note(&investigation_id, evidence_id.as_deref(), &body)?)
+    })
 }
 
 /// Returns only after COMMIT. `conflict` when `base_revision` is stale.
 #[tauri::command]
 pub async fn note_save(
     state: tauri::State<'_, StoreState>,
+    host: tauri::State<'_, super::capture::CaptureHost>,
     note_id: String,
     body: String,
     base_revision: i64,
 ) -> Result<Note, CommandError> {
-    state.with(|s| Ok(s.save_note(&note_id, &body, base_revision)?))
+    state.with(|s| {
+        s.set_known_secrets(host.supervisor.known_secrets());
+        Ok(s.save_note(&note_id, &body, base_revision)?)
+    })
 }
 
 #[tauri::command]

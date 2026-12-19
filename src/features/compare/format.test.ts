@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import golden from "../../../src-tauri/tests/golden/compare_good_bad.v1.json";
 import type { CompareResult } from "../../ipc/contract";
-import { changeSummary, railStates } from "./format";
+import { changeSummary, railStates, rowLabel } from "./format";
 
 const base = golden as unknown as CompareResult;
 const first = base.first_difference;
@@ -33,5 +33,15 @@ describe("change summary", () => {
   it("prefers the shallowest field", () => {
     const row = base.rows[base.first_difference?.row ?? -1];
     expect(row && changeSummary(row)).toMatch(/^after_count 2 → 3, \+\d+$/);
+  });
+});
+
+describe("row label", () => {
+  const row = base.rows[0];
+  if (!row) throw new Error("golden has rows");
+  it("keeps Changed on a paired row after a capture gap, Gap otherwise", () => {
+    expect(rowLabel({ ...row, status: "changed", significant: true, note: "capture_gap" }).label).toBe("Changed");
+    expect(rowLabel({ ...row, status: "same", significant: false, note: "capture_gap" }).label).toBe("Gap");
+    expect(rowLabel({ ...row, status: "added", significant: false, note: "capture_gap" }).label).toBe("Gap");
   });
 });

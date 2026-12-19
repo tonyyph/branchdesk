@@ -354,6 +354,20 @@ describe("Investigations, pins and notes", () => {
     expect(screen.getByRole("listbox").getAttribute("aria-activedescendant")).toBe(`row-${COMPARE.first_difference?.row}`);
   });
 
+  it("shows the note as stored when the store hides a secret on save", async () => {
+    const { box } = await pinFirstDifference({
+      note_save: (a) => store.handle("note_save", { ...a, body: String(a.body).replace("hunter22", "[REDACTED]") }).value,
+    });
+    fireEvent.change(box, { target: { value: "retry with password=hunter22" } });
+    await waitFor(() => expect(status()).toBe("Saved"), SAVED);
+    expect(box.value).toBe("retry with password=[REDACTED]");
+    expect(store.notes[0]?.body).toBe("retry with password=[REDACTED]");
+    const revision = store.notes[0]?.revision;
+    fireEvent.blur(box);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(store.notes[0]?.revision).toBe(revision); // not sent again
+  });
+
   it("shows Saving… until the store commits, and Saved only after", async () => {
     let commit: () => void = () => {};
     const { box } = await pinFirstDifference({

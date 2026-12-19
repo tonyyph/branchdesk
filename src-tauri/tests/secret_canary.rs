@@ -7,7 +7,7 @@
 use branchdesk_lib::commands::capture::CaptureHost;
 use branchdesk_lib::commands::diagnostics::render;
 use branchdesk_lib::commands::export::{EvidenceChoice, ExportOptions, catalog, preview};
-use branchdesk_lib::commands::imports::import_file;
+use branchdesk_lib::commands::imports::{import_file, scrub_legacy_copies};
 use branchdesk_lib::commands::recorded::compare_recorded;
 use branchdesk_lib::commands::workspace::{StoreState, workspace_dto};
 use branchdesk_lib::domain::report::Scrubber;
@@ -103,6 +103,14 @@ fn canary_secrets_reach_no_output() {
         )
         .unwrap();
 
+    // an import copy left by a build that kept the original bytes
+    std::fs::write(
+        data.join("imports").join("run_legacy.jsonl"),
+        run_file("legacy", 300),
+    )
+    .unwrap();
+    assert_eq!(scrub_legacy_copies(&data).unwrap(), 1);
+
     // what Compare sends to the WebView
     let cmp = compare_recorded(&mut store, &data, &good.run.id, &bad.run.id).unwrap();
     let ipc = serde_json::to_string(&cmp).unwrap();
@@ -159,10 +167,8 @@ fn canary_secrets_reach_no_output() {
             files += 1;
             let bytes = std::fs::read(&p).unwrap();
             let lossy = String::from_utf8_lossy(&bytes);
-            // Notes are kept as the person typed them (local store only; decision in
-            // docs/release-readiness.md A3); they are scrubbed on export and never in
-            // diagnostics, checked above. Captured/imported data must be clean at rest.
-            for (c, how) in CANARIES.iter().filter(|(c, _)| *c != CANARIES[5].0) {
+            // captured/imported data and notes (secrets hidden on save) are clean at rest
+            for (c, how) in CANARIES {
                 assert!(
                     !lossy.contains(c),
                     "data file {} contains the canary for {how}: {c}",

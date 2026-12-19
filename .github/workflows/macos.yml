@@ -49,6 +49,12 @@ jobs:
             src-tauri/target
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: pnpm install --frozen-lockfile
+      # tests/sql_postgres.rs starts a throw-away cluster with initdb/pg_ctl;
+      # the runner image has no PostgreSQL server binaries
+      - name: PostgreSQL server binaries for the throw-away test cluster
+        run: |
+          brew install --quiet postgresql@16
+          echo "BRANCHDESK_PG_BIN=$(brew --prefix postgresql@16)/bin" >> "$GITHUB_ENV"
       - name: Gates (typecheck, ESLint, rustfmt, clippy with and without test-harness)
         run: pnpm check
       - name: Tests (vitest + cargo test --features test-harness)

@@ -39,7 +39,10 @@ export const TOPICS: readonly Topic[] = [
       "Pin a Git hunk, a live line (Pin line) or database rows the same way.",
       "Notes lists every note. ⌘F searches the notes of the whole workspace.",
     ],
-    notes: ["A pin is a copy taken now: it stays readable when the run or the code changes."],
+    notes: [
+      "A pin is a copy taken now: it stays readable when the run or the code changes.",
+      "Passwords, tokens and private keys typed into a note are replaced by [REDACTED] when it saves.",
+    ],
     view: "notes",
     keys: "⌘3",
   },

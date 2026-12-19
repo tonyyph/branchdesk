@@ -321,6 +321,9 @@ pub struct Store {
     path: std::path::PathBuf,
     /// (device, inode) of the file when it was opened; see `check_file`.
     file_id: (u64, u64),
+    /// Secret values known in this session (Keychain values used by HTTP
+    /// sends); hidden in notes on top of the patterns of `redact_note`.
+    known_secrets: Vec<String>,
 }
 
 /// Backups made before a migration, kept in `<data>/backups/`.
@@ -422,6 +425,7 @@ impl Store {
             tick: Cell::new(0),
             path: path.to_path_buf(),
             file_id,
+            known_secrets: Vec::new(),
         })
     }
 
@@ -828,9 +832,8 @@ impl Store {
                 snapshot_text.len()
             )));
         }
-        if let Some(b) = note_body {
-            check_note(b)?;
-        }
+        let note_body = note_body.map(|b| self.clean_note(b)).transpose()?;
+        let note_body = note_body.as_deref();
         let (ev_id, note_id, now) = (self.new_id("ev"), self.new_id("note"), self.now());
         let tx = self.conn.transaction()?;
         tx.execute(
@@ -884,13 +887,59 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Values hidden in notes from now on (see `known_secrets`).
+    pub fn set_known_secrets(&mut self, values: Vec<String>) {
+        self.known_secrets = values;
+    }
+
+    /// A note body as it is stored: secrets hidden (`redact_note`), then the
+    /// length checked.
+    fn clean_note(&self, body: &str) -> Result<String, StoreError> {
+        let (body, _) = crate::domain::sanitize::redact_note(body, &self.known_secrets);
+        check_note(&body)?;
+        Ok(body)
+    }
+
+    /// Hides secrets in notes stored before notes were cleaned on save (or
+    /// with a newer rule). A changed note gets a new revision, so an editor
+    /// open on the old text sees a conflict instead of writing it back.
+    /// Returns how many notes changed.
+    pub fn scrub_stored_notes(&mut self) -> Result<usize, StoreError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut changed = 0;
+        for (table, bump) in [("note", true), ("review_note", false)] {
+            let rows: Vec<(String, String)> = {
+                let mut st = tx.prepare(&format!("SELECT id, body FROM {table}"))?;
+                let r = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                r.collect::<Result<_, _>>()?
+            };
+            for (id, body) in rows {
+                let (clean, did) = crate::domain::sanitize::redact_note(&body, &self.known_secrets);
+                if !did {
+                    continue;
+                }
+                let sql = if bump {
+                    format!("UPDATE {table} SET body = ?2, revision = revision + 1 WHERE id = ?1")
+                } else {
+                    format!("UPDATE {table} SET body = ?2 WHERE id = ?1")
+                };
+                tx.execute(&sql, params![id, clean])?;
+                changed += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
     pub fn create_note(
         &mut self,
         investigation_id: &str,
         evidence_id: Option<&str>,
         body: &str,
     ) -> Result<Note, StoreError> {
-        check_note(body)?;
+        let body = self.clean_note(body)?;
         let (id, now) = (self.new_id("note"), self.now());
         let tx = self.conn.transaction()?;
         tx.execute(
@@ -911,7 +960,7 @@ impl Store {
         body: &str,
         base_revision: i64,
     ) -> Result<Note, StoreError> {
-        check_note(body)?;
+        let body = self.clean_note(body)?;
         let now = self.now();
         let tx = self
             .conn

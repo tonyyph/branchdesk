@@ -1359,3 +1359,40 @@ fn only_the_newest_review_entries_keep_their_diff() {
     assert_eq!(v.entries_total, DIFFS_KEPT + 5);
     assert!(v.entries[0].has_diff, "the newest keeps its diff");
 }
+
+#[test]
+fn notes_hide_secrets_on_save_and_old_notes_are_scrubbed_once() {
+    let dir = TempDir::new("note-secrets");
+    let (mut store, _ws, inv) = setup(&dir);
+    let n = store
+        .create_note(
+            &inv.id,
+            None,
+            "password: changed yesterday; retry password=hunter22.",
+        )
+        .unwrap();
+    assert_eq!(
+        n.body,
+        "password: changed yesterday; retry password=[REDACTED]."
+    );
+    store.set_known_secrets(vec!["kc-value-77".into()]);
+    let n = store
+        .save_note(&n.id, "value kc-value-77 was sent", n.revision)
+        .unwrap();
+    assert_eq!(n.body, "value [REDACTED] was sent");
+
+    // a note stored as typed by an older build
+    store
+        .conn
+        .execute(
+            "UPDATE note SET body = 'Authorization: Bearer OLDNOTE_SECRET_123' WHERE id = ?1",
+            [&n.id],
+        )
+        .unwrap();
+    assert_eq!(store.scrub_stored_notes().unwrap(), 1);
+    let after = store.note(&n.id).unwrap();
+    assert_eq!(after.body, "Authorization: Bearer [REDACTED]");
+    // a new revision, so an editor open on the old text gets a conflict
+    assert_eq!(after.revision, n.revision + 1);
+    assert_eq!(store.scrub_stored_notes().unwrap(), 0);
+}

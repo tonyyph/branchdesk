@@ -25,16 +25,13 @@ import type {
   PinDto,
   RowAnchor,
   Sample,
-  SearchHit,
-  Workspace
+  SearchHit
 } from "./ipc/contract";
 import { SampleView } from "./features/investigations/SampleView";
-import { InvestigationNav, VIEWS } from "./features/investigations/InvestigationNav";
-import { DynamicMenu } from "./features/motion/DynamicMenu";
 import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
-import { GetStartedPill, GuideView } from "./features/guide/GuideView";
+import { GuideView } from "./features/guide/GuideView";
 import { markDone, stepsSeen } from "./features/guide/onboarding";
 import type { StepId } from "./features/guide/onboarding";
 import { GitStrip } from "./features/git/GitStrip";
@@ -47,7 +44,9 @@ import { parseSession } from "./features/session/session";
 import type { SessionState, View } from "./features/session/session";
 import { useTheme } from "./features/settings/theme";
 import { ActionPalette } from "./features/shell/ActionPalette";
-import { CommandButton } from "./features/shell/CommandButton";
+import { TopBar } from "./features/shell/TopBar";
+import { Sidebar, type StoreState } from "./features/shell/Sidebar";
+import { StatusBar } from "./features/shell/StatusBar";
 import { clickAction } from "./features/shell/commands";
 import { useAppActions } from "./features/shell/appActions";
 import { useZoom } from "./features/shell/zoom";
@@ -57,16 +56,14 @@ import {
   useLayout
 } from "./features/shell/layout";
 import { Splitter } from "./ui/Splitter";
-import { PathText } from "./ui/PathText";
 import type { CSSProperties } from "react";
-import type { ThemeSetting } from "./features/settings/theme";
 import { HttpView } from "./features/http/HttpView";
 import { ExportView } from "./features/handoff/ExportView";
 import { DatabaseView } from "./features/database/DatabaseView";
 import { RetestView } from "./features/handoff/RetestView";
 import { onGoToView } from "./features/shell/navigate";
 import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
-import { BranchMark, Icon, type IconName } from "./ui/icons";
+import { BranchMark } from "./ui/icons";
 import { AGENT_DEMO } from "./features/panels/flags";
 import { NotificationsView } from "./features/panels/NotificationsView";
 import { SettingsView } from "./features/panels/SettingsView";
@@ -75,7 +72,6 @@ import "./features/panels/panels.css";
 import { Launcher } from "./features/launcher/Launcher";
 import "./features/launcher/launcher.css";
 import type { NavBadge } from "./features/investigations/InvestigationNav";
-import appIcon from "./assets/branchdesk-icon.png";
 import { EmptyArt } from "./ui/illustrations";
 
 type SampleState =
@@ -84,46 +80,15 @@ type SampleState =
   | { status: "ready"; sample: Sample }
   | { status: "error"; message: string };
 
-type StoreState =
-  | { status: "loading" }
-  | { status: "ready"; workspace: Workspace; investigations: Investigation[] }
-  | { status: "unavailable"; message: string };
 
 function errorMessage(e: unknown): string {
   if (isCommandError(e)) return `${e.message} (${e.code})`;
   return e instanceof Error ? e.message : String(e);
 }
 
-const THEMES: { value: ThemeSetting; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" }
-];
 
 const SESSION_SAVE_DELAY_MS = 300;
 
-/** Shortcut hints in the status bar, for the view in use. */
-const DEFAULT_KEYS: [string, string][] = [
-  ["⌘K", "Actions"],
-  ["⌘1–9", "Views"]
-];
-const VIEW_KEYS: Partial<Record<View, [string, string][]>> = {
-  compare: [
-    ["↑↓", "Move"],
-    ["N", "Next difference"],
-    ["U", "Unchanged steps"],
-    ["⌘J", "First difference"],
-    ["Esc", "Close"]
-  ],
-  notes: [
-    ["⌘F", "Search"],
-    ["⌘K", "Actions"]
-  ],
-  live: [
-    ["⌘F", "Find"],
-    ["⌘K", "Actions"]
-  ]
-};
 
 function defaultPair(s: Sample) {
   const base =
@@ -146,13 +111,6 @@ function upsert(list: Investigation[], inv: Investigation): Investigation[] {
   );
 }
 
-/** Top bar buttons for the pages that are not part of an investigation. */
-const PANEL_BUTTONS: [Panel, string, IconName][] = [
-  ["guide", "Guide", "guide"],
-  ["settings", "Settings", "settings"],
-  ["notifications", "Notifications", "notifications"],
-  ...(AGENT_DEMO ? ([["agent", "Agent chat", "agent"]] as [Panel, string, IconName][]) : [])
-];
 
 // Review loads on first use (smaller startup bundle); pages sharing code with others stay in the main chunk.
 const ReviewView = lazy(() => import("./features/review/ReviewView").then((m) => ({ default: m.ReviewView })));
@@ -1036,91 +994,23 @@ export default function App() {
       data-sidebar={sidebarHidden ? "hidden" : "shown"}
       style={{ "--sidebar-width": `${layout.sidebar}px` } as CSSProperties}
     >
-      <header className="topbar" data-tauri-drag-region>
-        <div className="topbar-start" data-tauri-drag-region>
-          <button
-            type="button"
-            className="topbar-btn"
-            aria-label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
-            aria-expanded={!sidebarHidden}
-            aria-controls="sidebar"
-            title={`${sidebarHidden ? "Show" : "Hide"} sidebar (⌘\\)`}
-            onClick={toggleSidebar}
-          >
-            <Icon
-              name={sidebarHidden ? "panel-left-open" : "panel-left-close"}
-            />
-          </button>
-          {sidebarHidden && (inv || ready) && (
-            <DynamicMenu
-              label="Go to"
-              title={
-                panel
-                  ? (PANEL_BUTTONS.find(([p]) => p === panel)?.[1] ?? "Pages")
-                  : (VIEWS.find((v) => v.value === view)?.label ?? "Pages")
-              }
-              items={VIEWS.map((v) => ({
-                id: v.value,
-                label: v.label,
-                icon: <Icon name={v.value} />,
-                badge: navBadges[v.value]?.text,
-                description: navBadges[v.value]?.label,
-                current: !panel && view === v.value
-              }))}
-              onPick={(id) => setView(id as View)}
-            />
-          )}
-          <span className="topbar-sep" aria-hidden="true" />
-          <div className="topbar-actions" role="group" aria-label="Pages">
-            {PANEL_BUTTONS.map(([p, label, icon]) => (
-              <button
-                key={p}
-                type="button"
-                className="topbar-btn"
-                aria-label={
-                  p === "notifications" && unread > 0
-                    ? `${label}, ${unread} new`
-                    : label
-                }
-                aria-pressed={panel === p}
-                title={p === "settings" ? `${label} (⌘,)` : label}
-                onClick={() => openPanel(p)}
-              >
-                <Icon name={icon} />
-                {p === "notifications" && unread > 0 && (
-                  <span className="topbar-badge" aria-hidden="true">
-                    {unread > 9 ? "9+" : unread}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-        <CommandButton
-          open={paletteOpen}
-          actions={actions}
-          onOpen={openPalette}
-          onClose={closePalette}
-        />
-        <fieldset className="theme-pick">
-          <legend className="visually-hidden">Appearance</legend>
-          <div className="theme-switch">
-            {THEMES.map((t) => (
-              <label key={t.value} title={t.label}>
-                <input
-                  type="radio"
-                  name="theme"
-                  value={t.value}
-                  checked={theme === t.value}
-                  onChange={() => setTheme(t.value)}
-                />
-                <Icon name={t.value} />
-                <span className="theme-switch-label">{t.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </header>
+      <TopBar
+        sidebarHidden={sidebarHidden}
+        onToggleSidebar={toggleSidebar}
+        showGoTo={sidebarHidden && Boolean(inv || ready)}
+        panel={panel}
+        view={view}
+        navBadges={navBadges}
+        onView={setView}
+        unread={unread}
+        onOpenPanel={openPanel}
+        paletteOpen={paletteOpen}
+        actions={actions}
+        onOpenPalette={openPalette}
+        onClosePalette={closePalette}
+        theme={theme}
+        onTheme={setTheme}
+      />
       {!sidebarHidden && (
         <Splitter
           label="Resize sidebar"
@@ -1133,142 +1023,30 @@ export default function App() {
           onChange={(w) => setLayout({ sidebar: w })}
         />
       )}
-      <aside
-        className="sidebar"
-        id="sidebar"
-        aria-label="Workspace"
-        inert={sidebarHidden}
-        aria-hidden={sidebarHidden || undefined}
-      >
-        <div className="wordmark">
-          <img src={appIcon} alt="" width={24} height={24} />
-          <span>Branch Desk</span>
-        </div>
-        <nav className="nav" aria-label="Investigation">
-          <section
-            className="nav-block repo-card"
-            aria-labelledby="nav-workspace"
-          >
-            <span className="repo-card-icon" aria-hidden="true">
-              <Icon name="folder" />
-            </span>
-            <div className="repo-card-body">
-              <h2 className="nav-title" id="nav-workspace">
-                Repository
-              </h2>
-              {store.status === "ready" &&
-                (store.workspace.root_path ? (
-                  <p className="nav-context">
-                    <span className="nav-repo-name">
-                      {store.workspace.root_path
-                        .split("/")
-                        .filter(Boolean)
-                        .pop()}
-                    </span>
-                    <PathText
-                      className="nav-repo"
-                      path={store.workspace.root_path}
-                    />
-                  </p>
-                ) : (
-                  <p className="nav-context nav-row">
-                    <span className="muted">None open</span>
-                    <button
-                      type="button"
-                      className="btn-link small nav-link"
-                      onClick={() => void onOpenRepository()}
-                    >
-                      Open…
-                    </button>
-                  </p>
-                ))}
-              {store.status === "loading" && (
-                <p className="nav-empty">Opening…</p>
-              )}
-            </div>
-          </section>
-          {store.status === "unavailable" && (
-            <p className="nav-warning" role="alert">
-              <span aria-hidden="true">⚠ </span>Notes and investigations are
-              unavailable. {store.message}
-            </p>
-          )}
-          {store.status === "ready" && (
-            <InvestigationNav
-              investigations={store.investigations}
-              currentId={inv?.investigation.id ?? null}
-              view={panel ? null : view}
-              renamingId={renamingId}
-              onRenamingChange={setRenamingId}
-              onOpen={(id) => void onOpenInvestigation(id)}
-              onCreate={() => void onCreate()}
-              onRename={onRename}
-              onView={setView}
-              badges={navBadges}
-            />
-          )}
-          {store.status === "unavailable" && ready && (
-            <div className="view-nav" role="group" aria-label="Views">
-              {(["compare", "runs"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="nav-item"
-                  aria-current={view === v ? "page" : undefined}
-                  onClick={() => setView(v)}
-                >
-                  <span className="nav-label">
-                    {v === "compare" ? "Compare" : "Runs"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {invError && (
-            <p className="nav-warning" role="alert">
-              {invError}
-            </p>
-          )}
-          <GetStartedPill onOpen={openGuide} />
-        </nav>
-      </aside>
+      <Sidebar
+        hidden={sidebarHidden}
+        store={store}
+        currentId={inv?.investigation.id ?? null}
+        currentView={panel ? null : view}
+        view={view}
+        sampleReady={Boolean(ready)}
+        invError={invError}
+        renamingId={renamingId}
+        onRenamingChange={setRenamingId}
+        onOpen={(id) => void onOpenInvestigation(id)}
+        onCreate={() => void onCreate()}
+        onRename={onRename}
+        onView={setView}
+        onOpenRepository={() => void onOpenRepository()}
+        onOpenGuide={openGuide}
+        badges={navBadges}
+      />
 
       <main className="main">
         <Suspense fallback={<p className="muted small page-loading" role="status">Loading…</p>}>{main}</Suspense>
         {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
 
-        <footer className="statusbar">
-          {version ? (
-            <span className="statusbar-version" data-testid="app-version">
-              {version.name} {version.version} · Tauri {version.tauri_version} ·
-              event schema v{version.event_schema_version}
-            </span>
-          ) : versionError ? (
-            <span className="health-warning" role="alert">
-              <span aria-hidden="true">⚠</span> Backend unavailable:{" "}
-              {versionError}
-            </span>
-          ) : (
-            <span className="muted">Connecting to backend…</span>
-          )}
-          <span
-            className="statusbar-notice"
-            aria-live="polite"
-            data-testid="notice"
-          >
-            {notice}
-          </span>
-          <span className="statusbar-keys" aria-label="Shortcuts">
-            {((keysFor && VIEW_KEYS[keysFor]) ?? DEFAULT_KEYS).map(
-              ([k, what]) => (
-                <span key={what} className="statusbar-key">
-                  <kbd>{k}</kbd>
-                  {what}
-                </span>
-              )
-            )}
-          </span>
-        </footer>
+        <StatusBar version={version} versionError={versionError} notice={notice} keysFor={keysFor} />
       </main>
     </div>
   );

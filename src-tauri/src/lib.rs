@@ -51,6 +51,8 @@ pub fn run() {
                 startup,
             )));
             app.manage(commands::diagnostics::DiagState::default());
+            // import copies from builds that kept the original bytes; retried next launch on error
+            let _ = commands::imports::scrub_legacy_copies(&data_dir);
             app.manage(commands::workspace::StoreState::open(&data_dir));
             let capture_host = commands::capture::CaptureHost::new(&data_dir)?;
             // fields the workspace asked to hide apply from the first capture on

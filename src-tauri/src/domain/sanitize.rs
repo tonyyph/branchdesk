@@ -147,6 +147,127 @@ pub fn redact_line(line: &str) -> (String, bool) {
     (out, changed)
 }
 
+/// Hides secrets in a note the person typed, before it is stored. Narrower
+/// than `redact_line` so ordinary sentences survive ("password: changed
+/// yesterday" stays): it hides
+/// - a whole `-----BEGIN … PRIVATE KEY-----` block,
+/// - `Bearer …` / `Basic …` credentials (8+ characters),
+/// - `key=value` / `key: value` for the secret words of `redact_line` when the
+///   value is one word that looks like a secret (6+ characters with a digit or
+///   one of `_-./+=`, or 20+ characters),
+/// - every `known` value (e.g. Keychain values used in this session, 4+ chars).
+///
+/// Returns the text and whether it changed. Idempotent.
+pub fn redact_note(text: &str, known: &[String]) -> (String, bool) {
+    let mut out = hide_private_keys(text);
+    out = super::report::hide_bearer(&out);
+    out = hide_assigned_words(&out);
+    let mut known: Vec<&str> = known
+        .iter()
+        .map(String::as_str)
+        .filter(|v| v.len() >= 4)
+        .collect();
+    known.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    for v in known {
+        if out.contains(v) {
+            out = out.replace(v, REDACTED);
+        }
+    }
+    let changed = out != text;
+    (out, changed)
+}
+
+fn hide_private_keys(text: &str) -> String {
+    const BEGIN: &str = "-----BEGIN ";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(b) = rest.find(BEGIN) {
+        let label_at = b + BEGIN.len();
+        let label_end = rest[label_at..].find("-----").map(|i| label_at + i);
+        let private = label_end.is_some_and(|e| rest[label_at..e].ends_with("PRIVATE KEY"));
+        if !private {
+            out.push_str(&rest[..label_at]);
+            rest = &rest[label_at..];
+            continue;
+        }
+        out.push_str(&rest[..b]);
+        out.push_str(REDACTED);
+        // up to the closing dashes of the END line, or the end of the note
+        rest = rest[b..]
+            .find("-----END ")
+            .map(|e| b + e + "-----END ".len())
+            .and_then(|a| rest[a..].find("-----").map(|c| &rest[a + c + 5..]))
+            .unwrap_or("");
+    }
+    out.push_str(rest);
+    out
+}
+
+fn looks_like_secret(v: &str) -> bool {
+    let n = v.chars().count();
+    v != REDACTED
+        && ((n >= 6
+            && (v.chars().any(|c| c.is_ascii_digit())
+                || v.chars()
+                    .any(|c| matches!(c, '_' | '-' | '.' | '/' | '+' | '='))))
+            || n >= 20)
+}
+
+fn hide_assigned_words(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut search = 0;
+    while search < lower.len() {
+        let Some((at, key)) = TEXT_SECRET_KEYS
+            .iter()
+            .filter_map(|k| lower[search..].find(k).map(|i| (search + i, *k)))
+            .min_by_key(|(i, _)| *i)
+        else {
+            break;
+        };
+        let mut i = at + key.len();
+        while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+            i += 1;
+        }
+        while i < bytes.len() && matches!(bytes[i], b'"' | b'\'') {
+            i += 1;
+        }
+        if i < bytes.len() && matches!(bytes[i], b'=' | b':') {
+            i += 1;
+            while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'"' | b'\'') {
+                i += 1;
+            }
+            let start = i;
+            while i < bytes.len()
+                && !bytes[i].is_ascii_whitespace()
+                && !matches!(bytes[i], b'"' | b'\'' | b',' | b';' | b')' | b']' | b'&')
+            {
+                i += 1;
+            }
+            // a trailing full stop ends the sentence, not the value
+            let mut end = i;
+            while end > start && bytes[end - 1] == b'.' {
+                end -= 1;
+            }
+            if text.is_char_boundary(start)
+                && text.is_char_boundary(end)
+                && looks_like_secret(&text[start..end])
+            {
+                out.push_str(&text[copied..start]);
+                out.push_str(REDACTED);
+                copied = end;
+            }
+            search = i.max(at + 1);
+        } else {
+            search = at + key.len();
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 /// File names whose content is never stored (only the path and that it changed).
 pub fn is_sensitive_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
@@ -302,5 +423,53 @@ mod tests {
             assert_eq!(redact(&mut v), 0);
         }
         assert!(is_credential("Bearer ✓✓✓"));
+    }
+
+    #[test]
+    fn note_redaction_hides_secrets_and_keeps_prose() {
+        let k = |t: &str| redact_note(t, &[]).0;
+        assert_eq!(
+            k("password: changed yesterday, ask the team"),
+            "password: changed yesterday, ask the team"
+        );
+        assert_eq!(k("the token: it expired."), "the token: it expired.");
+        assert_eq!(
+            k("login with password=hunter22 failed."),
+            "login with password=[REDACTED] failed."
+        );
+        assert_eq!(
+            k("DB_PASSWORD: \"s3cr3t-value\""),
+            "DB_PASSWORD: \"[REDACTED]\""
+        );
+        assert_eq!(k("api_key=AKIAABCDEFGHIJKLMNOP"), "api_key=[REDACTED]");
+        assert_eq!(
+            k("Seen in logs: Authorization: Bearer CANARY_NOTE_SECRET_44bc"),
+            "Seen in logs: Authorization: Bearer [REDACTED]"
+        );
+        assert_eq!(
+            k(
+                "key:\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc\ndef\n-----END OPENSSH PRIVATE KEY-----\nafter"
+            ),
+            "key:\n[REDACTED]\nafter"
+        );
+        assert_eq!(
+            k("-----BEGIN CERTIFICATE-----\nabc"),
+            "-----BEGIN CERTIFICATE-----\nabc"
+        );
+        let (t, changed) = redact_note(
+            "x-team value sk_live_9a9a in the call",
+            &["sk_live_9a9a".into()],
+        );
+        assert_eq!(
+            (t.as_str(), changed),
+            ("x-team value [REDACTED] in the call", true)
+        );
+        // idempotent, and Unicode around a key is fine
+        let once = k("mật khẩu token=abc_123456 — đã đổi");
+        assert_eq!(once, "mật khẩu token=[REDACTED] — đã đổi");
+        assert_eq!(k(&once), once);
+        assert!(!redact_note("nothing here", &[]).1);
+        let done = "Authorization: Bearer [REDACTED]";
+        assert_eq!(redact_note(done, &[]), (done.to_owned(), false));
     }
 }

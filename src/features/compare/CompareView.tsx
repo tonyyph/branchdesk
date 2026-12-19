@@ -93,7 +93,8 @@ function cellsOf(result: CompareResult): Cell[] {
     let target = from;
     for (let i = from; i <= to; i++) {
       const r = rows[i] as CompareRow;
-      const st: CellState = r.note === "capture_gap" ? "gap" : r.status === "same" ? "same" : r.significant ? "chg" : "explained";
+      const st: CellState =
+        r.status === "changed" && r.significant ? "chg" : r.note === "capture_gap" ? "gap" : r.status === "same" ? "same" : r.significant ? "chg" : "explained";
       if (rank[st] > rank[state]) {
         state = st;
         target = i;

@@ -124,6 +124,12 @@ export function useNoteAutosave(note: Note, onSaved: (n: Note) => void, delay = 
         saved.current = n.body;
         onSavedRef.current(n);
         if (latest.current === sending) {
+          // the store hides secrets on save: show what was kept, so the
+          // editor and the store agree and nothing is sent again
+          if (n.body !== sending) {
+            latest.current = n.body;
+            setBody(n.body);
+          }
           clearDraft(note.id);
           setStatus("saved");
           setRecovered(false);

@@ -221,6 +221,7 @@ pub async fn review_set_verdict(
 #[tauri::command]
 pub async fn review_note_add(
     state: tauri::State<'_, StoreState>,
+    host: tauri::State<'_, super::capture::CaptureHost>,
     session_id: String,
     path: Option<String>,
     body: String,
@@ -231,6 +232,7 @@ pub async fn review_note_add(
                 return Err(invalid("that file is not part of this review"));
             }
         }
+        s.set_known_secrets(host.supervisor.known_secrets());
         Ok(s.add_review_note(&session_id, path.as_deref(), &body)?)
     })
 }

@@ -44,6 +44,8 @@ export const VERDICT: Record<CompareResult["verdict"], string> = {
 };
 
 export function rowLabel(r: CompareRow): { glyph: string; label: string } {
+  // a paired row after a capture gap keeps its status when it really changed
+  if (r.note === "capture_gap" && r.status === "changed" && r.significant) return STATUS.changed;
   if (r.note && (r.note === "extra_attempt" || r.note === "capture_gap")) return NOTE[r.note];
   return STATUS[r.status];
 }
