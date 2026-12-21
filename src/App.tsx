@@ -27,7 +27,7 @@ import type {
   Sample,
   SearchHit
 } from "./ipc/contract";
-import { SampleView } from "./features/investigations/SampleView";
+import { RunsPage } from "./features/investigations/RunsPage";
 import { CompareView } from "./features/compare/CompareView";
 import { NotesView } from "./features/notes/NotesView";
 import { GitView } from "./features/git/GitView";
@@ -36,7 +36,7 @@ import { markDone, stepsSeen } from "./features/guide/onboarding";
 import type { StepId } from "./features/guide/onboarding";
 import { GitStrip } from "./features/git/GitStrip";
 import { LiveView } from "./features/capture/LiveView";
-import { RecordedRuns, recordedRuns } from "./features/compare/RecordedRuns";
+import { recordedRuns } from "./features/compare/RecordedRuns";
 import { anchorOf, sameAnchor } from "./features/compare/anchor";
 import { PinPanel } from "./features/notes/PinPanel";
 import { flushAllNotes } from "./features/notes/autosave";
@@ -63,7 +63,6 @@ import { DatabaseView } from "./features/database/DatabaseView";
 import { RetestView } from "./features/handoff/RetestView";
 import { onGoToView } from "./features/shell/navigate";
 import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
-import { BranchMark } from "./ui/icons";
 import { AGENT_DEMO } from "./features/panels/flags";
 import { NotificationsView } from "./features/panels/NotificationsView";
 import { SettingsView } from "./features/panels/SettingsView";
@@ -72,7 +71,6 @@ import "./features/panels/panels.css";
 import { Launcher } from "./features/launcher/Launcher";
 import "./features/launcher/launcher.css";
 import type { NavBadge } from "./features/investigations/InvestigationNav";
-import { EmptyArt } from "./ui/illustrations";
 
 type SampleState =
   | { status: "idle" }
@@ -850,109 +848,35 @@ export default function App() {
     );
   } else {
     keysFor = null;
-    const title = ready
-      ? "Runs in this sample"
-      : inv
-        ? inv.investigation.title
-        : "Welcome";
     main = (
-      <div className="page">
-        <header className="toolbar">
-          <h1 className="toolbar-title">{title}</h1>
-          {!ready && !inv && (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => void onOpenSample()}
-              disabled={
-                sample.status === "loading" || store.status === "loading"
-              }
-            >
-              Open sample
-            </button>
-          )}
-        </header>
-        <section className="content" aria-live="polite">
-          {restoring && sample.status === "idle" && (
-            <p className="muted">Opening your last investigation…</p>
-          )}
-          {!restoring && !inv && sample.status === "idle" && (
-            <div className="empty welcome">
-              <BranchMark />
-              <h2>Find where a good run and a bad run part ways</h2>
-              <p className="muted">
-                The sample holds two recordings of a duplicate-transaction bug,
-                plus edge cases. It runs offline, no device or database needed.
-              </p>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => void onOpenSample()}
-                disabled={store.status === "loading"}
-              >
-                Open sample
-              </button>
-            </div>
-          )}
-          {inv && !sampleIdOf(inv.investigation) && (
-            <div className="empty">
-              <EmptyArt name="runs" />
-              <h2>No runs in this investigation yet</h2>
-              <p className="muted">
-                Recording runs from a device arrives with live capture. Notes
-                already work here; to try Compare, open the sample
-                investigation.
-              </p>
-              <div className="empty-actions">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setView("notes")}
-                >
-                  Go to notes
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => void onOpenSample()}
-                >
-                  Open sample
-                </button>
-              </div>
-            </div>
-          )}
-          {sample.status === "loading" && (
-            <p className="muted">Reading sample runs…</p>
-          )}
-          {sample.status === "error" && (
-            <div className="error" role="alert">
-              <strong>The sample could not be opened.</strong> {sample.message}
-            </div>
-          )}
-          {ready && <SampleView sample={ready} />}
-          {inv && (
-            <RecordedRuns
-              key={inv.investigation.id}
-              investigation={inv}
-              onCompare={(baseline, candidate) => {
-                setRecordedPair({ baseline, candidate });
-                setView("compare");
-              }}
-              onImport={async () => {
-                const r = await importRunFile(inv.investigation.id);
-                if (r) {
-                  setInv((cur) =>
-                    cur && cur.investigation.id === r.run.investigation_id
-                      ? { ...cur, runs: [...cur.runs, r.run] }
-                      : cur
-                  );
-                }
-                return r;
-              }}
-            />
-          )}
-        </section>
-      </div>
+      <RunsPage
+        ready={ready}
+        inv={inv}
+        isSampleInvestigation={inv ? sampleIdOf(inv.investigation) !== null : false}
+        restoring={restoring}
+        sampleIdle={sample.status === "idle"}
+        sampleLoading={sample.status === "loading"}
+        sampleError={sample.status === "error" ? sample.message : null}
+        storeLoading={store.status === "loading"}
+        onOpenSample={() => void onOpenSample()}
+        onGoToNotes={() => setView("notes")}
+        onCompareRecorded={(baseline, candidate) => {
+          setRecordedPair({ baseline, candidate });
+          setView("compare");
+        }}
+        onImport={async () => {
+          if (!inv) return null;
+          const r = await importRunFile(inv.investigation.id);
+          if (r) {
+            setInv((cur) =>
+              cur && cur.investigation.id === r.run.investigation_id
+                ? { ...cur, runs: [...cur.runs, r.run] }
+                : cur
+            );
+          }
+          return r;
+        }}
+      />
     );
   }
 

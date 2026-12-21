@@ -3,7 +3,9 @@
 // person): launches a test-harness build on a temp data dir, reads the
 // accessibility tree through System Events (needs Accessibility permission for
 // the terminal) and lists controls VoiceOver would announce without a name.
-// Screens: the welcome window, then Compare after "Open sample".
+// Screens: the welcome window, Compare after "Open sample" (then with the
+// inspector on the first difference), and every other view and page reached
+// by pressing its sidebar / top bar button.
 //
 //   node scripts/ax-audit.mjs "<harness .app>" [--json out.json]
 import { spawnSync } from "node:child_process";
@@ -94,7 +96,9 @@ function press(pid, name) {
       for (const el of kids) {
         let n = ""; try { n = el.title() || el.description() || ""; } catch (x) {}
         let r = ""; try { r = el.role(); } catch (x) {}
-        if (r === "AXButton" && n === ${JSON.stringify(name)}) { el.actions["AXPress"].perform(); done = "pressed"; return; }
+        // toggle buttons (aria-pressed) are checkboxes to AX; names may carry a shortcut or count after the label
+        const want = ${JSON.stringify(name)};
+        if ((r === "AXButton" || r === "AXCheckBox") && (n === want || n.startsWith(want + " ") || n.startsWith(want + ","))) { el.actions["AXPress"].perform(); done = "pressed"; return; }
         walk(el, depth + 1);
       }
     };
@@ -129,12 +133,20 @@ const child = {
 };
 const report = { app, screens: [] };
 let failed = 0;
+let lastPress = null;
 try {
   await sleep(6000);
-  const screens = [["welcome window", null], ["Compare (sample open)", "Open sample"]];
+  const screens = [
+    ["welcome window", null],
+    ["Compare (sample open)", "Open sample"],
+    ["Compare (inspector on the first difference)", "Jump to first difference"],
+    ...["Runs", "Notes", "Git", "Review", "Live", "HTTP", "Databases", "Retest", "Export"].map((v) => [v, v]),
+    ...["Guide", "Settings", "Notifications"].map((v) => [`${v} page`, v]),
+  ];
   for (const [label, before] of screens) {
     if (before) {
       const r = press(child.pid, before);
+      lastPress = r;
       console.log(`press "${before}": ${r}`);
       if (r !== "pressed") failed += 1;
       await sleep(5000);
@@ -144,7 +156,7 @@ try {
     // seeing no control at all means the tree was not read: never a pass
     const ok = all.length > 0 && unnamed.length === 0;
     failed += unnamed.length + (all.length === 0 ? 1 : 0);
-    report.screens.push({ screen: label, controls: all.length, roles: Object.fromEntries([...new Set(all.map((c) => c.role))].map((r) => [r, all.filter((c) => c.role === r).length])), unnamed });
+    report.screens.push({ screen: label, pressed: before ? lastPress : null, controls: all.length, names: all.map((c) => `${c.role}: ${c.title || c.description}`), roles: Object.fromEntries([...new Set(all.map((c) => c.role))].map((r) => [r, all.filter((c) => c.role === r).length])), unnamed });
     console.log(`${ok ? "PASS" : "FAIL"} ${label}: ${all.length} controls, ${unnamed.length} without a name${all.length === 0 ? " (tree not read)" : ""}`);
     for (const u of unnamed.slice(0, 15)) console.log(`   ${u.role}${u.subrole ? `/${u.subrole}` : ""} value="${u.value}" help="${u.help}"`);
   }
