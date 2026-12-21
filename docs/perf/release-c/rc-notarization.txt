@@ -24,3 +24,9 @@ Notary log: not fetched (notarytool log: no Keychain password item for profile b
 
 Notary log (fetched 2026-12-18): status Accepted, statusSummary "Ready for distribution", issues: None.
 First launch of the quarantined RC (override-probe --expect release, temp HOME): exit 0, store created under the temp HOME, test variables ignored → PASS.
+
+RC 530191d check, 2026-12-21
+zip: BranchDesk-0.1.0-beta.1-530191d-arm64.zip sha256 58552548061c268e7d74e4cafa9e3473f44a2c95af2811eb3af5e9910b05240c
+notary submission 1027f585-e5f7-4a52-a823-03aa2622fd90: Accepted, Ready for distribution, issues: None
+quarantined copy: stapler validate ok; spctl accepted, source=Notarized Developer ID
+override-probe --expect release (empty HOME): exit 0, PASS (release)

@@ -680,6 +680,14 @@ Pending: smoke as above; welcome window with 4 actions not looked at (estimated 
 - `docs/human-test-checklist.md`: steps and result forms for D6 (other Mac), D7 (VoiceOver), D8 (Guide) and E (pilot on real bugs, pass bar: 3 tries, 2 people).
 - Local: `pnpm check` 0; vitest 120/120; cargo 213/0/5; fixtures up to date. New RC not built: `release-rc.sh` stopped before building — Keychain profile `branchdesk-notary` not readable (Mac locked?).
 
+## RC 530191d, wider accessibility audit, Runs page split (`c1dc74d`; RC built from `530191d`, before the split) · 2026-12-21
+
+- New RC from the clean tree at `530191d`: notarized (`1027f585-…` Accepted, no issues), stapled; quarantined copy accepted by Gatekeeper and starts on an empty HOME.
+- `scripts/ax-audit.mjs` covers 15 screens (every view and page, Compare with the inspector open), presses toggle buttons too, records pressed + control names; 451 controls, 0 unnamed (`docs/perf/release-c/ax-audit-2026-12-21.json`).
+- `features/investigations/RunsPage.tsx` takes the Runs/welcome page out of `App.tsx` (978 lines).
+- Test hardening: the iOS+Android recorded-runs test waits up to 5 s for the second recorded run (failed once in a full local run under load; passes alone and in 2 full runs).
+- Checked on the harness build of this tree: smoke 73/73 PASS (3 launches), kill loop PASS (11 pins / 438 notes, integrity ok), disk_full PASS; `pnpm check` 0; vitest 120/120 (twice); cargo 213/0/5.
+
 ## Not verified / known gaps
 
 - No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.

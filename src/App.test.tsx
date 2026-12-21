@@ -1035,7 +1035,10 @@ describe("iOS Simulator", () => {
     click("Start capture");
     await screen.findByText(/Pixel_B \(emulator-5556\) · all processes, generation 1/);
     click("Stop capture");
-    await waitFor(() => expect(store.runs.filter((r) => r.persistence === "recorded" && r.origin.kind === "capture")).toHaveLength(2));
+    // the second stop records its run asynchronously; allow for a loaded machine (full suite, CI)
+    await waitFor(() => expect(store.runs.filter((r) => r.persistence === "recorded" && r.origin.kind === "capture")).toHaveLength(2), {
+      timeout: 5000,
+    });
     click("Runs");
     const section = await screen.findByRole("region", { name: "Recorded live runs" });
     expect(within(section).getAllByText(/iOS Simulator/).length).toBeGreaterThan(0);
