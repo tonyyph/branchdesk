@@ -921,8 +921,9 @@ describe("Backend and HTTP", () => {
     click("HTTP");
     await screen.findByRole("heading", { name: "HTTP requests" });
     // variables: the secret only says it is set
-    const vars = screen.getByRole("complementary", { name: "Variables for local" });
-    expect((within(vars).getByLabelText("Variable 2 secret value") as HTMLInputElement).placeholder).toBe("stored in Keychain");
+    // the page loads on first use, then its variables: wait for them
+    const vars = await screen.findByRole("complementary", { name: "Variables for local" });
+    expect(((await within(vars).findByLabelText("Variable 2 secret value")) as HTMLInputElement).placeholder).toBe("stored in Keychain");
     expect((within(vars).getByLabelText("Variable 2 secret value") as HTMLInputElement).value).toBe("");
 
     fireEvent.change(screen.getByRole("combobox", { name: "Method" }), { target: { value: "POST" } });
@@ -1260,7 +1261,7 @@ describe("Retest and Export", () => {
     const firstField = (ev.snapshot as { field_diffs: { path: string }[] }).field_diffs[0]?.path ?? "";
     click("Export");
     await screen.findByRole("heading", { name: "Export" });
-    const preview = screen.getByTestId("export-preview");
+    const preview = await screen.findByTestId("export-preview"); // shown once the catalog has loaded
     await waitFor(() => expect(preview.textContent).toContain("### refresh_transactions cache.merge"));
     expect(preview.textContent).toContain("- Does iOS keep it too?");
     expect(preview.textContent).not.toContain("eyJMARKED");

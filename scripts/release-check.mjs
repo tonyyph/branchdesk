@@ -103,15 +103,18 @@ if (existsSync(path.join(distDir, "index.html"))) {
     const t = readFileSync(f, "utf8");
     return agentChunks.some((c) => t.includes(path.basename(c))) || t.includes("open_agent") || t.includes("Agent chat");
   });
+  // the page must not be in the bundle at all (App.tsx folds the flag at the import)
   check(
-    "Agent chat unreachable in the web bundle",
-    reachable.length === 0,
-    reachable.length === 0
-      ? `no button, action or import of it (${agentChunks.length} orphan chunk file(s), never loaded)`
-      : `referenced from ${reachable.map((f) => path.basename(f)).join(", ")}`,
+    "Agent chat not in the web bundle",
+    reachable.length === 0 && agentChunks.length === 0,
+    reachable.length > 0
+      ? `referenced from ${reachable.map((f) => path.basename(f)).join(", ")}`
+      : agentChunks.length > 0
+        ? `chunk file(s) still emitted: ${agentChunks.map((f) => path.basename(f)).join(", ")}`
+        : "no chunk, button, action or import of it",
   );
 } else {
-  check("Agent chat unreachable in the web bundle", false, `no dist at ${distDir}`);
+  check("Agent chat not in the web bundle", false, `no dist at ${distDir}`);
 }
 
 const conf = JSON.parse(readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"));

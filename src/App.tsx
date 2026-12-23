@@ -35,7 +35,9 @@ import { GuideView } from "./features/guide/GuideView";
 import { markDone, stepsSeen } from "./features/guide/onboarding";
 import type { StepId } from "./features/guide/onboarding";
 import { GitStrip } from "./features/git/GitStrip";
-import { LiveView } from "./features/capture/LiveView";
+// CSS of pages that load on first use stays in the startup bundle, in its old
+// place: loaded later it would change the cascade order (smoke layout checks).
+import "./features/capture/live.css";
 import { recordedRuns } from "./features/compare/RecordedRuns";
 import { anchorOf, sameAnchor } from "./features/compare/anchor";
 import { PinPanel } from "./features/notes/PinPanel";
@@ -57,10 +59,9 @@ import {
 } from "./features/shell/layout";
 import { Splitter } from "./ui/Splitter";
 import type { CSSProperties } from "react";
-import { HttpView } from "./features/http/HttpView";
-import { ExportView } from "./features/handoff/ExportView";
-import { DatabaseView } from "./features/database/DatabaseView";
-import { RetestView } from "./features/handoff/RetestView";
+import "./features/http/http.css";
+import "./features/handoff/handoff.css";
+import "./features/database/database.css";
 import { onGoToView } from "./features/shell/navigate";
 import { DiagnosticsDialog } from "./features/shell/DiagnosticsDialog";
 import { AGENT_DEMO } from "./features/panels/flags";
@@ -111,12 +112,21 @@ function upsert(list: Investigation[], inv: Investigation): Investigation[] {
 
 
 // Review loads on first use (smaller startup bundle); pages sharing code with others stay in the main chunk.
+// Pages not needed at launch load on first use (smaller startup bundle).
+const LiveView = lazy(() => import("./features/capture/LiveView").then((m) => ({ default: m.LiveView })));
+const HttpView = lazy(() => import("./features/http/HttpView").then((m) => ({ default: m.HttpView })));
+const ExportView = lazy(() => import("./features/handoff/ExportView").then((m) => ({ default: m.ExportView })));
+const DatabaseView = lazy(() => import("./features/database/DatabaseView").then((m) => ({ default: m.DatabaseView })));
+const RetestView = lazy(() => import("./features/handoff/RetestView").then((m) => ({ default: m.RetestView })));
 const ReviewView = lazy(() => import("./features/review/ReviewView").then((m) => ({ default: m.ReviewView })));
 
-// The Agent chat example page exists in dev and test builds only (see flags.ts):
-// in a release build the condition is false at build time and the page is not bundled.
-const AgentView = AGENT_DEMO
-  ? lazy(() => import("./features/panels/AgentView").then((m) => ({ default: m.AgentView })))
+// The Agent chat example page exists in dev and test builds only (see flags.ts).
+// The condition is written out here, not read from AGENT_DEMO: Vite replaces
+// both values at build time, so in a release build the bundler sees `false`
+// right at the import and emits no chunk for the page at all.
+const AgentView =
+  import.meta.env.DEV || import.meta.env.VITE_BRANCHDESK_AGENT_DEMO === "1"
+    ? lazy(() => import("./features/panels/AgentView").then((m) => ({ default: m.AgentView })))
   : null;
 
 export default function App() {

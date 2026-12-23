@@ -688,16 +688,23 @@ Pending: smoke as above; welcome window with 4 actions not looked at (estimated 
 - Test hardening: the iOS+Android recorded-runs test waits up to 5 s for the second recorded run (failed once in a full local run under load; passes alone and in 2 full runs).
 - Checked on the harness build of this tree: smoke 73/73 PASS (3 launches), kill loop PASS (11 pins / 438 notes, integrity ok), disk_full PASS; `pnpm check` 0; vitest 120/120 (twice); cargo 213/0/5.
 
+## Startup bundle, Agent chunk gone (not committed) · 2026-12-23
+
+- Live, HTTP, Databases, Retest and Export are `lazy` in `App.tsx`; main JS 624 → 552 KB (gzip 188 → 170). Their CSS is imported statically in `App.tsx` at the old positions so the cascade is unchanged (`index-*.css` byte-identical). Loading the CSS with the pages failed 4 smoke checks (DB pane width 664 > 643, Compare row-details splitter) — found by smoke, fixed before keeping.
+- Agent chat: the condition is written at the import, so Vite folds it and emits no `AgentView` chunk in release; `release-check` now fails on any Agent chunk ("Agent chat not in the web bundle").
+- Tests that read a page right after its heading now wait for the data (HTTP variables, Export preview).
+- Checked: `pnpm check` 0; vitest 120/120 (3 full runs); cargo 213/0/5; `pnpm bundle` (arm64, separate target dir) release check passed; native smoke on the harness build **73/73** PASS. **Not rerun:** the 15-screen `ax-audit` — two attempts lost the app's window to System Events while the Mac was in active use (0 windows even with no press; no crash report); last full pass is from `c1dc74d` (before the lazy pages). Rerun on an idle Mac.
+
 ## Not verified / known gaps
 
-- No arm64 build (blocker 1). No DMG, no signing (stage 16). No CI runner.
-- One flaky vitest failure seen once in stage 15 (`Compare › shows loading, then a recoverable error`, under load from a parallel cargo build); not reproduced.
-- `ingest_time` first/last in run metadata uses string order; correct for the single-clock UTC `Z` fixtures, not for mixed offsets.
-- `seq` regressions are counted in run stats (0 in all fixtures) but not rejected by the parser.
-- Compare: the full DTO is 16.6 MB JSON at 20k rows (whole payloads on both sides). Stage 04 should page/window rows or fetch payloads on selection before using real-size runs over IPC.
-- Compare: equal-count buckets with >1 event pair by per-source order (`inferred`) without checking request context; responses that arrive out of order within one operation could mis-pair. No fixture covers it yet.
+Reviewed 2026-12-23; earlier entries that later stages resolved were removed (arm64 build, signing/notarization, CI runner, 16.6 MB compare DTO, request pairing without context, `ingest_time` string order, Compare limited to sample runs).
+
+- Human passes not done: install on a second Mac, VoiceOver, Guide walk-through, pilot on real bugs (`docs/human-test-checklist.md`; gates D6–D8, E).
+- `seq` regressions are counted in run stats and start a new segment, but the parser does not reject them (by design).
 - Compare: an extra step in the candidate inside a matched operation counts as an observed difference; a missing step counts as incomplete data (bounded/unknown), by design.
-- Compare is only reachable for built-in sample runs. Git context attaches to them by hand ("Record current Git state"). Live runs (stage 07) are not parsed into compare events yet.
+- Notes: a secret typed without a telling key (`token=`, `Bearer`, a private key block) and never used by HTTP in this session is not detected.
+- Load run C2: one input sample of 101 s (p99 35 ms) while the window was hidden; looks like a stalled frame, not investigated.
+- vitest: a few App tests depend on timing under heavy load; the ones seen failing (Guide jump, recorded iOS+Android runs, HTTP variables, Export preview) now wait for the state they check. Watch CI for others.
 
 ## Next: stage 16
 
