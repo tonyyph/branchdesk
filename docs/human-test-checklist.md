@@ -9,6 +9,20 @@ Ghi lại sha256 của file zip đã thử: `______________________`
 
 ---
 
+## D6a — Cài trên máy build (đã làm 2026-12-24)
+
+RC `530191d` (zip sha256 khớp), cài vào /Applications như bản tải từ Safari (cờ
+quarantine), mở bằng Finder/`open`. Người thử bấm qua hộp thoại của macOS.
+
+- [x] Hộp thoại "tải từ Internet" có nút **Open**; không có "không thể kiểm tra"/"bị hỏng".
+- [x] App mở, đúng bảng màu Maldives.
+- [x] Investigation cũ còn nguyên (cùng dữ liệu với các lần chạy trước).
+- [x] Open sample → Jump to first difference chọn `cache.merge`.
+- [x] ⌘Q rồi mở lại: không hỏi lại, mở đúng chỗ cũ.
+
+Kết quả D6a: **pass**. Máy này có công cụ build, chứng chỉ và dữ liệu cũ, nên
+không thay được D6 bên dưới.
+
 ## D6 — Cài trên một máy Mac khác (chưa từng cài Branch Desk)
 
 Máy: `model ______ · macOS ______ · chip ______` Người thử: `______` Ngày: `______`

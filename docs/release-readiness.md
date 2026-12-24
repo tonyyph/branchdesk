@@ -1,6 +1,6 @@
 # Branch Desk — release readiness
 
-Last updated 2026-12-23. **Verdict: not ready for a public release. Weighted score 8.35 / 10** (target > 9.5). Internal beta builds can be used.
+Last updated 2026-12-24. **Verdict: not ready for a public release. Weighted score 8.4 / 10** (target > 9.5). Internal beta builds can be used.
 
 - **Revision:** `release/beta-hardening` @ `9380e05` plus an uncommitted working tree. The `git diff HEAD | shasum -a 256` fingerprint is `c72ae93d56e4`, taken before the docs were added; the code is unchanged since then. Nothing is committed or pushed.
 - **Machine:** Apple M1 Max (MacBookPro18,2), 64 GB, macOS 26.4 (25E246). Native arm64 Rust 1.86.0 from `scripts/arm64-env.sh` (`host: aarch64-apple-darwin`, Rosetta = 0). Node 22.14.
@@ -28,7 +28,7 @@ Last updated 2026-12-23. **Verdict: not ready for a public release. Weighted sco
 | D3 | Internal build | **pass** (re-made 2026-12-17) | `pnpm bundle` (arm64 env) + `ditto` + `shasum` | `0.1.0-beta.1`. **The whole bundle is now signed ad-hoc** (`signingIdentity: "-"`, hardened runtime, sealed resources). Before this, only the linker-signed executable carried a signature and `codesign --verify` failed with "code has no resources but signature indicates they must be present"; `release-check` now fails on that (`bundle signature valid`), and it catches the old zip. New zip: `src-tauri/target-arm64/internal/BranchDesk-0.1.0-beta.1-internal-7a0ce2a+wt-arm64-adhoc.zip`, sha256 `17266865…aeef0`. | `release-check-arm64.json`, `gatekeeper-internal-adhoc.txt` |
 | D4 | Signing (Developer ID) | **pass** (2026-12-18) | `scripts/release-rc.sh` | RC signed with *Developer ID Application: Phan Khac Cuong (YC5GD8U2GQ)*, hardened runtime, chain Developer ID CA → Apple Root CA. `codesign --verify --deep --strict` and release-check pass before and after notarization. | `rc-notarization.txt` |
 | D5 | Notarization | **pass** (RC `530191d`, 2026-12-21) | `scripts/release-rc.sh` (`notarytool submit --wait`, `stapler`, `spctl`) | Current RC: `src-tauri/target-arm64/rc/BranchDesk-0.1.0-beta.1-530191d-arm64.zip`, sha256 `58552548…05240c`, built from a clean tree (all fixes to 2026-12-19). Submission `1027f585-…` **Accepted**, notary log "Ready for distribution", no issues; ticket stapled. The first RC (`7a0ce2a+wt`, submission `bc195001-…`, 2026-12-18) is superseded. | `rc-notarization.txt` |
-| D6 | Clean install | **pass on this Mac; second Mac pending** | quarantined RC zip → `stapler validate`, `spctl`, `override-probe --expect release` (empty HOME) | RC `530191d`, extracted with `ditto` and quarantined: Gatekeeper accepts it (*Notarized Developer ID*) and its first launch on an empty HOME runs (exit 0, test variables ignored). Pending: install on another Mac (`docs/human-test-checklist.md` D6). | `rc-notarization.txt` |
+| D6 | Clean install | **pass on this Mac (by a person); second Mac pending** | quarantined RC zip → `stapler`, `spctl`, `override-probe`; 2026-12-24 installed into /Applications as a Safari download and opened by the person | RC `530191d`: Gatekeeper accepts it (*Notarized Developer ID*); the first-launch dialog offered **Open**; the app opened with the new palette, kept the existing investigations, Open sample → Jump to first difference selected `cache.merge`, and reopened after ⌘Q without asking (checklist D6a, all 5 ticked). Pending: a Mac that never had Branch Desk or the build tools (checklist D6). | `rc-notarization.txt`, `human-test-checklist.md` |
 | D7 | VoiceOver | **automated part pass (15 screens); human pass pending** | `node scripts/ax-audit.mjs "<harness app>" --json …` | 2026-12-21, harness build of the RC tree: welcome window, Compare (sample open, then inspector on the first difference), Runs, Notes, Git, Review, Live, HTTP, Databases, Retest, Export, Guide, Settings, Notifications — each reached by pressing its button through accessibility (pressed + control names recorded per screen). **451 controls, 0 without a name.** The audit now also presses toggle buttons (`aria-pressed` reads as a checkbox) and fails when a press does not happen. It does not check what VoiceOver says, the reading order or the keyboard path (checklist D7). | `ax-audit-2026-12-21.json` |
 | D8 | Guide smoke (human) | **pending** | — | The automated smoke passes the guide checks. A human pass has not been done. | `smoke-arm64-summary.txt` |
 | D9 | Native smoke (arm64 harness) | **pass** (2026-12-21) | `. scripts/arm64-env.sh && pnpm smoke` | RC tree: 3 launches, `RESULT PASS` each time, 73 checks PASS, 0 FAIL. | `smoke-arm64-2026-12-18.txt` (same 73 checks) |
@@ -43,13 +43,13 @@ Full gates on the working tree (2026-12-18, after readiness step 1): `pnpm check
 |---|---|---|---|
 | Security and privacy | 20 | 9.5 | A1–A3 pass with no open item: old import copies are rewritten scrubbed, notes hide secrets on save, the canary covers every data file. Not covered: a secret typed into a note that has no telling key and was never used by HTTP. |
 | Correctness (trace/compare) | 15 | 9.5 | B1–B3 pass; a capture gap on a paired event is noted and bounds the difference after it. |
-| Release engineering | 15 | 8.5 | Current RC `530191d` (all fixes) Developer ID signed, notarized with no issues, stapled; a quarantined copy passes Gatekeeper and starts on an empty HOME; GitHub CI green (gates + internal build). Open: install on a second Mac. |
+| Release engineering | 15 | 9.0 | Current RC `530191d` Developer ID signed, notarized with no issues, stapled; installed as a download and opened by a person on this Mac (Gatekeeper dialog → Open, data kept); GitHub CI green. Open: install on a second Mac; the RC predates the 2026-12-23 bundle change (its Agent chunk fails the tightened release-check). |
 | Performance | 10 | 9.5 | Load, compare and the footprint budget pass, measured on a full run with the gate in place. |
 | Reliability | 10 | 9.5 | On the RC tree: smoke 73/73, kill loop and disk full pass. |
 | UX and accessibility | 10 | 7.5 | Automated audit: 15 screens, 451 controls, none unnamed; Guide jump race fixed. The human VoiceOver and Guide passes are pending. |
 | Maintainability | 10 | 9.0 | Good test coverage, CI green; `App.tsx` 1,462 → 978 lines (actions, top bar, sidebar, status bar, Runs page split out); C6 decided. |
 | Product validation | 10 | 2.0 | No end-to-end run on an RC and no pilot. |
-| **Total** | 100 | **83.5 / 100 = 8.35** | |
+| **Total** | 100 | **84.25 / 100 = 8.4** | |
 
 ## Handoff — what has to happen next
 
